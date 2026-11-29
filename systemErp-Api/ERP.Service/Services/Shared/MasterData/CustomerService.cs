@@ -74,7 +74,8 @@ public class CustomerService : CrudService<Customer, CustomerDto, CreateCustomer
         if (string.IsNullOrWhiteSpace(e.Code)) e.Code = await _numbers.NextAsync("customer", "CUST-");
         e.CurrentBalance = e.OpeningBalance;
         e.AccountCode = await _accounts.EnsureLinkedAccountAsync(LinkedEntityType.Customer, e.Id, e.NameAr, e.NameEn, d.AccountCode, ct);
-        await OpeningBalances.ApplyAsync(_posting, Db, null, id => e.OpeningEntryId = id, e.AccountCode!, e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
+        e.AccountId = await LinkedPartyAccounts.LinkedIdAsync(Db, LinkedEntityType.Customer, e.Id, e.AccountCode, ct) ?? e.AccountId;
+        await OpeningBalances.ApplyAsync(_posting, Db, null, id => e.OpeningEntryId = id, () => new AccountRef(e.AccountCode!, e.AccountId), e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
     }
 
     protected override async Task OnUpdatingAsync(Customer e, UpdateCustomerDto d, CancellationToken ct)
@@ -89,7 +90,7 @@ public class CustomerService : CrudService<Customer, CustomerDto, CreateCustomer
         // الرصيد الافتتاحي قيد في الدفاتر: تغييره يعكس قيده ويرحّل الجديد، والطرف القديم يُقيَّد افتتاحيه عند أول تعديل
         e.OpeningEntryId = o.GetValue<Guid?>(nameof(Customer.OpeningEntryId));
         if (e.OpeningBalance != o.GetValue<decimal>(nameof(Customer.OpeningBalance)) || (e.OpeningEntryId == null && e.OpeningBalance != 0))
-            await OpeningBalances.ApplyAsync(_posting, Db, e.OpeningEntryId, id => e.OpeningEntryId = id, e.AccountCode!, e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
+            await OpeningBalances.ApplyAsync(_posting, Db, e.OpeningEntryId, id => e.OpeningEntryId = id, () => new AccountRef(e.AccountCode!, e.AccountId), e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
         // اسم الحساب يتبع اسم العميل، للحساب المملوك له فقط (الحساب العام/المشترك لا يُعاد تسميته)
         if (await LinkedPartyAccounts.OwnedAccountAsync(Db, LinkedPartyAccounts.Of(e), ct) is { } acc)
         {

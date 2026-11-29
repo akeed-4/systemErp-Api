@@ -107,6 +107,19 @@ internal static class LinkedPartyAccounts
         return false;
     }
 
+    /// <summary>
+    /// معرّف الحساب المرتبط بالكيان بالربط (<c>LinkedEntityType</c>/<c>LinkedEntityId</c>، لا بالرمز)، ومنه المُنشأ في الطلب نفسه قبل حفظه؛
+    /// null إن لم يكن رمز الكيان رمزَ حسابه المرتبط (حساب عام اختاره المستخدم: يُكمَّل من رمزه عند الحفظ).
+    /// </summary>
+    public static async Task<Guid?> LinkedIdAsync(ErpDbContext db, LinkedEntityType type, Guid entityId, string? code, CancellationToken ct)
+    {
+        var linked = db.ChangeTracker.Entries<Account>().Select(e => e.Entity)
+                         .Where(a => a.LinkedEntityType == type && a.LinkedEntityId == entityId).Select(a => new { a.Id, a.Code }).FirstOrDefault()
+                     ?? await db.Set<Account>().AsNoTracking().Where(a => a.LinkedEntityType == type && a.LinkedEntityId == entityId)
+                         .Select(a => new { a.Id, a.Code }).FirstOrDefaultAsync(ct);
+        return linked != null && string.Equals(linked.Code, code, StringComparison.OrdinalIgnoreCase) ? linked.Id : null;
+    }
+
     /// <summary>الحساب المملوك للكيان، أو null إن كان رمزه المحفوظ لحساب عام/مشترك (فلا يُمس).</summary>
     public static async Task<Account?> OwnedAccountAsync(ErpDbContext db, Party party, CancellationToken ct)
     {

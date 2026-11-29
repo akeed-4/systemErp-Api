@@ -18,8 +18,9 @@ internal static class SalesCharges
         ("CUSTOMER_ADDONS", c => c.AccessoriesCost),
     };
 
+    /// <summary>إعدادات المعرض (أو الافتراضية إن لم تُحفظ)، وحساباتها الافتراضية بمعرّفاتها من ربط حسابات النظام.</summary>
     public static async Task<CarShowroomSettings> SettingsAsync(ErpDbContext db, CancellationToken ct)
-        => await db.Set<CarShowroomSettings>().AsNoTracking().FirstOrDefaultAsync(ct) ?? new CarShowroomSettings();
+        => await (await db.Set<CarShowroomSettings>().AsNoTracking().FirstOrDefaultAsync(ct) ?? new CarShowroomSettings()).BindDefaultsAsync(db, ct);
 
     /// <summary>
     /// المعالجة الافتراضية للنوع: الرسم البيعي الذي أصله «على العميل» يتبع إعداد المعرض (على العميل أو على المعرض).

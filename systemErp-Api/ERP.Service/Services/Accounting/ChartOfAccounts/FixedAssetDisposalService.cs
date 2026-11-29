@@ -33,11 +33,12 @@ public class FixedAssetDisposalService : IFixedAssetDisposalService
             if (asset.DisposedAt.HasValue) throw new ConflictException(string.Format(Messages.AssetAlreadyDisposed, asset.AssetCode));
 
             var date = (r.Date == default ? SaudiTime.Today : r.Date).Date;
-            r.TreasuryAccountCode = await PaymentMethodRules.AccountForAsync(_db, r.PaymentMethodCode, r.TreasuryAccountCode, token);
+            var treasury = await PaymentMethodRules.AccountRefForAsync(_db, r.PaymentMethodCode, AccountRef.Of(r.TreasuryAccountCode, r.TreasuryAccountId), token);
+            (r.TreasuryAccountCode, r.TreasuryAccountId) = (treasury?.Code, treasury?.Id);
             var errors = new List<string>();
             if (date < asset.PurchaseDate.Date) errors.Add(Messages.DisposalBeforePurchase);
             if (r.Proceeds < 0) errors.Add(Messages.DisposalProceedsCannotBeNegative);
-            if (r.Proceeds > 0 && string.IsNullOrWhiteSpace(r.TreasuryAccountCode)) errors.Add(Messages.DisposalTreasuryRequired);
+            if (r.Proceeds > 0 && treasury == null) errors.Add(Messages.DisposalTreasuryRequired);
             if (errors.Count > 0) throw new ValidationFailedException(errors[0], errors);
 
             // لا استبعاد بتاريخ يسبق فترة إهلاك مرحَّلة: الإهلاك حتى الاستبعاد يجب أن يكون مكتملاً قبله لا بعده
@@ -57,11 +58,11 @@ public class FixedAssetDisposalService : IFixedAssetDisposalService
 
             var note = $"استبعاد الأصل {asset.AssetCode}";
             var lines = new List<PostingLine>();
-            if (accumulated > 0) lines.Add(new(accumulatedAccount, accumulated, 0, note));
-            if (r.Proceeds > 0) lines.Add(new(r.TreasuryAccountCode!.Trim(), r.Proceeds, 0, note));
-            if (gain < 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.AssetDisposalLoss), -gain, 0, note, asset.CostCenterId));
-            lines.Add(new(assetAccount, 0, asset.PurchaseCost, note));
-            if (gain > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.AssetDisposalGain), 0, gain, note, asset.CostCenterId));
+            if (accumulated > 0) lines.Add(new(accumulatedAccount, accumulated, 0, note, null, asset.AccumulatedDepreciationAccountId));
+            if (r.Proceeds > 0) lines.Add(new(treasury!.Value with { Code = treasury.Value.Code.Trim() }, r.Proceeds, 0, note));
+            if (gain < 0) lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.AssetDisposalLoss), -gain, 0, note, asset.CostCenterId));
+            lines.Add(new(assetAccount, 0, asset.PurchaseCost, note, null, asset.AssetAccountId));
+            if (gain > 0) lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.AssetDisposalGain), 0, gain, note, asset.CostCenterId));
 
             var journal = await _posting.PostAsync(new GenericPostingRequest
             {

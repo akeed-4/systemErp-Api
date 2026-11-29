@@ -154,9 +154,9 @@ public class ProductionOrderService : IProductionOrderService
             if (order.JournalEntryId != null)
             {
                 await InventoryValuation.PostRevaluationAsync(_db, _posting, productResidual,
-                    await accounts.InventoryAsync(_db, order.WarehouseId, token), note, order.Id, token);
+                    await accounts.InventoryRefAsync(_db, order.WarehouseId, token), note, order.Id, token);
                 await InventoryValuation.PostRevaluationAsync(_db, _posting, materialsResidual,
-                    await accounts.InventoryAsync(_db, order.MaterialsWarehouseId, token), note, order.Id, token);
+                    await accounts.InventoryRefAsync(_db, order.MaterialsWarehouseId, token), note, order.Id, token);
             }
             order.Status = ProductionOrderStatuses.Cancelled;
             order.CancelReason = reason.Trim();
@@ -316,10 +316,10 @@ public class ProductionOrderService : IProductionOrderService
     {
         var accounts = await PostingAccounts.SettingsAsync(_db, ct);
         if (accounts.IsPeriodic(order.Date)) return null;
-        var productAccount = await accounts.InventoryAsync(_db, order.WarehouseId, ct);
-        var materialsAccount = await accounts.InventoryAsync(_db, order.MaterialsWarehouseId, ct);
+        var productAccount = await accounts.InventoryRefAsync(_db, order.WarehouseId, ct);
+        var materialsAccount = await accounts.InventoryRefAsync(_db, order.MaterialsWarehouseId, ct);
         var lines = new List<PostingLine>();
-        void Add(string account, decimal amount, string text)
+        void Add(AccountRef account, decimal amount, string text)
         {
             amount = DocumentPricing.Round(amount);
             if (amount > 0) lines.Add(new PostingLine(account, amount, 0, text, order.CostCenterId));
@@ -327,14 +327,19 @@ public class ProductionOrderService : IProductionOrderService
         }
         Add(productAccount, productValue, $"منتج تام {order.ProductName}");
         Add(materialsAccount, -order.MaterialsCost, "مواد أولية مصروفة للتصنيع");
+        // حساب كل خدمة/مصروف محمَّل بمعرّفه من سطر الأمر نفسه (يُكمَّل من رمزه قبل البناء)
+        await _db.SyncAccountReferencesAsync(ct);
+        var applied = await SystemAccounts.RefAsync(_db, DefaultAccounts.AppliedManufacturingCosts, ct);
         foreach (var group in order.Lines.Where(l => l.Kind != ProductionLineKinds.Material && l.TotalCost != 0)
-                     .GroupBy(l => l.AccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.AppliedManufacturingCosts)))
+                     .GroupBy(l => AccountRef.Of(l.AccountCode, l.AccountId) ?? applied))
             Add(group.Key, -group.Sum(l => l.TotalCost), string.Join("، ", group.Select(l => l.Name).Distinct()));
         var difference = lines.Sum(l => l.Debit - l.Credit);
         if (difference != 0)
         {
-            var configured = await _db.Set<CostingPolicy>().AsNoTracking().Select(p => p.StandardCostVarianceAccountCode).FirstOrDefaultAsync(ct);
-            Add(string.IsNullOrWhiteSpace(configured) ? SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment) : configured.Trim(), -difference, "فرق تكلفة التصنيع");
+            var configured = await _db.Set<CostingPolicy>().AsNoTracking()
+                .Select(p => new { p.StandardCostVarianceAccountCode, p.StandardCostVarianceAccountId }).FirstOrDefaultAsync(ct);
+            Add(string.IsNullOrWhiteSpace(configured?.StandardCostVarianceAccountCode) ? await SystemAccounts.RefAsync(_db, DefaultAccounts.InventoryAdjustment, ct)
+                : new AccountRef(configured.StandardCostVarianceAccountCode.Trim(), configured.StandardCostVarianceAccountId), -difference, "فرق تكلفة التصنيع");
         }
         if (lines.Count == 0) return null;
         await DefaultAccounts.EnsureAsync(_db, ct, lines.Select(l => l.AccountCode).Distinct().ToArray());

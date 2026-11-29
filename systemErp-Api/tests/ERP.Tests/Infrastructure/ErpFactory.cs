@@ -22,6 +22,8 @@ public class ErpFactory : WebApplicationFactory<Program>
 
     public ErpFactory()
     {
+        // رصد أسطر الترحيل بالرمز وحده (docs/accountid-migration، المرحلة 4ب)
+        ERP.Service.Services.Accounting.PostingDiagnostics.Enabled = true;
         var baseConn = Environment.GetEnvironmentVariable("ERP_TEST_CONNECTION")
             ?? @"Server=(localdb)\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True;";
         _master = baseConn;

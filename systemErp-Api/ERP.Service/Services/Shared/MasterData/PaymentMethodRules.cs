@@ -45,4 +45,16 @@ public static class PaymentMethodRules
         if (chosen.Type == "credit") throw new ValidationFailedException(string.Format(Messages.PaymentMethodNotImmediate, chosen.NameAr));
         return chosen.LinkedAccountCode;
     }
+
+    /// <summary>
+    /// كـ <see cref="AccountForAsync"/> بالمعرّف الثابت (docs/accountid-migration): حساب الطريقة المختارة بمعرّفه المرتبط (LinkedAccountId)،
+    /// وبلا رمز = الحساب المرسل (<paramref name="fallback"/>) كما أُرسل.
+    /// </summary>
+    public static async Task<AccountRef?> AccountRefForAsync(ErpDbContext db, string? code, AccountRef? fallback, CancellationToken ct)
+    {
+        var chosen = await RequireAsync(db, code, ct);
+        if (chosen == null) return fallback;
+        if (chosen.Type == "credit") throw new ValidationFailedException(string.Format(Messages.PaymentMethodNotImmediate, chosen.NameAr));
+        return AccountRef.Of(chosen.LinkedAccountCode, chosen.LinkedAccountId);
+    }
 }

@@ -216,8 +216,9 @@ public class InventoryCountApprovalService : IInventoryCountApprovalService
                 value += movement.ValueChange; // تغيّر القيمة الدفترية بإشارته: يطابق حساب المخزون بلا هللات تقريب
                 cost += movement.UnitCost * qty;
                 // المقابل: عجز/زيادة مخزون الموقع نفسه، وإلا حسابا الإعدادات
-                values.Add(new(warehouse.InventoryAccountCode ?? accounts.Inventory(), movement.ValueChange,
-                    warehouse.ShortageAccountCode ?? accounts.InventoryShortage(), warehouse.SurplusAccountCode ?? accounts.InventorySurplus()));
+                values.Add(new(AccountRef.Of(warehouse.InventoryAccountCode, warehouse.InventoryAccountId) ?? accounts.InventoryRef(), movement.ValueChange,
+                    AccountRef.Of(warehouse.ShortageAccountCode, warehouse.ShortageAccountId) ?? accounts.InventoryShortageRef(),
+                    AccountRef.Of(warehouse.SurplusAccountCode, warehouse.SurplusAccountId) ?? accounts.InventorySurplusRef()));
             }
             line.UnitCost = Math.Round(cost / quantity, 4);
             line.VarianceValue = value;
@@ -297,9 +298,11 @@ public class InventoryCountApprovalService : IInventoryCountApprovalService
         }
         await _db.SaveChangesAsync(ct);
         // فروق السيارات على فروقات الجرد كما كانت (الشطب وإعادة القيد متقابلان)، لا على حسابي عجز وزيادة البضاعة
-        var vehicleAccount = (await ERP.Service.Services.CarShowroom.SalesCharges.SettingsAsync(_db, ct)).VehicleInventoryAccount;
+        var showroom = await ERP.Service.Services.CarShowroom.SalesCharges.SettingsAsync(_db, ct);
+        var vehicleAccount = new AccountRef(showroom.VehicleInventoryAccount, showroom.VehicleInventoryAccountId);
+        var adjustment = await SystemAccounts.RefAsync(_db, DefaultAccounts.InventoryAdjustment, ct);
         var posted = await PostVarianceAsync(count, count.Lines
-            .Select(l => new Variance(vehicleAccount, l.VarianceValue, SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment), SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment))).ToList(), ct);
+            .Select(l => new Variance(vehicleAccount, l.VarianceValue, adjustment, adjustment)).ToList(), ct);
         // الفروق على مخزون السيارات العام؛ ثم تُزامَن سيارات الجرد مع مخزون معارضها (المشطوبة تخرج منه، والمنقولة تنتقل إليه)
         await ERP.Service.Services.CarShowroom.VehicleSiteLedger.SyncAsync(_db, _posting,
             count.Lines.Where(l => l.VehicleId.HasValue).Select(l => l.VehicleId!.Value), $"تحديث مخزون معارض السيارات بجرد {count.CountNumber}", ct);
@@ -311,7 +314,7 @@ public class InventoryCountApprovalService : IInventoryCountApprovalService
     /// لا قيد إن لم يكن للفروق قيمة.
     /// </summary>
     /// <summary>فرق جرد بقيمته على حساب المخزون، مع حسابي العجز والزيادة المقابلين (حسابا الموقع أو الإعدادات).</summary>
-    private sealed record Variance(string Account, decimal Value, string ShortageAccount, string SurplusAccount);
+    private sealed record Variance(AccountRef Account, decimal Value, AccountRef ShortageAccount, AccountRef SurplusAccount);
 
     private async Task<PostingResult?> PostVarianceAsync(InventoryCount count, IReadOnlyCollection<Variance> values, CancellationToken ct)
     {
@@ -330,8 +333,8 @@ public class InventoryCountApprovalService : IInventoryCountApprovalService
             lines.Add(new(g.Key, -g.Sum(v => v.Value), 0, "عجز جرد"));
         if (lines.Count == 0) return null;
 
-        await DefaultAccounts.EnsureAsync(_db, ct, values.Select(v => v.Account)
-            .Concat(values.Select(v => v.SurplusAccount)).Concat(values.Select(v => v.ShortageAccount)).Distinct().ToArray());
+        await DefaultAccounts.EnsureAsync(_db, ct, values.Select(v => v.Account.Code)
+            .Concat(values.Select(v => v.SurplusAccount.Code)).Concat(values.Select(v => v.ShortageAccount.Code)).Distinct().ToArray());
         return await _posting.PostAsync(new GenericPostingRequest
         {
             Date = SaudiTime.Today, Description = $"تسوية فروق الجرد {count.CountNumber}",

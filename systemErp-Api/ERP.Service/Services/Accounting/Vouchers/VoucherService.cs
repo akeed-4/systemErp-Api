@@ -252,16 +252,20 @@ public class VoucherService : IVoucherService
 
     private async Task PostAsync(Voucher voucher, CreateVoucherDto r, CancellationToken token)
     {
+        // معرّفات حسابي الطرف والخزينة من السند نفسه (تُكمَّل من رموزه قبل البناء)
+        await _db.SyncAccountReferencesAsync(token);
+        var sameTreasury = string.Equals(voucher.TreasuryAccountCode, r.TreasuryAccountCode, StringComparison.OrdinalIgnoreCase);
         var treasury = r.IsSplitPayment && r.PaymentSplits.Count > 0
             ? await SplitsToTreasuryAsync(r.PaymentSplits, voucher.WarehouseId, token)
-            : new List<PaymentPosting> { new(r.TreasuryAccountCode, r.Amount) };
+            : new List<PaymentPosting> { new(r.TreasuryAccountCode, r.Amount, sameTreasury ? voucher.TreasuryAccountId : null) };
+        var sameParty = string.Equals(voucher.PartyAccountCode, r.PartyAccountCode, StringComparison.OrdinalIgnoreCase);
 
         var posted = await _posting.PostVoucherAsync(new VoucherPostingRequest
         {
             Module = voucher.Module, Date = voucher.Date,
             Description = $"{(voucher.Type == VoucherType.Receipt ? "سند قبض" : "سند صرف")} {voucher.VoucherNumber} - {voucher.PartyName}",
             VoucherId = voucher.Id, VoucherNumber = voucher.VoucherNumber, Type = voucher.Type,
-            PartyAccountCode = r.PartyAccountCode, Treasury = treasury, VatAmount = r.VatAmount, CostCenterId = voucher.CostCenterId,
+            PartyAccountCode = r.PartyAccountCode, PartyAccountId = sameParty ? voucher.PartyAccountId : null, Treasury = treasury, VatAmount = r.VatAmount, CostCenterId = voucher.CostCenterId,
         }, token);
 
         voucher.JournalEntryId = posted.JournalEntryId;
@@ -272,8 +276,13 @@ public class VoucherService : IVoucherService
     private async Task<List<PaymentPosting>> SplitsToTreasuryAsync(List<VoucherPaymentSplitDto> splits, Guid? warehouseId, CancellationToken ct)
     {
         var methods = await _db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct);
-        var siteCash = (await PostingAccounts.SiteAsync(_db, warehouseId, ct)).Cash;
-        return splits.Select(s => new PaymentPosting(TreasuryResolver.Resolve(s.Method, methods, code: s.PaymentMethodCode, siteCash: siteCash, systemCodes: SystemAccounts.Map(_db)), s.Amount)).ToList();
+        var siteCash = (await PostingAccounts.SiteRefsAsync(_db, warehouseId, ct)).Cash;
+        var (codes, ids) = (await SystemAccounts.MapAsync(_db, ct), await SystemAccounts.IdMapAsync(_db, ct));
+        return splits.Select(s =>
+        {
+            var account = TreasuryResolver.ResolveRef(s.Method, methods, code: s.PaymentMethodCode, siteCash: siteCash, systemCodes: codes, systemIds: ids);
+            return new PaymentPosting(account.Code, s.Amount, account.Id);
+        }).ToList();
     }
 
     public Task DeleteAsync(Guid id, CancellationToken ct = default)

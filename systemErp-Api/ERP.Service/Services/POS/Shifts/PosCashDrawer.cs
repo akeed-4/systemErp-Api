@@ -14,8 +14,13 @@ internal static class PosCashDrawer
 
     /// <summary>حساب الصندوق المرتبط بطريقة الدفع النقدية (نفس حساب قيود البيع النقدي).</summary>
     public static async Task<string> CashAccountAsync(ErpDbContext db, CancellationToken ct, Guid? warehouseId = null)
-        => TreasuryResolver.Resolve(PaymentMethod.Cash, await db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct),
-            siteCash: warehouseId.HasValue ? (await PostingAccounts.SiteAsync(db, warehouseId, ct)).Cash : null, systemCodes: await SystemAccounts.MapAsync(db, ct));
+        => (await CashAccountRefAsync(db, ct, warehouseId)).Code;
+
+    /// <summary>حساب الصندوق بمعرّفه من مصدره (طريقة الدفع، صندوق الموقع، أو حساب النظام).</summary>
+    public static async Task<AccountRef> CashAccountRefAsync(ErpDbContext db, CancellationToken ct, Guid? warehouseId = null)
+        => TreasuryResolver.ResolveRef(PaymentMethod.Cash, await db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct),
+            siteCash: warehouseId.HasValue ? (await PostingAccounts.SiteRefsAsync(db, warehouseId, ct)).Cash : null,
+            systemCodes: await SystemAccounts.MapAsync(db, ct), systemIds: await SystemAccounts.IdMapAsync(db, ct));
 
     /// <summary>
     /// يعيد حساب فرق الصندوق لوردية مغلقة ويزامن قيده: عند تغيّر الفرق يُعكس القيد القديم ويُرحَّل قيد جديد
@@ -37,11 +42,11 @@ internal static class PosCashDrawer
         if (variance == 0) return;
 
         await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.CashOverage, DefaultAccounts.CashShortage);
-        var cash = await CashAccountAsync(db, ct, shift.WarehouseId);
+        var cash = await CashAccountRefAsync(db, ct, shift.WarehouseId);
         var amount = Math.Abs(variance);
         var lines = variance > 0
-            ? new List<PostingLine> { new(cash, amount, 0), new(SystemAccounts.Code(db, DefaultAccounts.CashOverage), 0, amount) }
-            : new List<PostingLine> { new(SystemAccounts.Code(db, DefaultAccounts.CashShortage), amount, 0), new(cash, 0, amount) };
+            ? new List<PostingLine> { new(cash, amount, 0), PostingLine.For(SystemAccounts.Ref(db, DefaultAccounts.CashOverage), 0, amount) }
+            : new List<PostingLine> { PostingLine.For(SystemAccounts.Ref(db, DefaultAccounts.CashShortage), amount, 0), new(cash, 0, amount) };
         var posted = await posting.PostAsync(new GenericPostingRequest
         {
             Date = SaudiTime.FromUtc(shift.ClosedAt ?? DateTime.UtcNow).Date,

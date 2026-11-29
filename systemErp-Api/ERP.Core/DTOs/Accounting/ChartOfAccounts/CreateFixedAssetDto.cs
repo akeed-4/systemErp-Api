@@ -16,6 +16,8 @@ public partial class CreateFixedAssetDto
     /// فارغ = الاقتناء مقيَّد خارج شاشة الأصول ولا قيد هنا.
     /// </summary>
     public string? AcquisitionAccountCode { get; set; }
+    /// <summary>المرجع الثابت لحساب التمويل (AcquisitionAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AcquisitionAccountId { get; set; }
     public Guid AssetAccountId { get; set; }
     public Guid AccumulatedDepreciationAccountId { get; set; }
     public Guid? DepreciationExpenseAccountId { get; set; }

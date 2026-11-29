@@ -40,6 +40,8 @@ public class PeriodicLegacyEntryDto
 public class PeriodicLegacyLineDto
 {
     public string AccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (AccountCode رمزه الحالي للعرض).</summary>
+    public Guid? AccountId { get; set; }
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
 }

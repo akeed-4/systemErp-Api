@@ -199,13 +199,13 @@ public class PayrollService : IPayrollService
         {
             var salaries = group.Sum(l => l.Gross - l.Deductions);
             var employerGosi = group.Sum(l => l.EmployerGosi);
-            if (salaries > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SalariesExpense), salaries, 0, note, group.Key));
-            if (employerGosi > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SocialInsuranceExpense), employerGosi, 0, note, group.Key));
+            if (salaries > 0) lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.SalariesExpense), salaries, 0, note, group.Key));
+            if (employerGosi > 0) lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.SocialInsuranceExpense), employerGosi, 0, note, group.Key));
         }
-        lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SalariesPayable), 0, run.TotalNet, note));
+        lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.SalariesPayable), 0, run.TotalNet, note));
         if (run.TotalEmployeeGosi + run.TotalEmployerGosi > 0)
-            lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SocialInsurancePayable), 0, run.TotalEmployeeGosi + run.TotalEmployerGosi, note));
-        if (run.TotalLoanDeductions > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.EmployeeLoans), 0, run.TotalLoanDeductions, note));
+            lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.SocialInsurancePayable), 0, run.TotalEmployeeGosi + run.TotalEmployerGosi, note));
+        if (run.TotalLoanDeductions > 0) lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.EmployeeLoans), 0, run.TotalLoanDeductions, note));
 
         if (installments.Count > 0)
         {

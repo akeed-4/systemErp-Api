@@ -163,7 +163,7 @@ public class TailoringDeliveryService : ITailoringDeliveryService
             await _db.SaveChangesAsync(token);
 
             var settings = await PostingAccounts.SettingsAsync(_db, token);
-            var revenue = (await PostingAccounts.SiteAsync(_db, o.WarehouseId, token)).Sales ?? settings.SalesRevenue();
+            var revenue = (await PostingAccounts.SiteRefsAsync(_db, o.WarehouseId, token)).Sales ?? settings.SalesRevenueRef(isReturn: false);
             var note = $"تسليم {d.DeliveryNumber} - أمر تفصيل {o.OrderNumber}";
 
             if (!a.SettlementOnly)
@@ -179,7 +179,7 @@ public class TailoringDeliveryService : ITailoringDeliveryService
                     Notes = d.Notes == null ? title : $"{title} — {d.Notes}",
                     ReferenceType = ReferenceType, ReferenceId = d.Id, ReferenceNumber = d.DeliveryNumber,
                     // الإيراد والاسترداد على حساب واحد؛ القطع خدمة تفصيل (القماش صُرف لتحت التنفيذ) فلا حركة مخزون
-                    RevenueAccountCode = revenue, SkipCreditLimit = true,
+                    RevenueAccountCode = revenue.Code, RevenueAccountId = revenue.Id, SkipCreditLimit = true,
                     SendToZatca = await ZatcaLinkedAsync(token) ? true : null,
                     Items = plan.Items.Select(i => new InvoiceItemDto
                     {
@@ -193,9 +193,7 @@ public class TailoringDeliveryService : ITailoringDeliveryService
 
             if (a.AdvanceRecovery > 0)
             {
-                await ContractAccountsSetup.EnsureModuleMissingAsync(_db, ContractAccountsSetup.ModuleAccountSet.Tailoring, token);
-                var advance = await _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.TailoringAdvancesReceivedAccountCode).FirstOrDefaultAsync(token)
-                    ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing);
+                var advance = await TailoringLabor.AdvancesAccountAsync(_db, token);
                 var text = $"استرداد دفعة مقدمة - {note}" + (a.SettlementOnly ? " (تسوية بلا فاتورة)" : $" - فاتورة {d.InvoiceNumber}");
                 d.RecoveryJournalEntryId = (await _posting.PostAsync(new GenericPostingRequest
                 {
@@ -429,8 +427,8 @@ public class TailoringDeliveryService : ITailoringDeliveryService
         if (amount == 0) return null;
         await ContractAccountsSetup.EnsureModuleMissingAsync(_db, ContractAccountsSetup.ModuleAccountSet.Tailoring, ct);
         var s = await _db.Set<AccountingSettings>().AsNoTracking().FirstAsync(ct);
-        var cost = s.TailoringCostOfRevenueAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing);
-        var wip = s.TailoringWipAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing);
+        var cost = new AccountRef(s.TailoringCostOfRevenueAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing), s.TailoringCostOfRevenueAccountId);
+        var wip = new AccountRef(s.TailoringWipAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing), s.TailoringWipAccountId);
         var v = Math.Abs(amount);
         var lines = amount > 0
             ? new List<PostingLine> { new(cost, v, 0, note), new(wip, 0, v, note) }

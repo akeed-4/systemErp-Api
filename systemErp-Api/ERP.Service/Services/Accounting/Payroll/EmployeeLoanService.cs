@@ -68,7 +68,7 @@ public class EmployeeLoanService : IEmployeeLoanService
             var posted = await _posting.PostAsync(new GenericPostingRequest
             {
                 Date = loan.Date, Description = note, SourceType = SourceType, SourceId = loan.Id, SourceNumber = loan.LoanNumber,
-                Lines = new() { new(SystemAccounts.Code(_db, DefaultAccounts.EmployeeLoans), loan.Amount, 0, note), new(paymentAccount, 0, loan.Amount, note) },
+                Lines = new() { PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.EmployeeLoans), loan.Amount, 0, note), new(new AccountRef(loan.PaymentAccountCode, loan.PaymentAccountId), 0, loan.Amount, note) },
             }, token);
             loan.JournalEntryId = posted.JournalEntryId;
             await _db.SaveChangesAsync(token);

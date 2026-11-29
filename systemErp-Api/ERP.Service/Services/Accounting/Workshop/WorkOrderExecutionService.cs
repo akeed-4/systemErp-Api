@@ -398,8 +398,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var settings = await PostingAccounts.SettingsAsync(_db, ct);
         if (settings.IsPeriodic(date)) return null;
         var (wip, _) = await LaborAccountsAsync(ct);
-        var inventory = await settings.InventoryAsync(_db, warehouse, ct);
-        await DefaultAccounts.EnsureAsync(_db, ct, inventory);
+        var inventory = await settings.InventoryRefAsync(_db, warehouse, ct);
+        await DefaultAccounts.EnsureAsync(_db, ct, inventory.Code);
         var lines = toWip
             ? new List<PostingLine> { new(wip, amount, 0, note), new(inventory, 0, amount, note) }
             : new List<PostingLine> { new(inventory, amount, 0, note), new(wip, 0, amount, note) };
@@ -517,12 +517,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         => issues.Where(i => i.LineId == lineId).Sum(i => i.Kind == PartIssueKinds.Issue ? i.Quantity : -i.Quantity);
 
     /// <summary>حسابا العمالة: تحت التنفيذ والعمالة المحمّلة (يُهيَّآن قبل أول ترحيل في الوحدة).</summary>
-    private async Task<(string Wip, string Absorbed)> LaborAccountsAsync(CancellationToken ct)
+    private async Task<(AccountRef Wip, AccountRef Absorbed)> LaborAccountsAsync(CancellationToken ct)
     {
         await ContractAccountsSetup.EnsureModuleMissingAsync(_db, ContractAccountsSetup.ModuleAccountSet.Workshop, ct);
         var s = await _db.Set<AccountingSettings>().AsNoTracking().FirstAsync(ct);
-        return (s.WorkshopWipAccountCode ?? throw new ValidationFailedException(Messages.WorkshopAccountsMissing),
-            s.WorkshopAbsorbedLaborAccountCode ?? throw new ValidationFailedException(Messages.WorkshopAccountsMissing));
+        return (new AccountRef(s.WorkshopWipAccountCode ?? throw new ValidationFailedException(Messages.WorkshopAccountsMissing), s.WorkshopWipAccountId),
+            new AccountRef(s.WorkshopAbsorbedLaborAccountCode ?? throw new ValidationFailedException(Messages.WorkshopAccountsMissing), s.WorkshopAbsorbedLaborAccountId));
     }
 
     private Task LogAsync(string action, WorkOrder o, string? details, CancellationToken ct)

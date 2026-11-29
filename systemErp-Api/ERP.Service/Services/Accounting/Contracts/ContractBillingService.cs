@@ -65,13 +65,13 @@ public class ContractBillingService : IContractBillingService
             var settings = await PostingAccounts.SettingsAsync(_db, token);
             var supplier = IsSupplier(c);
             // الحسابان يُطلبان قبل أي ترحيل: لا فاتورة بلا الحساب الذي ستُسترد منه الدفعة
-            var advanceAccount = settings.ContractAccount(supplier
+            var advanceAccount = settings.ContractAccountRef(supplier
                 ? nameof(AccountingSettings.ContractAdvancesPaidAccountCode) : nameof(AccountingSettings.ContractAdvancesReceivedAccountCode));
             var day = InvoiceDay(date);
 
             var request = await InvoiceRequestAsync(c, $"دفعة مقدمة {c.AdvancePercent:0.##}% - عقد {c.ContractNumber}", amount, c.VatRate, day,
                 "commercial_contract", c.Id, c.ContractNumber, token);
-            if (!supplier) request.RevenueAccountCode = advanceAccount; // إيراد الدفعة التزام حتى يُسترد بالمستخلصات
+            if (!supplier) (request.RevenueAccountCode, request.RevenueAccountId) = (advanceAccount.Code, advanceAccount.Id); // إيراد الدفعة التزام حتى يُسترد بالمستخلصات
             var invoice = await CreateInvoiceAsync(request, supplier, token);
 
             Guid? journal = null;
@@ -81,7 +81,7 @@ public class ContractBillingService : IContractBillingService
                 var note = $"إعادة تصنيف دفعة مقدمة {invoice.InvoiceNumber} - عقد {c.ContractNumber}";
                 journal = (await PostAsync(c, day, note, invoice.InvoiceNumber, "contract_advance", c.Id,
                     new PostingLine(advanceAccount, amount, 0, note, c.CostCenterId),
-                    new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices), 0, amount, note, c.CostCenterId), token)).JournalEntryId;
+                    PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.PurchasedServices), 0, amount, note, c.CostCenterId), token)).JournalEntryId;
             }
 
             _db.Add(new ContractInvoice
@@ -126,9 +126,9 @@ public class ContractBillingService : IContractBillingService
             Settle(supplier ? nameof(AccountingSettings.ContractRetentionPayableAccountCode) : nameof(AccountingSettings.ContractRetentionReceivableAccountCode), cert.RetentionAmount);
             Settle(supplier ? nameof(AccountingSettings.ContractPenaltiesIncomeAccountCode) : nameof(AccountingSettings.ContractPenaltiesExpenseAccountCode), cert.PenaltyAmount);
             Settle(nameof(AccountingSettings.ContractOtherDeductionsAccountCode), cert.OtherDeductions);
-            var costAccount = materialCost.Count > 0 ? settings.ContractAccount(nameof(AccountingSettings.ContractCostOfRevenueAccountCode)) : null;
-            var advanceAccount = cert.AdvanceRecovery > 0
-                ? settings.ContractAccount(supplier ? nameof(AccountingSettings.ContractAdvancesPaidAccountCode) : nameof(AccountingSettings.ContractAdvancesReceivedAccountCode))
+            AccountRef? costAccount = materialCost.Count > 0 ? settings.ContractAccountRef(nameof(AccountingSettings.ContractCostOfRevenueAccountCode)) : null;
+            AccountRef? advanceAccount = cert.AdvanceRecovery > 0
+                ? settings.ContractAccountRef(supplier ? nameof(AccountingSettings.ContractAdvancesPaidAccountCode) : nameof(AccountingSettings.ContractAdvancesReceivedAccountCode))
                 : null;
 
             var day = InvoiceDay(date ?? cert.CertificateDate);
@@ -137,7 +137,7 @@ public class ContractBillingService : IContractBillingService
             var request = await InvoiceRequestAsync(c, title, cert.TaxableAmount, cert.VatRate, day,
                 "contract_certificate", cert.Id, cert.CertificateNumber, token);
             request.SkipCreditLimit = true; // المستخلص يحكمه العقد لا الحد الائتماني للعميل
-            if (!supplier && !string.IsNullOrWhiteSpace(c.RevenueAccountCode)) request.RevenueAccountCode = c.RevenueAccountCode;
+            if (!supplier && !string.IsNullOrWhiteSpace(c.RevenueAccountCode)) (request.RevenueAccountCode, request.RevenueAccountId) = (c.RevenueAccountCode, c.RevenueAccountId);
             if (settlements.Count > 0)
             {
                 // الإجمالي = الخاضع + ضريبته كما يحسبها المحرك؛ الآجل = الإجمالي − الاستقطاعات (= الصافي المستحق)
@@ -153,23 +153,22 @@ public class ContractBillingService : IContractBillingService
             var invoice = await CreateInvoiceAsync(request, supplier, token);
 
             Guid? journal = null;
-            if (advanceAccount != null)
+            if (advanceAccount is { } advance)
             {
                 var note = $"استرداد دفعة مقدمة - {cert.CertificateNumber} - عقد {c.ContractNumber}";
-                var other = supplier ? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices)
-                    : string.IsNullOrWhiteSpace(c.RevenueAccountCode) ? settings.SalesRevenue() : c.RevenueAccountCode;
+                var other = RecoveryCounter(c, settings, supplier);
                 // العميل: من الدفعات المستلمة إلى الإيراد؛ المورد: من الدفعات المدفوعة إلى الخدمات المشتراة
                 var lines = supplier
-                    ? new[] { new PostingLine(other, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(advanceAccount, 0, cert.AdvanceRecovery, note, c.CostCenterId) }
-                    : new[] { new PostingLine(advanceAccount, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(other, 0, cert.AdvanceRecovery, note, c.CostCenterId) };
+                    ? new[] { new PostingLine(other, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(advance, 0, cert.AdvanceRecovery, note, c.CostCenterId) }
+                    : new[] { new PostingLine(advance, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(other, 0, cert.AdvanceRecovery, note, c.CostCenterId) };
                 journal = (await PostAsync(c, day, note, cert.CertificateNumber, "contract_certificate", cert.Id, lines[0], lines[1], token)).JournalEntryId;
             }
 
-            if (costAccount != null)
+            if (costAccount is { } cost)
             {
                 var note = $"تكلفة مواد مستخلص {cert.CertificateNumber} - فاتورة {invoice.InvoiceNumber} - عقد {c.ContractNumber}";
                 var total = materialCost.Values.Sum();
-                var lines = new List<PostingLine> { new(costAccount, total, 0, note, c.CostCenterId) };
+                var lines = new List<PostingLine> { new(cost, total, 0, note, c.CostCenterId) };
                 lines.AddRange(materialCost.Select(w => new PostingLine(w.Key, 0, w.Value, note, c.CostCenterId)));
                 cert.CostJournalEntryId = (await _posting.PostAsync(new GenericPostingRequest
                 {
@@ -204,13 +203,12 @@ public class ContractBillingService : IContractBillingService
         await ContractAccountsSetup.EnsureMissingAsync(_db, ct);
         var settings = await PostingAccounts.SettingsAsync(_db, ct);
         var supplier = IsSupplier(c);
-        var advanceAccount = settings.ContractAccount(supplier
+        var advanceAccount = settings.ContractAccountRef(supplier
             ? nameof(AccountingSettings.ContractAdvancesPaidAccountCode) : nameof(AccountingSettings.ContractAdvancesReceivedAccountCode));
         var day = InvoiceDay(date ?? cert.CertificateDate);
 
         var note = $"تسوية مستخلص {cert.CertificateNumber} باسترداد الدفعة المقدمة (بلا فاتورة ضريبية) - عقد {c.ContractNumber}";
-        var other = supplier ? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices)
-            : string.IsNullOrWhiteSpace(c.RevenueAccountCode) ? settings.SalesRevenue() : c.RevenueAccountCode;
+        var other = RecoveryCounter(c, settings, supplier);
         var lines = supplier
             ? new[] { new PostingLine(other, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(advanceAccount, 0, cert.AdvanceRecovery, note, c.CostCenterId) }
             : new[] { new PostingLine(advanceAccount, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(other, 0, cert.AdvanceRecovery, note, c.CostCenterId) };
@@ -218,7 +216,7 @@ public class ContractBillingService : IContractBillingService
 
         if (materialCost.Count > 0)
         {
-            var costAccount = settings.ContractAccount(nameof(AccountingSettings.ContractCostOfRevenueAccountCode));
+            var costAccount = settings.ContractAccountRef(nameof(AccountingSettings.ContractCostOfRevenueAccountCode));
             var costNote = $"تكلفة مواد مستخلص {cert.CertificateNumber} (تسوية) - عقد {c.ContractNumber}";
             var costLines = new List<PostingLine> { new(costAccount, materialCost.Values.Sum(), 0, costNote, c.CostCenterId) };
             costLines.AddRange(materialCost.Select(w => new PostingLine(w.Key, 0, w.Value, costNote, c.CostCenterId)));
@@ -264,17 +262,22 @@ public class ContractBillingService : IContractBillingService
     /// تكلفة المواد المختارة في المستخلص مجمّعة بحساب «تحت التنفيذ» الذي حُمِّل عليه تسليمها. يتحقق أن أذوناتها ما زالت مرحّلة
     /// (إلغاء الإذن ممنوع ما دامت كمياته مختارة، وهذا حارس أخير). الإذن بلا أصل (جرد دوري/قديم مصروف) لا يولّد قيداً: تكلفته سبقت.
     /// </summary>
-    private async Task<Dictionary<string, decimal>> MaterialCostByWipAsync(ContractCertificate cert, CancellationToken ct)
+    /// <summary>مقابل استرداد الدفعة: الخدمات المشتراة للمورد، وللعميل إيراد العقد إن حُدِّد وإلا إيراد المبيعات (بمعرّفاتها من مصادرها).</summary>
+    private AccountRef RecoveryCounter(CommercialContract c, AccountingSettings settings, bool supplier)
+        => supplier ? SystemAccounts.Ref(_db, DefaultAccounts.PurchasedServices)
+            : string.IsNullOrWhiteSpace(c.RevenueAccountCode) ? settings.SalesRevenueRef(isReturn: false) : new AccountRef(c.RevenueAccountCode, c.RevenueAccountId);
+
+    private async Task<Dictionary<AccountRef, decimal>> MaterialCostByWipAsync(ContractCertificate cert, CancellationToken ct)
     {
         if (cert.Materials.Count == 0) return new();
         var issueIds = cert.Materials.Select(m => m.IssueId).Distinct().ToList();
         var issues = await _db.Set<ProjectMaterialIssue>().AsNoTracking().Where(i => issueIds.Contains(i.Id))
-            .Select(i => new { i.Id, i.IssueNumber, i.Status, i.DebitAccountCode }).ToDictionaryAsync(i => i.Id, ct);
+            .Select(i => new { i.Id, i.IssueNumber, i.Status, i.DebitAccountCode, i.DebitAccountId }).ToDictionaryAsync(i => i.Id, ct);
         var stale = issueIds.Where(id => !issues.TryGetValue(id, out var i) || i.Status != ProjectMaterialIssueStatuses.Posted).ToList();
         if (stale.Count > 0)
             throw new ConflictException($"أذونات تسليم في المستخلص لم تعد مرحّلة ({string.Join("، ", stale.Select(id => issues.GetValueOrDefault(id)?.IssueNumber ?? "?"))}): أعد المستخلص وحدّث مواده.");
         return cert.Materials.Where(m => issues[m.IssueId].DebitAccountCode != null)
-            .GroupBy(m => issues[m.IssueId].DebitAccountCode!)
+            .GroupBy(m => new AccountRef(issues[m.IssueId].DebitAccountCode!, issues[m.IssueId].DebitAccountId))
             .Select(g => (Account: g.Key, Cost: DocumentPricing.Round(g.Sum(m => m.TotalCost))))
             .Where(x => x.Cost != 0)
             .ToDictionary(x => x.Account, x => x.Cost);
@@ -409,7 +412,7 @@ public class ContractBillingService : IContractBillingService
             await ContractAccountsSetup.EnsureMissingAsync(_db, token);
             var settings = await PostingAccounts.SettingsAsync(_db, token);
             var supplier = IsSupplier(c);
-            var retentionAccount = settings.ContractAccount(supplier
+            var retentionAccount = settings.ContractAccountRef(supplier
                 ? nameof(AccountingSettings.ContractRetentionPayableAccountCode) : nameof(AccountingSettings.ContractRetentionReceivableAccountCode));
             var partyAccount = await PartyAccountAsync(c, supplier, token);
             var day = InvoiceDay(date);
@@ -486,7 +489,7 @@ public class ContractBillingService : IContractBillingService
             Date = (r.Date ?? SaudiTime.Today).Date,
             Amount = r.Amount,
             PartyName = c.PartyName,
-            PartyAccountCode = partyAccount,
+            PartyAccountCode = partyAccount.Code, PartyAccountId = partyAccount.Id,
             PaymentMethodCode = string.IsNullOrWhiteSpace(r.PaymentMethodCode) ? null : r.PaymentMethodCode.Trim(),
             TreasuryAccountCode = r.TreasuryAccountCode?.Trim() ?? string.Empty,
             ReferenceNumber = string.IsNullOrWhiteSpace(r.ReferenceNumber) ? billed.InvoiceNumber : r.ReferenceNumber.Trim(),
@@ -560,14 +563,14 @@ public class ContractBillingService : IContractBillingService
         }, ct);
 
     /// <summary>حساب ذمة الطرف (العميل أو المورد) من بطاقته.</summary>
-    private async Task<string> PartyAccountAsync(CommercialContract c, bool supplier, CancellationToken ct)
+    private async Task<AccountRef> PartyAccountAsync(CommercialContract c, bool supplier, CancellationToken ct)
     {
-        var code = supplier
-            ? await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == c.PartyId).Select(s => s.AccountCode).FirstOrDefaultAsync(ct)
-            : await _db.Set<Customer>().AsNoTracking().Where(x => x.Id == c.PartyId).Select(x => x.AccountCode).FirstOrDefaultAsync(ct);
-        return string.IsNullOrWhiteSpace(code)
+        var account = supplier
+            ? await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == c.PartyId).Select(s => new { s.AccountCode, s.AccountId }).FirstOrDefaultAsync(ct)
+            : await _db.Set<Customer>().AsNoTracking().Where(x => x.Id == c.PartyId).Select(x => new { x.AccountCode, x.AccountId }).FirstOrDefaultAsync(ct);
+        return string.IsNullOrWhiteSpace(account?.AccountCode)
             ? throw new ValidationFailedException(supplier ? Messages.SupplierAccountMissing : Messages.CustomerAccountMissing)
-            : code;
+            : new AccountRef(account.AccountCode, account.AccountId);
     }
 
     /// <summary>عقد جدول كميات مرتبط بطرف (حساب الذمم من بطاقته).</summary>

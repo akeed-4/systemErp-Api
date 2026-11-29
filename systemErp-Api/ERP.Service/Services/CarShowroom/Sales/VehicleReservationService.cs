@@ -165,19 +165,22 @@ public class VehicleReservationService : IVehicleReservationService
         await ChargePosting.EnsureAccountsAsync(_db, settings, ct);
 
         var refund = action == "refund";
-        var lines = new List<PostingLine> { new(settings.CustomerDepositsAccount, voucher.Amount, 0) };
-        if (!refund) lines.Add(new(settings.ForfeitedDepositsAccount, 0, voucher.Amount));
+        var lines = new List<PostingLine> { new(settings.CustomerDepositsAccountRef(), voucher.Amount, 0) };
+        if (!refund) lines.Add(new(settings.ForfeitedDepositsAccountRef(), 0, voucher.Amount));
         else
         {
             // الرد بالطريقة المختارة، وإلا بما قُبض به: حساب السند، أو حسابات طرق عربون قُبض بأكثر من طريقة وبمبالغها
-            var chosen = await PaymentMethodRules.AccountForAsync(_db, request?.RefundPaymentMethodCode, request?.RefundTreasuryAccountCode, ct);
-            if (!string.IsNullOrWhiteSpace(chosen)) lines.Add(new(chosen.Trim(), 0, voucher.Amount));
+            var chosen = await PaymentMethodRules.AccountRefForAsync(_db, request?.RefundPaymentMethodCode, AccountRef.Of(request?.RefundTreasuryAccountCode, null), ct);
+            if (chosen is { } refundAccount && refundAccount.Code.Trim().Length > 0) lines.Add(new(refundAccount with { Code = refundAccount.Code.Trim() }, 0, voucher.Amount));
             else if (voucher.IsSplitPayment && voucher.PaymentSplits.Count > 0)
             {
                 var methods = await _db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct);
-                lines.AddRange(voucher.PaymentSplits.Select(s => new PostingLine(TreasuryResolver.Resolve(s.Method, methods, code: s.PaymentMethodCode, systemCodes: SystemAccounts.Map(_db)), 0, s.Amount)));
+                var (codes, ids) = (await SystemAccounts.MapAsync(_db, ct), await SystemAccounts.IdMapAsync(_db, ct));
+                lines.AddRange(voucher.PaymentSplits.Select(s => new PostingLine(
+                    TreasuryResolver.ResolveRef(s.Method, methods, code: s.PaymentMethodCode, systemCodes: codes, systemIds: ids), 0, s.Amount)));
             }
-            else if (!string.IsNullOrWhiteSpace(voucher.TreasuryAccountCode)) lines.Add(new(voucher.TreasuryAccountCode, 0, voucher.Amount));
+            else if (!string.IsNullOrWhiteSpace(voucher.TreasuryAccountCode))
+                lines.Add(new(new AccountRef(voucher.TreasuryAccountCode, voucher.TreasuryAccountId), 0, voucher.Amount));
             else throw new ValidationFailedException(Messages.TreasuryAccountRequired);
         }
         await _posting.PostAsync(new GenericPostingRequest

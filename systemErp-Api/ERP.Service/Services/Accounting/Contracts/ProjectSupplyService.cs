@@ -650,7 +650,7 @@ public class ProjectSupplyService : IProjectSupplyService
         if (hadEntry)
         {
             var accounts = await PostingAccounts.SettingsAsync(_db, token);
-            await InventoryValuation.PostRevaluationAsync(_db, _posting, residual, await accounts.InventoryAsync(_db, issue.WarehouseId, token), note, issue.Id, token);
+            await InventoryValuation.PostRevaluationAsync(_db, _posting, residual, await accounts.InventoryRefAsync(_db, issue.WarehouseId, token), note, issue.Id, token);
         }
         issue.Status = ProjectMaterialIssueStatuses.Cancelled;
         issue.CancelReason = reason;
@@ -688,15 +688,15 @@ public class ProjectSupplyService : IProjectSupplyService
             // المواد تُحمَّل على المشروع مباشرة بسعر شرائها، ومقابلها التزام حتى تصل فاتورة المورد (لا مخزون عام ولا متوسط تكلفة)
             await ContractAccountsSetup.EnsureMissingAsync(_db, ct);
             accounts = await PostingAccounts.SettingsAsync(_db, ct);
-            var wip = accounts.ContractAccount(nameof(AccountingSettings.ProjectMaterialsWipAccountCode));
-            var grni = accounts.ContractAccount(nameof(AccountingSettings.ProjectGoodsReceivedNotInvoicedAccountCode));
+            var wip = accounts.ContractAccountRef(nameof(AccountingSettings.ProjectMaterialsWipAccountCode));
+            var grni = accounts.ContractAccountRef(nameof(AccountingSettings.ProjectGoodsReceivedNotInvoicedAccountCode));
             var text = $"استلام مواد للمشروع {contract.ContractNumber} من المورد {note.PartyName} - {note.DeliveryNumber}";
             doc.JournalEntryId = (await _posting.PostAsync(new GenericPostingRequest
             {
                 Date = doc.Date, Description = text, SourceType = SourceType, SourceId = doc.Id, SourceNumber = doc.IssueNumber,
                 Lines = new List<PostingLine> { new(wip, doc.TotalCost, 0, text, doc.CostCenterId), new(grni, 0, doc.TotalCost, text, doc.CostCenterId) },
             }, ct)).JournalEntryId;
-            doc.DebitAccountCode = wip;
+            (doc.DebitAccountCode, doc.DebitAccountId) = (wip.Code, wip.Id);
         }
         doc.Status = ProjectMaterialIssueStatuses.Posted;
         doc.PostedAt = SaudiTime.Now;
@@ -900,25 +900,25 @@ public class ProjectSupplyService : IProjectSupplyService
                     SourceType = SourceType, SourceId = doc.Id, SourceLineId = line.Id,
                 }, ct);
         doc.TotalCost = doc.Lines.Sum(l => l.TotalCost);
-        doc.DebitAccountCode = null;
+        (doc.DebitAccountCode, doc.DebitAccountId) = (null, null);
         var accounts = await PostingAccounts.SettingsAsync(_db, ct);
         if (!accounts.IsPeriodic(doc.Date) && doc.TotalCost > 0)
         {
             var srcIds = doc.Lines.Select(l => l.SourceLineId!.Value).ToList();
             var wipOf = await _db.Set<ProjectMaterialIssueLine>().AsNoTracking().Where(l => srcIds.Contains(l.Id))
-                .Select(l => new { l.Id, Wip = l.Issue.DebitAccountCode! }).ToDictionaryAsync(x => x.Id, x => x.Wip, ct);
-            string debit;
+                .Select(l => new { l.Id, Code = l.Issue.DebitAccountCode!, l.Issue.DebitAccountId })
+                .ToDictionaryAsync(x => x.Id, x => new AccountRef(x.Code, x.DebitAccountId), ct);
+            AccountRef debit;
             if (isReturn)
             {
-                debit = await accounts.InventoryAsync(_db, doc.WarehouseId, ct);
-                await DefaultAccounts.EnsureAsync(_db, ct, debit);
+                debit = await DefaultAccounts.EnsureAsync(_db, await accounts.InventoryRefAsync(_db, doc.WarehouseId, ct), ct);
             }
             else
             {
                 await ContractAccountsSetup.EnsureMissingAsync(_db, ct);
                 accounts = await PostingAccounts.SettingsAsync(_db, ct);
                 // الهدر تكلفة إيرادات، والإرجاع للمورد يعكس استحقاق الاستلام (البضاعة المستلمة غير المفوترة)
-                debit = accounts.ContractAccount(toSupplier
+                debit = accounts.ContractAccountRef(toSupplier
                     ? nameof(AccountingSettings.ProjectGoodsReceivedNotInvoicedAccountCode)
                     : nameof(AccountingSettings.ContractCostOfRevenueAccountCode));
             }
@@ -929,7 +929,7 @@ public class ProjectSupplyService : IProjectSupplyService
             {
                 Date = doc.Date, Description = note, SourceType = SourceType, SourceId = doc.Id, SourceNumber = doc.IssueNumber, Lines = lines,
             }, ct)).JournalEntryId;
-            doc.DebitAccountCode = debit;
+            (doc.DebitAccountCode, doc.DebitAccountId) = (debit.Code, debit.Id);
         }
         doc.Status = ProjectMaterialIssueStatuses.Posted;
         doc.PostedAt = SaudiTime.Now;
@@ -1003,7 +1003,7 @@ public class ProjectSupplyService : IProjectSupplyService
             total += line.TotalCost;
         }
         issue.TotalCost = total;
-        issue.DebitAccountCode = null;
+        (issue.DebitAccountCode, issue.DebitAccountId) = (null, null);
         var accounts = await PostingAccounts.SettingsAsync(_db, ct);
         if (!accounts.IsPeriodic(issue.Date) && total != 0)
         {
@@ -1011,9 +1011,8 @@ public class ProjectSupplyService : IProjectSupplyService
             // الناقص يُهيَّأ (الإعداد المحدد لا يُمس)، وإلا يُرفض الترحيل برسالة الإعداد الناقص بدل حساب مُخمَّن
             await ContractAccountsSetup.EnsureMissingAsync(_db, ct);
             accounts = await PostingAccounts.SettingsAsync(_db, ct);
-            var wip = accounts.ContractAccount(nameof(AccountingSettings.ProjectMaterialsWipAccountCode));
-            var inventory = await accounts.InventoryAsync(_db, issue.WarehouseId, ct);
-            await DefaultAccounts.EnsureAsync(_db, ct, inventory);
+            var wip = accounts.ContractAccountRef(nameof(AccountingSettings.ProjectMaterialsWipAccountCode));
+            var inventory = await DefaultAccounts.EnsureAsync(_db, await accounts.InventoryRefAsync(_db, issue.WarehouseId, ct), ct);
             var amount = DocumentPricing.Round(Math.Abs(total));
             var lines = total > 0
                 ? new List<PostingLine> { new(wip, amount, 0, note, issue.CostCenterId), new(inventory, 0, amount, note, issue.CostCenterId) }
@@ -1022,7 +1021,7 @@ public class ProjectSupplyService : IProjectSupplyService
             {
                 Date = issue.Date, Description = note, SourceType = SourceType, SourceId = issue.Id, SourceNumber = issue.IssueNumber, Lines = lines,
             }, ct)).JournalEntryId;
-            issue.DebitAccountCode = wip;
+            (issue.DebitAccountCode, issue.DebitAccountId) = (wip.Code, wip.Id);
         }
         issue.Status = ProjectMaterialIssueStatuses.Posted;
         issue.PostedAt = SaudiTime.Now;

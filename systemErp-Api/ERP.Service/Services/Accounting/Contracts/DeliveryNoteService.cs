@@ -934,12 +934,12 @@ public class DeliveryNoteService : IDeliveryNoteService
             && await _db.Set<CommercialContract>().AsNoTracking().Where(c => c.Id == constructionContractId)
                 .Select(c => c.ContractType).FirstOrDefaultAsync(token) is { } constructionType
             && await CommercialContractService.IsBoqContractAsync(_db, constructionType, token);
-        string? receivedNotInvoiced = null;
+        AccountRef? receivedNotInvoiced = null;
         if (projectReceipt)
         {
             await ContractAccountsSetup.EnsureMissingAsync(_db, token);
             receivedNotInvoiced = (await PostingAccounts.SettingsAsync(_db, token))
-                .ContractAccount(nameof(AccountingSettings.ProjectGoodsReceivedNotInvoicedAccountCode));
+                .ContractAccountRef(nameof(AccountingSettings.ProjectGoodsReceivedNotInvoicedAccountCode));
         }
         var invoice = await (sales ? (ITradeDocumentService)_sales : _purchases).CreateAsync(new CreateInvoiceDto
         {
@@ -952,7 +952,8 @@ public class DeliveryNoteService : IDeliveryNoteService
             PartyName = selectedSupplier?.NameAr ?? note.PartyName,
             PartyVatNumber = selectedSupplier?.VatNumber ?? note.PartyTaxNumber,
             PartyPhone = selectedSupplier?.Phone ?? note.PartyPhone,
-            WarehouseId = projectReceipt ? null : note.WarehouseId, InventoryAccountCode = receivedNotInvoiced,
+            WarehouseId = projectReceipt ? null : note.WarehouseId,
+            InventoryAccountCode = receivedNotInvoiced?.Code, InventoryAccountId = receivedNotInvoiced?.Id,
             PaymentMethod = partyId.HasValue ? PaymentMethod.Credit : PaymentMethod.Cash, Status = "posted",
             Notes = (notes.Count == 1 ? $"فاتورة من بيان التسليم {note.DeliveryNumber}"
                     : reference.Type == PurchaseOrderReceipts.InvoiceReferenceType

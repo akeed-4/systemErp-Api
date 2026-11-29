@@ -155,19 +155,19 @@ public class WorkOrderBillingService : IWorkOrderBillingService
             {
                 await ContractAccountsSetup.EnsureModuleMissingAsync(_db, ContractAccountsSetup.ModuleAccountSet.Workshop, token);
                 var s = await _db.Set<AccountingSettings>().AsNoTracking().FirstAsync(token);
-                string Need(string? code) => code ?? throw new ValidationFailedException(Messages.WorkshopAccountsMissing);
-                var wip = Need(s.WorkshopWipAccountCode);
+                AccountRef Need(string? code, Guid? id) => new(code ?? throw new ValidationFailedException(Messages.WorkshopAccountsMissing), id);
+                var wip = Need(s.WorkshopWipAccountCode, s.WorkshopWipAccountId);
                 var costNote = $"تكلفة {note}{(o.InvoiceNumber == null ? string.Empty : " - فاتورة " + o.InvoiceNumber)}";
                 var lines = new List<PostingLine>();
                 var toRevenue = DocumentPricing.Round(plan.Costed.Where(c => !ToWarranty(c.Line)).Sum(c => c.Cost) + externals.Where(x => !ToWarranty(x.Line)).Sum(x => x.Cost));
                 var toWarranty = DocumentPricing.Round(plan.Costed.Where(c => ToWarranty(c.Line)).Sum(c => c.Cost) + externals.Where(x => ToWarranty(x.Line)).Sum(x => x.Cost));
-                if (toRevenue != 0) lines.Add(new PostingLine(Need(s.WorkshopCostOfRevenueAccountCode), Math.Max(0, toRevenue), Math.Max(0, -toRevenue), costNote));
-                if (toWarranty != 0) lines.Add(new PostingLine(Need(s.WorkshopWarrantyExpenseAccountCode), Math.Max(0, toWarranty), Math.Max(0, -toWarranty), costNote));
+                if (toRevenue != 0) lines.Add(new PostingLine(Need(s.WorkshopCostOfRevenueAccountCode, s.WorkshopCostOfRevenueAccountId), Math.Max(0, toRevenue), Math.Max(0, -toRevenue), costNote));
+                if (toWarranty != 0) lines.Add(new PostingLine(Need(s.WorkshopWarrantyExpenseAccountCode, s.WorkshopWarrantyExpenseAccountId), Math.Max(0, toWarranty), Math.Max(0, -toWarranty), costNote));
                 if (total != 0) lines.Add(new PostingLine(wip, Math.Max(0, -total), Math.Max(0, total), costNote));
                 if (externalTotal > 0)
                 {
                     await DefaultAccounts.EnsureAsync(_db, token, DefaultAccounts.PurchasedServices);
-                    lines.Add(new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices), 0, externalTotal, costNote));
+                    lines.Add(PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.PurchasedServices), 0, externalTotal, costNote));
                 }
                 o.CostJournalEntryId = (await _posting.PostAsync(new GenericPostingRequest
                 {

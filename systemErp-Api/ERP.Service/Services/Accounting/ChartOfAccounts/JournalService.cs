@@ -143,6 +143,7 @@ public class JournalService : IJournalService
         Date = r.Date == default ? SaudiTime.Today : r.Date,
         Description = string.IsNullOrWhiteSpace(r.Description) ? "قيد يومية" : r.Description,
         SourceType = "manual",
-        Lines = r.Lines.Select(l => new PostingLine(l.AccountCode, l.Debit, l.Credit, l.Notes, l.CostCenterId)).ToList(),
+        // المعرّف المرسَل هو المرجع (والرمز للتحقق من الاتساق)
+        Lines = r.Lines.Select(l => new PostingLine(l.AccountCode, l.Debit, l.Credit, l.Notes, l.CostCenterId, l.AccountId)).ToList(),
     };
 }

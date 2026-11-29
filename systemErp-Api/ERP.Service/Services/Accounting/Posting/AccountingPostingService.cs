@@ -214,6 +214,7 @@ public class AccountingPostingService : IAccountingPostingService
         if (totalDebit != totalCredit)
             throw new ValidationFailedException(string.Format(Messages.JournalEntryUnbalanced, totalDebit, totalCredit));
 
+        PostingDiagnostics.RecordCodeOnly(_db.CurrentTenantId, request.SourceType, lines.Where(l => l.AccountId == null).Select(l => l.AccountCode));
         // الحساب بمعرّفه الثابت إن أُعطي، وإلا برمزه الحالي؛ ثم يحمل كل سطر الحقلين (الرمز الحالي) فلا يُعتمد على الرمز بعدها
         var (accounts, resolved) = await ResolveAccountsAsync(lines, ct);
         lines = resolved;
@@ -347,44 +348,45 @@ public class AccountingPostingService : IAccountingPostingService
         var receivable = total - payments.Sum(p => p.Amount);
 
         var lines = new List<PostingLine>();
-        if (!string.IsNullOrWhiteSpace(r.PartyAccountCode))
-            lines.AddRange(ThroughParty(r.PartyAccountCode, total, payments, partyIsDebit: true));
+        var party = AccountRef.Of(r.PartyAccountCode, r.PartyAccountId);
+        if (party != null)
+            lines.AddRange(ThroughParty(party.Value, total, payments, partyIsDebit: true));
         else
         {
-            foreach (var p in payments) lines.Add(new(p.TreasuryAccountCode, p.Amount, 0));
+            foreach (var p in payments) lines.Add(PostingLine.For(p.Treasury, p.Amount, 0));
             if (receivable > Tolerance)
-                lines.Add(new(RequireParty(r.PartyAccountCode, Messages.PartyCustomer), receivable, 0));
+                lines.Add(PostingLine.For(RequireParty(party, Messages.PartyCustomer), receivable, 0));
         }
         // حسابات الموقع: مبيعاته وتكلفة إيراده ومخزونه (الحساب المحدد في المستند أو سطره يتقدم). المرتجع على حساب المرتجعات إن ضُبط،
         // وإلا مبيعات الموقع. كل جزء من الإيراد والتكلفة على موقعه (سطر من موقع آخر على حسابات موقعه)، والفارغ = موقع الطلب
         var costLines = periodic ? new List<CostCenterAmount>() : CostLines(r).ToList();
-        var sites = new Dictionary<Guid, (string Revenue, string Cogs, string Inventory)>();
+        var sites = new Dictionary<Guid, (AccountRef Revenue, AccountRef Cogs, AccountRef Inventory)>();
         foreach (var siteId in r.RevenueLines.Select(l => l.WarehouseId).Concat(costLines.Select(l => l.WarehouseId))
                      .Select(w => w ?? r.WarehouseId).Append(r.WarehouseId).Distinct())
         {
-            var site = await PostingAccounts.SiteAsync(_db, siteId, ct);
+            var site = await PostingAccounts.SiteRefsAsync(_db, siteId, ct);
             sites[siteId ?? Guid.Empty] = (
-                r.RevenueAccountCode
-                    ?? (site.Sales != null && !(r.IsReturn && accounts.SalesReturnsAccountCode != null) ? site.Sales : accounts.SalesRevenue(r.IsReturn)),
-                r.CogsAccountCode ?? site.Cogs ?? accounts.Cogs(),
-                r.InventoryAccountCode ?? await accounts.InventoryAsync(_db, siteId, ct));
+                AccountRef.Of(r.RevenueAccountCode, r.RevenueAccountId)
+                    ?? (site.Sales != null && !(r.IsReturn && accounts.SalesReturnsAccountCode != null) ? site.Sales.Value : accounts.SalesRevenueRef(r.IsReturn)),
+                AccountRef.Of(r.CogsAccountCode, r.CogsAccountId) ?? site.Cogs ?? accounts.CogsRef(),
+                AccountRef.Of(r.InventoryAccountCode, r.InventoryAccountId) ?? await accounts.InventoryRefAsync(_db, siteId, ct));
         }
-        (string Revenue, string Cogs, string Inventory) SiteOf(Guid? warehouseId) => sites[(warehouseId ?? r.WarehouseId) ?? Guid.Empty];
+        (AccountRef Revenue, AccountRef Cogs, AccountRef Inventory) SiteOf(Guid? warehouseId) => sites[(warehouseId ?? r.WarehouseId) ?? Guid.Empty];
         lines.AddRange(RevenueLines(r, w => SiteOf(w).Revenue));
-        if (r.ExciseTaxAmount > 0) lines.Add(new(accounts.OutputExcise(), 0, r.ExciseTaxAmount));
-        if (r.VatAmount > 0) lines.Add(new(accounts.OutputVat(), 0, r.VatAmount));
+        if (r.ExciseTaxAmount > 0) lines.Add(PostingLine.For(accounts.OutputExciseRef(), 0, r.ExciseTaxAmount));
+        if (r.VatAmount > 0) lines.Add(PostingLine.For(accounts.OutputVatRef(), 0, r.VatAmount));
         foreach (var cost in costLines)
         {
             var (_, cogs, inventoryAccount) = SiteOf(cost.WarehouseId);
             if (cost.Amount > 0)
             {
-                lines.Add(new(cogs, cost.Amount, 0, null, cost.CostCenterId));
-                lines.Add(new(inventoryAccount, 0, cost.Amount, null, cost.CostCenterId));
+                lines.Add(PostingLine.For(cogs, cost.Amount, 0, null, cost.CostCenterId));
+                lines.Add(PostingLine.For(inventoryAccount, 0, cost.Amount, null, cost.CostCenterId));
             }
             else if (cost.Amount < 0) // تغيّر قيمة المخزون عكس الاتجاه المعتاد (إعادة تسعير الرصيد)
             {
-                lines.Add(new(inventoryAccount, -cost.Amount, 0, null, cost.CostCenterId));
-                lines.Add(new(cogs, 0, -cost.Amount, null, cost.CostCenterId));
+                lines.Add(PostingLine.For(inventoryAccount, -cost.Amount, 0, null, cost.CostCenterId));
+                lines.Add(PostingLine.For(cogs, 0, -cost.Amount, null, cost.CostCenterId));
             }
         }
         var request = Build(r.Date, r.Description, r.SourceType, r.SourceId, r.SourceNumber, lines, r.IsReturn);
@@ -399,14 +401,14 @@ public class AccountingPostingService : IAccountingPostingService
     /// الإيراد موزّعاً على حساب ومركز تكلفة كل سطر (مجمَّعاً)، أو سطراً واحداً بحساب المستند. الجزء بلا حساب على حساب موقعه
     /// (<paramref name="fallback"/> بموقع الجزء، والفارغ = موقع الطلب).
     /// </summary>
-    private static IEnumerable<PostingLine> RevenueLines(SalePostingRequest r, Func<Guid?, string> fallback)
+    private static IEnumerable<PostingLine> RevenueLines(SalePostingRequest r, Func<Guid?, AccountRef> fallback)
     {
-        if (r.RevenueLines.Count == 0) return new[] { new PostingLine(fallback(null), 0, r.NetAmount, null, r.CostCenterId) };
+        if (r.RevenueLines.Count == 0) return new[] { PostingLine.For(fallback(null), 0, r.NetAmount, null, r.CostCenterId) };
         if (Math.Abs(r.RevenueLines.Sum(l => l.Amount) - r.NetAmount) > Tolerance)
             throw new ValidationFailedException(Messages.RevenueLinesMustEqualNet);
         return r.RevenueLines.Where(l => l.Amount != 0)
-            .GroupBy(l => (Account: string.IsNullOrWhiteSpace(l.AccountCode) ? fallback(l.WarehouseId) : l.AccountCode!.Trim(), l.CostCenterId))
-            .Select(g => new PostingLine(g.Key.Account, 0, g.Sum(l => l.Amount), null, g.Key.CostCenterId));
+            .GroupBy(l => (Account: AccountRef.Of(l.AccountCode, l.AccountId) ?? fallback(l.WarehouseId), l.CostCenterId))
+            .Select(g => PostingLine.For(g.Key.Account, 0, g.Sum(l => l.Amount), null, g.Key.CostCenterId));
     }
 
     /// <summary>التكلفة موزّعة على مراكز أسطرها ومواقعها (مجمَّعة لكل مركز وموقع)، أو مبلغاً واحداً بلا مركز على موقع الطلب.</summary>
@@ -453,34 +455,36 @@ public class AccountingPostingService : IAccountingPostingService
         // الدوري: الأصناف على حساب المشتريات (والمرتجع على مردوداتها) بسعر المستند، ولا يُمس حساب المخزون داخل الفترة
         var periodic = r.InventoryAccountCode == null && accounts.IsPeriodic(r.Date);
         var inventory = periodic ? r.NetAmount - r.ExpenseAmount : r.InventoryAmount ?? r.NetAmount - r.ExpenseAmount;
-        var varianceAccount = string.IsNullOrWhiteSpace(r.VarianceAccountCode) ? SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance) : r.VarianceAccountCode;
+        var varianceAccount = AccountRef.Of(r.VarianceAccountCode, r.VarianceAccountId) ?? accounts.SystemRef(DefaultAccounts.PurchasePriceVariance);
+        var expenseAccount = AccountRef.Of(r.ExpenseAccountCode, r.ExpenseAccountId) ?? accounts.SystemRef(DefaultAccounts.PurchasedServices);
 
         // كل مركز بمخزونه وخدماته وفرق سعره: لا يُنسب مركز سطر لأسطر غيره. ومخزون كل حصة على حساب موقعها (الفارغ = موقع الطلب)
         var shares = PurchaseShares(r, inventory, atDocumentValue: periodic);
-        var inventoryAccounts = new Dictionary<Guid, string>();
+        var inventoryAccounts = new Dictionary<Guid, AccountRef>();
         foreach (var siteId in shares.Select(s => s.WarehouseId ?? r.WarehouseId).Append(r.WarehouseId).Distinct())
-            inventoryAccounts[siteId ?? Guid.Empty] = r.InventoryAccountCode
-                ?? (periodic ? (r.IsReturn ? accounts.PurchaseReturns() : accounts.Purchases()) : await accounts.InventoryAsync(_db, siteId, ct));
+            inventoryAccounts[siteId ?? Guid.Empty] = AccountRef.Of(r.InventoryAccountCode, r.InventoryAccountId)
+                ?? (periodic ? (r.IsReturn ? accounts.PurchaseReturnsRef() : accounts.PurchasesRef()) : await accounts.InventoryRefAsync(_db, siteId, ct));
         var lines = new List<PostingLine>();
         foreach (var share in shares)
         {
             var inventoryAccount = inventoryAccounts[(share.WarehouseId ?? r.WarehouseId) ?? Guid.Empty];
             var shareInventory = share.Inventory!.Value;
             var shareVariance = share.Net - share.Expense - shareInventory;
-            if (shareInventory > 0) lines.Add(new(inventoryAccount, shareInventory, 0, null, share.CostCenterId));
-            else if (shareInventory < 0) lines.Add(new(inventoryAccount, 0, -shareInventory, null, share.CostCenterId));
-            if (share.Expense > 0) lines.Add(new(r.ExpenseAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices), share.Expense, 0, null, share.CostCenterId));
-            if (shareVariance > 0) lines.Add(new(varianceAccount, shareVariance, 0, null, share.CostCenterId));
-            else if (shareVariance < 0) lines.Add(new(varianceAccount, 0, -shareVariance, null, share.CostCenterId));
+            if (shareInventory > 0) lines.Add(PostingLine.For(inventoryAccount, shareInventory, 0, null, share.CostCenterId));
+            else if (shareInventory < 0) lines.Add(PostingLine.For(inventoryAccount, 0, -shareInventory, null, share.CostCenterId));
+            if (share.Expense > 0) lines.Add(PostingLine.For(expenseAccount, share.Expense, 0, null, share.CostCenterId));
+            if (shareVariance > 0) lines.Add(PostingLine.For(varianceAccount, shareVariance, 0, null, share.CostCenterId));
+            else if (shareVariance < 0) lines.Add(PostingLine.For(varianceAccount, 0, -shareVariance, null, share.CostCenterId));
         }
-        if (r.VatAmount > 0) lines.Add(new(accounts.InputVat(), r.VatAmount, 0));
-        if (!string.IsNullOrWhiteSpace(r.PartyAccountCode))
-            lines.AddRange(ThroughParty(r.PartyAccountCode, total, payments, partyIsDebit: false));
+        if (r.VatAmount > 0) lines.Add(PostingLine.For(accounts.InputVatRef(), r.VatAmount, 0));
+        var party = AccountRef.Of(r.PartyAccountCode, r.PartyAccountId);
+        if (party != null)
+            lines.AddRange(ThroughParty(party.Value, total, payments, partyIsDebit: false));
         else
         {
-            foreach (var p in payments) lines.Add(new(p.TreasuryAccountCode, 0, p.Amount));
+            foreach (var p in payments) lines.Add(PostingLine.For(p.Treasury, 0, p.Amount));
             if (payable > Tolerance)
-                lines.Add(new(RequireParty(r.PartyAccountCode, Messages.PartySupplier), 0, payable));
+                lines.Add(PostingLine.For(RequireParty(party, Messages.PartySupplier), 0, payable));
         }
         var request = Build(r.Date, r.Description, r.SourceType, r.SourceId, r.SourceNumber, lines, r.IsReturn);
         request.WarehouseId = r.WarehouseId;
@@ -494,13 +498,13 @@ public class AccountingPostingService : IAccountingPostingService
     /// مستند طرف معروف (عميل/مورد) يُقيَّد كاملاً على حسابه ثم يُسدَّد المدفوع منه: صافي الطرف هو الآجل وحده كما كان،
     /// لكن حركته تظهر في ميزان المراجعة وكشف حسابه ولو دُفع المستند كله نقداً.
     /// </summary>
-    private static IEnumerable<PostingLine> ThroughParty(string party, decimal total, List<PaymentPosting> payments, bool partyIsDebit)
+    private static IEnumerable<PostingLine> ThroughParty(AccountRef party, decimal total, List<PaymentPosting> payments, bool partyIsDebit)
     {
-        yield return partyIsDebit ? new(party, total, 0) : new(party, 0, total);
+        yield return partyIsDebit ? PostingLine.For(party, total, 0) : PostingLine.For(party, 0, total);
         foreach (var p in payments)
         {
-            yield return partyIsDebit ? new(party, 0, p.Amount) : new(party, p.Amount, 0);
-            yield return partyIsDebit ? new(p.TreasuryAccountCode, p.Amount, 0) : new(p.TreasuryAccountCode, 0, p.Amount);
+            yield return partyIsDebit ? PostingLine.For(party, 0, p.Amount) : PostingLine.For(party, p.Amount, 0);
+            yield return partyIsDebit ? PostingLine.For(p.Treasury, p.Amount, 0) : PostingLine.For(p.Treasury, 0, p.Amount);
         }
     }
 
@@ -510,7 +514,7 @@ public class AccountingPostingService : IAccountingPostingService
         if (r.Treasury.Count == 0 || r.Treasury.Any(t => t.Amount <= 0))
             throw new ValidationFailedException(Messages.TreasuryAccountAndPositiveAmountRequired);
         var total = r.Treasury.Sum(t => t.Amount);
-        var party = RequireParty(r.PartyAccountCode, Messages.PartyGeneric);
+        var party = RequireParty(AccountRef.Of(r.PartyAccountCode, r.PartyAccountId), Messages.PartyGeneric);
 
         // الضريبة المتضمَّنة تُفصل عن الطرف: مدخلات عند الصرف ومخرجات عند القبض
         if (r.VatAmount < 0 || r.VatAmount >= total) throw new ValidationFailedException(Messages.VoucherVatInvalid);
@@ -519,15 +523,15 @@ public class AccountingPostingService : IAccountingPostingService
         var lines = new List<PostingLine>();
         if (r.Type == VoucherType.Receipt)
         {
-            foreach (var t in r.Treasury) lines.Add(new(t.TreasuryAccountCode, t.Amount, 0));
-            lines.Add(new(party, 0, net, null, r.CostCenterId));
-            if (r.VatAmount > 0) lines.Add(new(accounts.OutputVat(), 0, r.VatAmount));
+            foreach (var t in r.Treasury) lines.Add(PostingLine.For(t.Treasury, t.Amount, 0));
+            lines.Add(PostingLine.For(party, 0, net, null, r.CostCenterId));
+            if (r.VatAmount > 0) lines.Add(PostingLine.For(accounts.OutputVatRef(), 0, r.VatAmount));
         }
         else
         {
-            lines.Add(new(party, net, 0, null, r.CostCenterId));
-            if (r.VatAmount > 0) lines.Add(new(accounts.InputVat(), r.VatAmount, 0));
-            foreach (var t in r.Treasury) lines.Add(new(t.TreasuryAccountCode, 0, t.Amount));
+            lines.Add(PostingLine.For(party, net, 0, null, r.CostCenterId));
+            if (r.VatAmount > 0) lines.Add(PostingLine.For(accounts.InputVatRef(), r.VatAmount, 0));
+            foreach (var t in r.Treasury) lines.Add(PostingLine.For(t.Treasury, 0, t.Amount));
         }
         var type = r.Type == VoucherType.Receipt ? "receipt_voucher" : "payment_voucher";
         return await PostAsync(new GenericPostingRequest
@@ -592,15 +596,15 @@ public class AccountingPostingService : IAccountingPostingService
     private static List<PaymentPosting> ValidatePayments(List<PaymentPosting> payments, decimal total)
     {
         if (total < 0) throw new ValidationFailedException(Messages.DocumentTotalCannotBeNegative);
-        if (payments.Any(p => p.Amount <= 0 || string.IsNullOrWhiteSpace(p.TreasuryAccountCode)))
+        if (payments.Any(p => p.Amount <= 0 || (string.IsNullOrWhiteSpace(p.TreasuryAccountCode) && p.TreasuryAccountId == null)))
             throw new ValidationFailedException(Messages.PaymentAmountsMustBePositiveWithAccount);
         if (payments.Sum(p => p.Amount) - total > Tolerance)
             throw new ValidationFailedException(Messages.PaidExceedsDocumentTotal);
         return payments;
     }
 
-    private static string RequireParty(string? code, string who)
-        => string.IsNullOrWhiteSpace(code) ? throw new ValidationFailedException(string.Format(Messages.PartyAccountRequiredForCredit, who)) : code;
+    private static AccountRef RequireParty(AccountRef? party, string who)
+        => party ?? throw new ValidationFailedException(string.Format(Messages.PartyAccountRequiredForCredit, who));
 
     private static decimal Round(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
 

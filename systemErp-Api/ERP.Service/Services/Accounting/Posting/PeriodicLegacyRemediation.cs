@@ -28,7 +28,8 @@ internal static class PeriodicLegacyRemediation
 
         // سطور القيود بمعرّف الحساب ورمزه الحالي (رمز السطر لقطة)
         var codeById = await db.Set<Account>().AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Code, ct);
-        var openingId = codeById.FirstOrDefault(x => x.Value == opening).Key;
+        // حساب أول المدة بمعرّفه من الإعداد نفسه (المنشأة القديمة بلا معرّف بعدُ: بالرمز كما كان)
+        var openingId = s.OpeningInventoryAccountId ?? codeById.FirstOrDefault(x => x.Value == opening).Key;
         var tenant = await db.Set<Tenant>().AsNoTracking().FirstAsync(ct);
         var entries = db.Set<JournalEntry>().AsNoTracking();
         var cycleStart = await entries.Where(e => e.Status == JournalEntryStatus.Posted && e.SourceType == PeriodicInventory.PeriodEndSource)
@@ -55,7 +56,11 @@ internal static class PeriodicLegacyRemediation
         {
             var lines = e.SourceType == StockAdjustmentSource
                 ? await AdjustmentLinesAsync(db, s, e, opening, openingId, ct)
-                : e.Lines.Select(l => new PeriodicLegacyLineDto { AccountCode = l.AccountId is { } id && codeById.TryGetValue(id, out var c) ? c : l.AccountCode, Debit = l.Credit, Credit = l.Debit }).ToList(); // مرآة القيد
+                : e.Lines.Select(l => new PeriodicLegacyLineDto
+                {
+                    AccountCode = l.AccountId is { } id && codeById.TryGetValue(id, out var c) ? c : l.AccountCode,
+                    AccountId = l.AccountId is { } known && codeById.ContainsKey(known) ? known : null, Debit = l.Credit, Credit = l.Debit,
+                }).ToList(); // مرآة القيد
             // المبلغ المنقول إلى أول المدة = ما يُعاد إلى حسابات المخزون (أصول)
             var amount = lines.Where(l => assetSet.Contains(l.AccountCode)).Sum(l => l.Debit - l.Credit);
             if (amount == 0) continue;
@@ -91,11 +96,12 @@ internal static class PeriodicLegacyRemediation
         var warehouseId = e.SourceReferenceId is { } movementId
             ? await db.Set<StockMovement>().AsNoTracking().Where(m => m.Id == movementId).Select(m => m.WarehouseId).FirstOrDefaultAsync(ct)
             : null;
-        var inventory = await s.InventoryAsync(db, warehouseId, ct);
+        var inventory = await s.InventoryRefAsync(db, warehouseId, ct);
         var value = Math.Abs(amount);
+        Guid? openingRef = openingId == Guid.Empty ? null : openingId;
         return amount > 0
-            ? new() { new() { AccountCode = inventory, Debit = value }, new() { AccountCode = opening, Credit = value } }
-            : new() { new() { AccountCode = opening, Debit = value }, new() { AccountCode = inventory, Credit = value } };
+            ? new() { new() { AccountCode = inventory.Code, AccountId = inventory.Id, Debit = value }, new() { AccountCode = opening, AccountId = openingRef, Credit = value } }
+            : new() { new() { AccountCode = opening, AccountId = openingRef, Debit = value }, new() { AccountCode = inventory.Code, AccountId = inventory.Id, Credit = value } };
     }
 
     private static PeriodicLegacyPreviewDto Finish(PeriodicLegacyPreviewDto p)
@@ -132,7 +138,7 @@ internal static class PeriodicLegacyRemediation
             var entry = await posting.PostAsync(new GenericPostingRequest
             {
                 Date = on, Description = note, SourceType = PeriodicInventory.LegacyReclassSource, SourceId = e.JournalEntryId, SourceNumber = e.EntryNumber,
-                Lines = e.Lines.Select(l => new PostingLine(l.AccountCode, l.Debit, l.Credit, note)).ToList(),
+                Lines = e.Lines.Select(l => new PostingLine(l.AccountCode, l.Debit, l.Credit, note, null, l.AccountId)).ToList(),
             }, ct);
             result.Posted.Add(new PeriodicLegacyPostedDto
             {

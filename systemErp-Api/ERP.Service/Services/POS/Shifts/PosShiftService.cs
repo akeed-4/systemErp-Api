@@ -128,14 +128,17 @@ public class PosShiftService : IPosShiftService
             await _db.SaveChangesAsync(token);
 
             var paidIn = r.Type == PosCashMovementType.PaidIn;
+            // الحسابان بمعرّفيهما من الحركة نفسها (أُكملا من رمزيهما عند الحفظ)
+            var cashRef = new AccountRef(movement.CashAccountCode, movement.CashAccountId);
+            var counterRef = new AccountRef(movement.CounterAccountCode, movement.CounterAccountId);
             var posted = await _posting.PostAsync(new GenericPostingRequest
             {
                 Date = SaudiTime.Today,
                 Description = $"{(paidIn ? "إيداع نقدي في" : "صرف نقدي من")} درج الوردية {shift.ShiftNumber} - {movement.Reason}",
                 SourceType = "pos_cash_movement", SourceId = movement.Id, SourceNumber = shift.ShiftNumber, WarehouseId = shift.WarehouseId,
                 Lines = paidIn
-                    ? new List<PostingLine> { new(cash, amount, 0), new(counter, 0, amount) }
-                    : new List<PostingLine> { new(counter, amount, 0), new(cash, 0, amount) },
+                    ? new List<PostingLine> { new(cashRef, amount, 0), new(counterRef, 0, amount) }
+                    : new List<PostingLine> { new(counterRef, amount, 0), new(cashRef, 0, amount) },
             }, token);
             movement.JournalEntryId = posted.JournalEntryId;
             if (paidIn) shift.TotalCashIn += amount; else shift.TotalCashOut += amount;

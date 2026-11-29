@@ -130,9 +130,10 @@ public class ImportCostAdvanceService : IImportCostAdvanceService
             await ChargePosting.EnsureAccountsAsync(_db, settings, token);
 
             // مدين التسوية بالتكلفة ومدين ضريبة المدخلات المستردة، دائن حساب طريقة الدفع بالمدفوع كله
-            var lines = new List<PostingLine> { new(settings.ImportCostsClearingAccount, advance.CostAmount, 0) };
-            if (advance.InputVatAmount > 0) lines.Add(new((await PostingAccounts.SettingsAsync(_db, token)).InputVat(), advance.InputVatAmount, 0));
-            lines.Add(new(advance.PaymentAccountCode, 0, advance.CostAmount + advance.InputVatAmount));
+            var lines = new List<PostingLine> { new(settings.ImportCostsClearingAccountRef(), advance.CostAmount, 0) };
+            if (advance.InputVatAmount > 0) lines.Add(new((await PostingAccounts.SettingsAsync(_db, token)).InputVatRef(), advance.InputVatAmount, 0));
+            // حساب طريقة الدفع بمعرّفه من الدفعة نفسها (أُكمل من رمزه عند حفظ المسودة)
+            lines.Add(new(new AccountRef(advance.PaymentAccountCode, advance.PaymentAccountId), 0, advance.CostAmount + advance.InputVatAmount));
             var posted = await _posting.PostAsync(new GenericPostingRequest
             {
                 Date = advance.Date, Description = $"تكاليف استيراد مقدمة {advance.Number} - {advance.ExpenseTypeNameAr} - أمر {advance.ProcurementOrderNumber}",

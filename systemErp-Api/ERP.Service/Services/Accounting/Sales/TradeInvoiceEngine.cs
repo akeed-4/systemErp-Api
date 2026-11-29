@@ -581,15 +581,15 @@ public class TradeInvoiceEngine
         {
             var site = stockSites.Count == 1 ? stockSites[0] : invoice.WarehouseId;
             var inventoryAccount = string.IsNullOrWhiteSpace(invoice.InventoryAccountCode)
-                ? await postingAccounts.InventoryAsync(_db, site, ct) : postingAccounts.Inventory();
+                ? await postingAccounts.InventoryRefAsync(_db, site, ct) : postingAccounts.InventoryRef();
             await InventoryValuation.PostRevaluationAsync(_db, _posting, reversalChange + originalStockChange, inventoryAccount, reason, invoice.Id, ct);
         }
         else
         {
-            var byAccount = new Dictionary<string, decimal>();
+            var byAccount = new Dictionary<AccountRef, decimal>();
             foreach (var site in stockSites)
             {
-                var account = await postingAccounts.InventoryAsync(_db, site, ct);
+                var account = await postingAccounts.InventoryRefAsync(_db, site, ct);
                 byAccount[account] = byAccount.GetValueOrDefault(account)
                     + reversalBySite.GetValueOrDefault(SiteKey(site)) + postedBySite.GetValueOrDefault(SiteKey(site));
             }
@@ -1341,10 +1341,13 @@ public class TradeInvoiceEngine
                 {
                     Module = invoice.Module, Date = invoice.IssueDate, Description = $"{DescribeKind(invoice.Kind)} {invoice.InvoiceNumber} - {invoice.PartyName}",
                     SourceType = SourceTypeFor(invoice.Kind), SourceId = invoice.Id, ReplaceEntryId = entryId,
-                    SourceNumber = invoice.InvoiceNumber, IsReturn = false, PartyAccountCode = await PartyAccountAsync(invoice, true, token),
+                    SourceNumber = invoice.InvoiceNumber, IsReturn = false, PartyAccountCode = (await PartyAccountAsync(invoice, true, token))?.Code,
+                    PartyAccountId = (await PartyAccountAsync(invoice, true, token))?.Id,
                     NetAmount = baseNet, ExciseTaxAmount = DocumentPricing.Round(invoice.ExciseTaxTotal * fx),
                     VatAmount = baseVat, CostAmount = invoice.TotalCost, Payments = ToBase(await ResolvePaymentsAsync(invoice, token), fx, invoice.GrandTotal, baseTotal),
-                    RevenueAccountCode = invoice.RevenueAccountCode, InventoryAccountCode = invoice.InventoryAccountCode, CogsAccountCode = invoice.CogsAccountCode, WarehouseId = invoice.WarehouseId,
+                    RevenueAccountCode = invoice.RevenueAccountCode, RevenueAccountId = invoice.RevenueAccountId,
+                    InventoryAccountCode = invoice.InventoryAccountCode, InventoryAccountId = invoice.InventoryAccountId,
+                    CogsAccountCode = invoice.CogsAccountCode, CogsAccountId = invoice.CogsAccountId, WarehouseId = invoice.WarehouseId,
                     RevenueLines = RevenueByLine(invoice, fx, baseNet), CostLines = costByCenter.ToAmounts(),
                     CostCenterByAccount = JournalCostCenterMap.Map(invoice.JournalCostCentersJson),
                 }, token);
@@ -2363,7 +2366,7 @@ public class TradeInvoiceEngine
         // المخزون بتغيّر قيمته الدفترية لا بسعر المستند: مرتجع المشتريات يخرج بتكلفته الحالية، والشراء بالمعيارية يدخل بها،
         // وما زاد أو نقص عن صافي المستند فرق سعر. البنود غير المخزنية على حساب مخزون صريح تدخله بصافيها.
         decimal? inventoryAmount = null;
-        string? varianceAccount = null;
+        AccountRef? varianceAccount = null;
         var hasVehicleLines = invoice is Invoice { VehicleLines.Count: > 0 };
         if (!isSales && !hasVehicleLines && invoice.Lines.Any(i => !InvoiceLineStock.IsNonStock(i)))
         {
@@ -2376,12 +2379,14 @@ public class TradeInvoiceEngine
                 // حساب الانحرافات المحدد في السياسة: للمعيارية، ولإيقاف تحديث التكلفة عند الشراء (الفرق كله فرق سعر)
                 varianceAccount = policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
                         && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
-                    ? policy.StandardCostVarianceAccountCode.Trim() : SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance);
-                await DefaultAccounts.EnsureAsync(_db, ct, varianceAccount);
+                    ? new AccountRef(policy.StandardCostVarianceAccountCode.Trim(), policy.StandardCostVarianceAccountId)
+                    : await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchasePriceVariance, ct);
+                await DefaultAccounts.EnsureAsync(_db, ct, varianceAccount.Value.Code);
             }
         }
 
-        // القيد المحاسبي عبر المحرك المركزي
+        // القيد المحاسبي عبر المحرك المركزي، بمعرّفات الحسابات من المستند نفسه (تُكمَّل من رموزه قبل البناء)
+        await _db.SyncAccountReferencesAsync(ct);
         var partyAccount = await PartyAccountAsync(invoice, isSales, ct);
         var description = $"{DescribeKind(invoice.Kind)} {invoice.InvoiceNumber} - {invoice.PartyName}";
         PostingResult posted;
@@ -2389,10 +2394,12 @@ public class TradeInvoiceEngine
             posted = await _posting.PostSaleAsync(new SalePostingRequest
             {
                 Module = invoice.Module, Date = invoice.IssueDate, Description = description, SourceType = SourceTypeFor(invoice.Kind), SourceId = invoice.Id, ReplaceEntryId = invoice.JournalEntryId,
-                SourceNumber = invoice.InvoiceNumber, IsReturn = invoice.IsReturn, PartyAccountCode = partyAccount,
+                SourceNumber = invoice.InvoiceNumber, IsReturn = invoice.IsReturn, PartyAccountCode = partyAccount?.Code, PartyAccountId = partyAccount?.Id,
                 NetAmount = baseNet, ExciseTaxAmount = DocumentPricing.Round(invoice.ExciseTaxTotal * fx),
                 VatAmount = baseVat, CostAmount = totalCost, Payments = payments,
-                RevenueAccountCode = invoice.RevenueAccountCode, InventoryAccountCode = invoice.InventoryAccountCode, CogsAccountCode = invoice.CogsAccountCode, WarehouseId = invoice.WarehouseId,
+                RevenueAccountCode = invoice.RevenueAccountCode, RevenueAccountId = invoice.RevenueAccountId,
+                InventoryAccountCode = invoice.InventoryAccountCode, InventoryAccountId = invoice.InventoryAccountId,
+                CogsAccountCode = invoice.CogsAccountCode, CogsAccountId = invoice.CogsAccountId, WarehouseId = invoice.WarehouseId,
                 RevenueLines = RevenueByLine(invoice, fx, baseNet),
                 CostLines = costByCenter.ToAmounts(),
                 CostCenterByAccount = JournalCostCenterMap.Map(invoice.JournalCostCentersJson),
@@ -2401,11 +2408,16 @@ public class TradeInvoiceEngine
             posted = await _posting.PostPurchaseAsync(new PurchasePostingRequest
             {
                 Module = invoice.Module, Date = invoice.IssueDate, Description = description, SourceType = SourceTypeFor(invoice.Kind), SourceId = invoice.Id, ReplaceEntryId = invoice.JournalEntryId,
-                SourceNumber = invoice.InvoiceNumber, IsReturn = invoice.IsReturn, PartyAccountCode = partyAccount,
+                SourceNumber = invoice.InvoiceNumber, IsReturn = invoice.IsReturn, PartyAccountCode = partyAccount?.Code, PartyAccountId = partyAccount?.Id,
                 NetAmount = baseNet, VatAmount = baseVat, Payments = payments,
-                ExpenseAmount = expenseAmount, InventoryAmount = inventoryAmount, VarianceAccountCode = varianceAccount,
+                ExpenseAmount = expenseAmount, InventoryAmount = inventoryAmount,
+                VarianceAccountCode = varianceAccount?.Code, VarianceAccountId = varianceAccount?.Id,
+                ExpenseAccountId = expenseAmount > 0 ? (await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchasedServices, ct)).Id : null,
+                ExpenseAccountCode = expenseAmount > 0 ? (await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchasedServices, ct)).Code : null,
                 // «غير مستلمة» ومرتجعها: الأصناف على «بضاعة مشتراة لم تُستلم» لا على مخزون الموقع (ولا المشتريات في الجرد الدوري)
-                InventoryAccountCode = goodsNotReceived ? SystemAccounts.Code(_db, DefaultAccounts.GoodsNotReceived) : invoice.InventoryAccountCode, WarehouseId = invoice.WarehouseId,
+                InventoryAccountCode = goodsNotReceived ? SystemAccounts.Code(_db, DefaultAccounts.GoodsNotReceived) : invoice.InventoryAccountCode,
+                InventoryAccountId = goodsNotReceived ? (await SystemAccounts.RefAsync(_db, DefaultAccounts.GoodsNotReceived, ct)).Id : invoice.InventoryAccountId,
+                WarehouseId = invoice.WarehouseId,
                 CostCenterShares = PurchaseShares(invoice, fx, baseNet, expenseAmount, inventoryAmount, stockByCenter),
                 CostCenterByAccount = JournalCostCenterMap.Map(invoice.JournalCostCentersJson),
             }, ct);
@@ -2433,18 +2445,30 @@ public class TradeInvoiceEngine
         {
             var paid = invoice.PaymentSplits.Count > 0 ? invoice.PaymentSplits.Where(s => s.Method != PaymentMethod.Credit).Sum(s => s.Amount)
                 : invoice.PaymentMethod == PaymentMethod.Credit ? 0 : invoice.GrandTotal;
-            return paid > 0 ? new() { new PaymentPosting(invoice.SettlementAccountCode, paid) } : new();
+            return paid > 0 ? new() { new PaymentPosting(invoice.SettlementAccountCode, paid, invoice.SettlementAccountId) } : new();
         }
         // الدفع بعربون سيارة يقفل حساب عربونات العملاء المحدَّد في إعدادات المعرض
         var byDeposit = invoice.PaymentMethod == PaymentMethod.CustomerDeposit || invoice.PaymentSplits.Any(s => s.Method == PaymentMethod.CustomerDeposit);
-        var deposits = byDeposit ? (await ERP.Service.Services.CarShowroom.SalesCharges.SettingsAsync(_db, ct)).CustomerDepositsAccount : null;
+        var showroom = byDeposit ? await ERP.Service.Services.CarShowroom.SalesCharges.SettingsAsync(_db, ct) : null;
+        var deposits = showroom == null ? null : AccountRef.Of(showroom.CustomerDepositsAccount, showroom.CustomerDepositsAccountId);
         // صندوق الموقع للنقد (الموقع الرئيسي بلا صندوق خاص = الصندوق العام)
-        var siteCash = (await PostingAccounts.SiteAsync(_db, invoice.WarehouseId, ct)).Cash;
+        var siteCash = (await PostingAccounts.SiteRefsAsync(_db, invoice.WarehouseId, ct)).Cash;
+        var (codes, ids) = (await SystemAccounts.MapAsync(_db, ct), await SystemAccounts.IdMapAsync(_db, ct));
+        // استقطاعات المستخلص: الرمز حساب دور عقود في الإعدادات (يحدده النظام)، فالمعرّف من الإعداد نفسه الذي صدر منه الرمز
+        var settlementRefs = invoice.PaymentSplits.Any(s => s.Method == PaymentMethod.ContractSettlement)
+            ? (await PostingAccounts.SettingsAsync(_db, ct)).ContractSettlementRefs() : null;
+        PaymentPosting Pay(PaymentMethod method, string? methodCode, decimal amount)
+        {
+            var account = TreasuryResolver.ResolveRef(method, methods, deposits, methodCode, siteCash, codes, ids);
+            if (method == PaymentMethod.ContractSettlement && account.Id == null
+                && settlementRefs?.FirstOrDefault(r => string.Equals(r.Code, account.Code, StringComparison.OrdinalIgnoreCase)) is { Id: not null } role)
+                account = role;
+            return new PaymentPosting(account.Code, amount, account.Id);
+        }
         if (invoice.PaymentSplits.Count > 0)
-            return invoice.PaymentSplits.Where(s => s.Method != PaymentMethod.Credit)
-                .Select(s => new PaymentPosting(TreasuryResolver.Resolve(s.Method, methods, deposits, s.PaymentMethodCode, siteCash, SystemAccounts.Map(_db)), s.Amount)).ToList();
+            return invoice.PaymentSplits.Where(s => s.Method != PaymentMethod.Credit).Select(s => Pay(s.Method, s.PaymentMethodCode, s.Amount)).ToList();
         if (invoice.PaymentMethod == PaymentMethod.Credit || invoice.GrandTotal <= 0) return new();
-        return new() { new PaymentPosting(TreasuryResolver.Resolve(invoice.PaymentMethod, methods, deposits, invoice.PaymentMethodCode, siteCash, SystemAccounts.Map(_db)), invoice.GrandTotal) };
+        return new() { Pay(invoice.PaymentMethod, invoice.PaymentMethodCode, invoice.GrandTotal) };
     }
 
     /// <summary>صافي كل سطر بالعملة الأساسية؛ كسر التقريب على آخر سطر ليطابق صافي المستند.</summary>
@@ -2457,7 +2481,7 @@ public class TradeInvoiceEngine
 
     /// <summary>إيراد كل سطر على حسابه ومركز تكلفته بالعملة الأساسية.</summary>
     private static List<RevenuePosting> RevenueByLine(InvoiceBase invoice, decimal fx, decimal baseNet)
-        => LineNets(invoice, fx, baseNet).Select(l => new RevenuePosting(l.Line.RevenueAccountCode, l.Line.CostCenterId, l.Net, SiteOf(invoice, l.Line))).ToList();
+        => LineNets(invoice, fx, baseNet).Select(l => new RevenuePosting(l.Line.RevenueAccountCode, l.Line.CostCenterId, l.Net, SiteOf(invoice, l.Line), l.Line.RevenueAccountId)).ToList();
 
     /// <summary>
     /// حصص مراكز التكلفة في قيد المشتريات: صافي كل مركز من أسطره، وخدماته بنسبة صافي بنود خدماته، ومخزونه تغيّر قيمة أصنافه
@@ -2495,12 +2519,14 @@ public class TradeInvoiceEngine
         return converted;
     }
 
-    private async Task<string?> PartyAccountAsync(InvoiceBase invoice, bool isSales, CancellationToken ct)
+    /// <summary>حساب الطرف (العميل أو المورد) بمعرّفه الثابت ورمزه من سجله.</summary>
+    private async Task<AccountRef?> PartyAccountAsync(InvoiceBase invoice, bool isSales, CancellationToken ct)
     {
         if (!invoice.PartyId.HasValue) return null;
-        return isSales
-            ? await _db.Set<Customer>().AsNoTracking().Where(c => c.Id == invoice.PartyId).Select(c => c.AccountCode).FirstOrDefaultAsync(ct)
-            : await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == invoice.PartyId).Select(s => s.AccountCode).FirstOrDefaultAsync(ct);
+        var party = isSales
+            ? await _db.Set<Customer>().AsNoTracking().Where(c => c.Id == invoice.PartyId).Select(c => new { Code = (string?)c.AccountCode, Id = c.AccountId }).FirstOrDefaultAsync(ct)
+            : await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == invoice.PartyId).Select(s => new { Code = (string?)s.AccountCode, Id = s.AccountId }).FirstOrDefaultAsync(ct);
+        return party == null ? null : AccountRef.Of(party.Code, party.Id);
     }
 
     /// <summary>بادئة الرقم المؤقت للمسودة قبل صرف رقمها المتسلسل عند الترحيل.</summary>

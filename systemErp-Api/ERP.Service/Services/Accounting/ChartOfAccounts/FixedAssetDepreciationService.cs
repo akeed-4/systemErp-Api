@@ -31,7 +31,7 @@ public class FixedAssetDepreciationService : IFixedAssetDepreciationService
         _db = db; _user = user; _tx = tx; _posting = posting; _audit = audit;
     }
 
-    private sealed record Planned(DepreciationLineDto Line, string ExpenseAccountCode, string AccumulatedAccountCode);
+    private sealed record Planned(DepreciationLineDto Line, string ExpenseAccountCode, string AccumulatedAccountCode, Guid? ExpenseAccountId = null, Guid? AccumulatedAccountId = null);
 
     public async Task<DepreciationRunDto> PreviewAsync(DepreciationRunRequestDto request, CancellationToken ct = default)
     {
@@ -60,8 +60,8 @@ public class FixedAssetDepreciationService : IFixedAssetDepreciationService
             foreach (var p in ready)
             {
                 var note = $"إهلاك {p.Line.AssetCode} عن {period}";
-                lines.Add(new(p.ExpenseAccountCode, p.Line.Amount, 0, note, p.Line.CostCenterId));
-                lines.Add(new(p.AccumulatedAccountCode, 0, p.Line.Amount, note, p.Line.CostCenterId));
+                lines.Add(new(p.ExpenseAccountCode, p.Line.Amount, 0, note, p.Line.CostCenterId, p.ExpenseAccountId));
+                lines.Add(new(p.AccumulatedAccountCode, 0, p.Line.Amount, note, p.Line.CostCenterId, p.AccumulatedAccountId));
             }
             var journal = await _posting.PostAsync(new GenericPostingRequest
             {
@@ -229,7 +229,7 @@ public class FixedAssetDepreciationService : IFixedAssetDepreciationService
                     line.Status = Ready; line.Amount = amount; line.BookValueAfter = a.CurrentBookValue - amount;
                 }
             }
-            plan.Add(new Planned(line, expense ?? string.Empty, accumulated ?? string.Empty));
+            plan.Add(new Planned(line, expense ?? string.Empty, accumulated ?? string.Empty, a.DepreciationExpenseAccountId, a.AccumulatedDepreciationAccountId));
         }
         return (period, periodEnd, plan);
     }

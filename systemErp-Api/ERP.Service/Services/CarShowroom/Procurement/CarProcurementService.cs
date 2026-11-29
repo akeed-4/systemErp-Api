@@ -244,9 +244,9 @@ public class CarProcurementService : ICarProcurementService
             var posted = allocations.Where(a => a.Line.JournalEntryId != null).ToList();
             var fromTransit = posted.Where(a => a.PostedInTransit && !a.ReclassedToInventory).Sum(a => a.Amount);
             var fromStock = posted.Sum(a => a.Amount) - fromTransit;
-            var lines = new List<PostingLine> { new(treatment == "loss" ? settings.PurchaseCancellationLossAccount : settings.SupplierClaimsAccount, fromTransit + fromStock, 0) };
-            if (fromTransit > 0) lines.Add(new(settings.VehiclesInTransitAccount, 0, fromTransit));
-            if (fromStock > 0) lines.Add(new(settings.VehicleInventoryAccount, 0, fromStock));
+            var lines = new List<PostingLine> { new(treatment == "loss" ? settings.PurchaseCancellationLossAccountRef() : settings.SupplierClaimsAccountRef(), fromTransit + fromStock, 0) };
+            if (fromTransit > 0) lines.Add(new(settings.VehiclesInTransitAccountRef(), 0, fromTransit));
+            if (fromStock > 0) lines.Add(new(settings.VehicleInventoryAccountRef(), 0, fromStock));
             if (fromTransit + fromStock > 0)
             {
                 var entry = await _posting.PostAsync(new GenericPostingRequest
@@ -618,8 +618,8 @@ public class CarProcurementService : ICarProcurementService
                 SourceType = "car_landed_costs", SourceId = order.Id, SourceNumber = order.OrderNumber,
                 Lines = new List<PostingLine>
                 {
-                    new(settings.VehicleInventoryAccount, landed, 0, null, order.CostCenterId), // مخزون المركبات بمركز فاتورتها
-                    new(settings.AccruedChargesAccount, 0, landed),
+                    new(settings.VehicleInventoryAccountRef(), landed, 0, null, order.CostCenterId), // مخزون المركبات بمركز فاتورتها
+                    new(settings.AccruedChargesAccountRef(), 0, landed),
                 },
             }, ct);
             foreach (var line in unposted) line.JournalEntryId = posted.JournalEntryId;

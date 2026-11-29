@@ -58,11 +58,14 @@ public class TammWalletService : ITammWalletService
                 Reference = string.IsNullOrWhiteSpace(d.Reference) ? null : d.Reference.Trim(), Notes = string.IsNullOrWhiteSpace(d.Notes) ? null : d.Notes.Trim(),
             };
             _db.Add(transaction);
+            // حساب الخزينة بمعرّفه من الحركة نفسها (يُكمَّل من رمزه قبل البناء)
+            await _db.SyncAccountReferencesAsync(token);
+            var treasuryRef = new AccountRef(transaction.TreasuryAccountCode!, transaction.TreasuryAccountId);
             var posted = await _posting.PostAsync(new GenericPostingRequest
             {
                 Date = transaction.Date, Description = "شحن محفظة تم" + (transaction.Reference == null ? string.Empty : $" - {transaction.Reference}"),
                 SourceType = TopUpSource, SourceId = transaction.Id, SourceNumber = transaction.Reference,
-                Lines = new List<PostingLine> { new(settings.TammWalletAccount, transaction.Amount, 0), new(treasury, 0, transaction.Amount) },
+                Lines = new List<PostingLine> { new(settings.TammWalletAccountRef(), transaction.Amount, 0), new(treasuryRef, 0, transaction.Amount) },
             }, token);
             transaction.JournalEntryId = posted.JournalEntryId;
             await _db.SaveChangesAsync(token);
@@ -99,8 +102,8 @@ public class TammWalletService : ITammWalletService
                 {
                     Date = date, Description = adjustment.Notes!, SourceType = AdjustmentSource, SourceId = adjustment.Id,
                     Lines = difference > 0
-                        ? new List<PostingLine> { new(settings.TammWalletAccount, amount, 0), new(settings.VehicleExpenseAccount, 0, amount) }
-                        : new List<PostingLine> { new(settings.VehicleExpenseAccount, amount, 0), new(settings.TammWalletAccount, 0, amount) },
+                        ? new List<PostingLine> { new(settings.TammWalletAccountRef(), amount, 0), new(settings.VehicleExpenseAccountRef(), 0, amount) }
+                        : new List<PostingLine> { new(settings.VehicleExpenseAccountRef(), amount, 0), new(settings.TammWalletAccountRef(), 0, amount) },
                 }, token);
                 adjustment.JournalEntryId = posted.JournalEntryId;
                 reconciliation.JournalEntryId = posted.JournalEntryId;

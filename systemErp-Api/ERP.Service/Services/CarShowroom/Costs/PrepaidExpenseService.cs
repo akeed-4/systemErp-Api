@@ -55,16 +55,18 @@ public class PrepaidExpenseService : IPrepaidExpenseService
             await ChargePosting.EnsureAccountsAsync(_db, settings, token);
 
             if (!d.SupplierId.HasValue) d.PaymentAccountCode = await PaymentMethodRules.AccountForAsync(_db, d.PaymentMethodCode, d.PaymentAccountCode, token);
-            string credit;
+            AccountRef credit;
             if (d.SupplierId.HasValue)
-                credit = await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == d.SupplierId).Select(s => s.AccountCode).FirstOrDefaultAsync(token)
-                    ?? throw new ValidationFailedException(Messages.SupplierNotFound);
+            {
+                var supplier = await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == d.SupplierId).Select(s => new { s.AccountCode, s.AccountId }).FirstOrDefaultAsync(token);
+                credit = new AccountRef(supplier?.AccountCode ?? throw new ValidationFailedException(Messages.SupplierNotFound), supplier.AccountId);
+            }
             else if (!string.IsNullOrWhiteSpace(d.PaymentAccountCode))
             {
-                credit = d.PaymentAccountCode.Trim();
-                if (!await _db.Set<Account>().AnyAsync(a => a.Code == credit, token)) throw new ValidationFailedException(Messages.ChargePaymentAccountInvalid);
+                credit = new AccountRef(d.PaymentAccountCode.Trim());
+                if (!await _db.Set<Account>().AnyAsync(a => a.Code == credit.Code, token)) throw new ValidationFailedException(Messages.ChargePaymentAccountInvalid);
             }
-            else credit = settings.AccruedChargesAccount;
+            else credit = settings.AccruedChargesAccountRef();
 
             // الضريبة المستردة ضريبة مدخلات عند الدفع؛ غير المستردة جزء من المبلغ الذي يُطفأ
             var recoverable = type.IsVatRecoverable ? DocumentPricing.Round(d.VatAmount) : 0;
@@ -74,11 +76,17 @@ public class PrepaidExpenseService : IPrepaidExpenseService
                 Number = await _numbers.NextAsync("prepaid_expense", "PPE-", token),
                 ExpenseTypeId = type.Id, ExpenseTypeNameAr = type.NameAr, Description = string.IsNullOrWhiteSpace(d.Description) ? null : d.Description.Trim(),
                 StartDate = d.StartDate, Months = d.Months, TotalAmount = amount, VatAmount = recoverable,
-                SupplierId = d.SupplierId, PaymentAccountCode = d.SupplierId.HasValue ? null : credit,
+                SupplierId = d.SupplierId, PaymentAccountCode = d.SupplierId.HasValue ? null : credit.Code, PaymentAccountId = d.SupplierId.HasValue ? null : credit.Id,
             };
             _db.Add(expense);
-            var lines = new List<PostingLine> { new(settings.PrepaidExpensesAccount, amount, 0) };
-            if (recoverable > 0) lines.Add(new((await PostingAccounts.SettingsAsync(_db, token)).InputVat(), recoverable, 0));
+            // حساب السداد المدخل بالرمز: معرّفه من المصروف نفسه بعد إكماله
+            if (!d.SupplierId.HasValue && credit.Id == null)
+            {
+                await _db.SyncAccountReferencesAsync(token);
+                credit = new AccountRef(expense.PaymentAccountCode!, expense.PaymentAccountId);
+            }
+            var lines = new List<PostingLine> { new(settings.PrepaidExpensesAccountRef(), amount, 0) };
+            if (recoverable > 0) lines.Add(new((await PostingAccounts.SettingsAsync(_db, token)).InputVatRef(), recoverable, 0));
             lines.Add(new(credit, 0, amount + recoverable));
             var posted = await _posting.PostAsync(new GenericPostingRequest
             {
@@ -116,7 +124,8 @@ public class PrepaidExpenseService : IPrepaidExpenseService
             var due = await _db.Set<PrepaidExpense>().Include(e => e.Amortizations)
                 .Where(e => e.Status == PrepaidExpenseStatus.Active && e.StartDate < month.AddMonths(1) && !e.Amortizations.Any(a => a.Period == period)).ToListAsync(token);
             var typeIds = due.Select(e => e.ExpenseTypeId).Distinct().ToList();
-            var accounts = await _db.Set<ExpenseType>().AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.AccountCode, token);
+            var accounts = await _db.Set<ExpenseType>().AsNoTracking().Where(t => typeIds.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id, t => AccountRef.Of(t.AccountCode, t.AccountId), token);
             var result = new AmortizePrepaidExpensesResultDto { Period = period };
 
             foreach (var expense in due)
@@ -138,8 +147,8 @@ public class PrepaidExpenseService : IPrepaidExpenseService
                     SourceType = AmortizationSource, SourceId = expense.Id, SourceNumber = expense.Number,
                     Lines = new List<PostingLine>
                     {
-                        new(string.IsNullOrWhiteSpace(account) ? settings.VehicleExpenseAccount : account, amount, 0),
-                        new(settings.PrepaidExpensesAccount, 0, amount),
+                        new(account ?? settings.VehicleExpenseAccountRef(), amount, 0),
+                        new(settings.PrepaidExpensesAccountRef(), 0, amount),
                     },
                 }, token);
                 amortization.JournalEntryId = posted.JournalEntryId;

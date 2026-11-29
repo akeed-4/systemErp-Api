@@ -186,7 +186,22 @@ public static class DefaultAccounts
         var byCurrent = await db.Set<Account>().Where(a => currentCodes.Contains(a.Code)).ToDictionaryAsync(a => a.Code, ct);
         var existing = current.Where(x => byCurrent.ContainsKey(x.Value)).ToDictionary(x => x.Key, x => byCurrent[x.Value]);
         var missing = needed.Where(c => !existing.ContainsKey(c)).ToList();
-        if (missing.Count == 0) return;
+        // حساب النظام الموجود برمزه الافتراضي بلا ربط (منشأة قديمة) يُربط بمفتاحه عند أول استخدام، فيُرحَّل عليه بمعرّفه لا برمزه
+        var unboundKeys = existing.Keys.Where(c => !bound.ContainsKey(c)).Select(SystemAccounts.KeyOf).ToList();
+        var boundKeys = unboundKeys.Count == 0 ? new HashSet<string>()
+            : (await db.Set<AccountBinding>().Where(b => unboundKeys.Contains(b.SemanticKey)).Select(b => b.SemanticKey).ToListAsync(ct))
+                .Concat(db.ChangeTracker.Entries<AccountBinding>().Where(e => e.State == EntityState.Added).Select(e => e.Entity.SemanticKey))
+                .ToHashSet();
+        var bindExisting = existing.Where(x => !bound.ContainsKey(x.Key) && !boundKeys.Contains(SystemAccounts.KeyOf(x.Key))).ToList();
+        foreach (var (code, account) in bindExisting)
+            db.Add(new AccountBinding { SemanticKey = SystemAccounts.KeyOf(code), AccountId = account.Id });
+        if (missing.Count == 0)
+        {
+            if (bindExisting.Count == 0) return;
+            await db.SaveChangesAsync(ct);
+            SystemAccounts.Invalidate(db);
+            return;
+        }
 
         var currency = await db.Set<Currency>().Where(c => c.IsBaseCurrency).Select(c => c.Code).FirstOrDefaultAsync(ct) ?? "SAR";
         foreach (var code in missing.OrderBy(c => c.Length))
@@ -205,5 +220,26 @@ public static class DefaultAccounts
         }
         await db.SaveChangesAsync(ct);
         SystemAccounts.Invalidate(db);
+    }
+
+    /// <summary>
+    /// يضمن حساب المرجع إن كان حساب نظام (يُنشأ ويُربط عند أول استخدام) ويعيده بمعرّفه من الربط إن لم يحمله،
+    /// فلا يصل المحرك سطر بالرمز وحده لحساب نظام أُنشئ أو رُبط للتو.
+    /// </summary>
+    public static async Task<AccountRef> EnsureAsync(ErpDbContext db, AccountRef account, CancellationToken ct)
+    {
+        await EnsureAsync(db, ct, account.Code);
+        if (account.Id != null) return account;
+        var ids = await SystemAccounts.IdMapAsync(db, ct);
+        return ids.TryGetValue(account.Code, out var id) ? account with { Id = id } : account;
+    }
+
+    /// <summary>يضمن حسابات أسطر القيد (كالنسخة النصية) ويكمّل معرّف كل سطر بالرمز وحده لحساب نظام مربوط.</summary>
+    public static async Task<List<PostingLine>> EnsureAsync(ErpDbContext db, IReadOnlyCollection<PostingLine> lines, CancellationToken ct)
+    {
+        await EnsureAsync(db, ct, lines.Select(l => l.AccountCode).Distinct().ToArray());
+        if (lines.All(l => l.AccountId != null)) return lines.ToList();
+        var ids = await SystemAccounts.IdMapAsync(db, ct);
+        return lines.Select(l => l.AccountId == null && ids.TryGetValue(l.AccountCode, out var id) ? l with { AccountId = id } : l).ToList();
     }
 }

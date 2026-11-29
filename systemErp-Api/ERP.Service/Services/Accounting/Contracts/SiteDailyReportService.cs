@@ -232,7 +232,7 @@ public class SiteDailyReportService : ISiteDailyReportService
             void Add(string key, decimal amount, Guid? center)
             {
                 if (amount == 0) return;
-                var account = settings.ContractAccount(key);
+                var account = settings.ContractAccountRef(key);
                 lines.Add(amount > 0 ? new(account, amount, 0, note, center) : new(account, 0, -amount, note, center));
             }
             Add(nameof(AccountingSettings.ProjectLaborCostAccountCode), laborDelta, cc);

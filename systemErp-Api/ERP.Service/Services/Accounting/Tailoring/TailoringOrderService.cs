@@ -411,9 +411,7 @@ public class TailoringOrderService : ITailoringOrderService
             var rate = rates[0];
             var net = DocumentPricing.Round(amount / (1 + rate / 100m));
 
-            await ContractAccountsSetup.EnsureModuleMissingAsync(_db, ContractAccountsSetup.ModuleAccountSet.Tailoring, token);
-            var advanceAccount = await _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.TailoringAdvancesReceivedAccountCode).FirstOrDefaultAsync(token)
-                ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing);
+            var advanceAccount = await TailoringLabor.AdvancesAccountAsync(_db, token);
             var customer = await _db.Set<Customer>().AsNoTracking().FirstAsync(c => c.Id == o.CustomerId, token);
             var title = $"دفعة مقدمة - أمر تفصيل {o.OrderNumber}";
             var invoice = await _sales.CreateAsync(new CreateInvoiceDto
@@ -424,7 +422,7 @@ public class TailoringOrderService : ITailoringOrderService
                 Notes = string.IsNullOrWhiteSpace(r.Notes) ? title : $"{title} — {r.Notes.Trim()}",
                 ReferenceType = AdvanceReferenceType, ReferenceId = o.Id, ReferenceNumber = o.OrderNumber,
                 // العربون التزام حتى يُسترد عند التسليم، لا إيراد مكتسب
-                RevenueAccountCode = advanceAccount, SkipCreditLimit = true,
+                RevenueAccountCode = advanceAccount.Code, RevenueAccountId = advanceAccount.Id, SkipCreditLimit = true,
                 SendToZatca = await ZatcaLinkedAsync(token) ? true : null,
                 Items = new List<InvoiceItemDto> { new() { ItemId = Guid.Empty, ItemName = title, Unit = "خدمة", Quantity = 1, UnitPrice = net, VatRate = rate } },
             }, token);

@@ -53,11 +53,12 @@ public class BankService : CrudService<BankEntity, BankEntityDto, CreateBankEnti
         if (string.IsNullOrWhiteSpace(e.Code)) e.Code = await _numbers.NextAsync("bank", "BNK-");
         e.CurrentBalance = e.OpeningBalance;
         e.AccountCode = await _accounts.EnsureLinkedAccountAsync(LinkedEntityType.Bank, e.Id, e.NameAr, e.NameEn, d.AccountCode, ct);
+        e.AccountId = await LinkedPartyAccounts.LinkedIdAsync(Db, LinkedEntityType.Bank, e.Id, e.AccountCode, ct) ?? e.AccountId;
         // حساب البنك بعملته (كشف الحساب يعرض الرصيد بها)
         var account = Db.Set<Account>().Local.FirstOrDefault(a => a.Code == e.AccountCode)
             ?? await Db.Set<Account>().FirstOrDefaultAsync(a => a.Code == e.AccountCode, ct);
         if (account != null) account.Currency = e.Currency;
-        await OpeningBalances.ApplyAsync(_posting, Db, null, id => e.OpeningEntryId = id, e.AccountCode!, e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
+        await OpeningBalances.ApplyAsync(_posting, Db, null, id => e.OpeningEntryId = id, () => new AccountRef(e.AccountCode!, e.AccountId), e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
     }
 
     protected override async Task OnUpdatingAsync(BankEntity e, UpdateBankEntityDto d, CancellationToken ct)
@@ -73,7 +74,7 @@ public class BankService : CrudService<BankEntity, BankEntityDto, CreateBankEnti
         // الرصيد الافتتاحي قيد في الدفاتر: تغييره يعكس قيده ويرحّل الجديد، والطرف القديم يُقيَّد افتتاحيه عند أول تعديل
         e.OpeningEntryId = o.GetValue<Guid?>(nameof(BankEntity.OpeningEntryId));
         if (e.OpeningBalance != o.GetValue<decimal>(nameof(BankEntity.OpeningBalance)) || (e.OpeningEntryId == null && e.OpeningBalance != 0))
-            await OpeningBalances.ApplyAsync(_posting, Db, e.OpeningEntryId, id => e.OpeningEntryId = id, e.AccountCode!, e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
+            await OpeningBalances.ApplyAsync(_posting, Db, e.OpeningEntryId, id => e.OpeningEntryId = id, () => new AccountRef(e.AccountCode!, e.AccountId), e.OpeningBalance, debitNature: true, e.NameAr, e.Id, ct);
         if (await LinkedPartyAccounts.OwnedAccountAsync(Db, LinkedPartyAccounts.Of(e), ct) is { } acc)
         {
             acc.NameAr = e.NameAr; acc.NameEn = string.IsNullOrWhiteSpace(e.NameEn) ? e.NameAr : e.NameEn; acc.Currency = e.Currency;

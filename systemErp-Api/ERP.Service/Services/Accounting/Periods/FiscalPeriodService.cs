@@ -126,19 +126,21 @@ public class FiscalPeriodService : IFiscalPeriodService
                                    join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
                                    join a in _db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
                                    where e.Date >= @from && e.Date < end
-                                   group l by new { a.Code, l.CostCenterId } into g
-                                   select new { g.Key.Code, g.Key.CostCenterId, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) }).ToListAsync(token);
+                                   group l by new { a.Id, a.Code, l.CostCenterId } into g
+                                   select new { g.Key.Id, g.Key.Code, g.Key.CostCenterId, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) }).ToListAsync(token);
             var types = await _db.Set<Account>().AsNoTracking()
-                .Where(a => a.Type == AccountCategory.Revenue || a.Type == AccountCategory.Expense).ToDictionaryAsync(a => a.Code, a => a.Type, token);
+                .Where(a => a.Type == AccountCategory.Revenue || a.Type == AccountCategory.Expense).ToDictionaryAsync(a => a.Id, a => a.Type, token);
 
+            // كل سطر إقفال على الحساب بمعرّفه من سطور القيود (الرمز الحالي للعرض والترتيب)
             var lines = new List<PostingLine>();
             decimal revenues = 0, expenses = 0;
-            foreach (var m in movements.Where(m => types.ContainsKey(m.Code)).OrderBy(m => m.Code))
+            foreach (var m in movements.Where(m => types.ContainsKey(m.Id)).OrderBy(m => m.Code))
             {
                 var net = m.Debit - m.Credit; // موجب = رصيد مدين يُقفل بدائن، والعكس
                 if (net == 0) continue;
-                lines.Add(net > 0 ? new PostingLine(m.Code, 0, net, null, m.CostCenterId) : new PostingLine(m.Code, -net, 0, null, m.CostCenterId));
-                if (types[m.Code] == AccountCategory.Revenue) revenues -= net; else expenses += net;
+                var account = new AccountRef(m.Code, m.Id);
+                lines.Add(net > 0 ? new PostingLine(account, 0, net, null, m.CostCenterId) : new PostingLine(account, -net, 0, null, m.CostCenterId));
+                if (types[m.Id] == AccountCategory.Revenue) revenues -= net; else expenses += net;
             }
             var profit = revenues - expenses;
 
@@ -148,7 +150,7 @@ public class FiscalPeriodService : IFiscalPeriodService
             {
                 await DefaultAccounts.EnsureAsync(_db, token, DefaultAccounts.RetainedEarnings);
                 if (profit != 0)
-                    lines.Add(profit > 0 ? new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.RetainedEarnings), 0, profit) : new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.RetainedEarnings), -profit, 0));
+                    lines.Add(profit > 0 ? PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.RetainedEarnings), 0, profit) : PostingLine.For(SystemAccounts.Ref(_db, DefaultAccounts.RetainedEarnings), -profit, 0));
 
                 // قيد الإقفال يؤرَّخ بآخر يوم في السنة: إن كانت السنة مقفلة يدوياً تُفتح لحظة ترحيله ضمن المعاملة نفسها
                 if (lockedBefore >= to) { tenant.BooksLockedThrough = to.AddDays(-1); await _db.SaveChangesAsync(token); }

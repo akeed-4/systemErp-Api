@@ -95,8 +95,8 @@ public class EquipmentCostAllocationService : IEquipmentCostAllocationService
         {
             await ContractAccountsSetup.EnsureMissingAsync(_db, ct);
             var settings = await PostingAccounts.SettingsAsync(_db, ct);
-            var equipmentAccount = settings.ContractAccount(nameof(AccountingSettings.ProjectEquipmentCostAccountCode));
-            var absorbedAccount = settings.ContractAccount(nameof(AccountingSettings.ProjectAbsorbedCostAccountCode));
+            var equipmentAccount = settings.ContractAccountRef(nameof(AccountingSettings.ProjectEquipmentCostAccountCode));
+            var absorbedAccount = settings.ContractAccountRef(nameof(AccountingSettings.ProjectAbsorbedCostAccountCode));
             var label = equipment?.Code ?? fixedAssetId.ToString();
             var note = existing.Count == 0
                 ? $"توزيع إهلاك المعدة {label} على المشاريع عن {period}"

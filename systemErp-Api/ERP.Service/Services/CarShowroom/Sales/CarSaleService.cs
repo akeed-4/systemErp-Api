@@ -313,7 +313,7 @@ public class CarSaleService : ICarSaleService
                         Date = dto.IssueDate == default ? SaudiTime.Today : dto.IssueDate,
                         Description = $"رسوم غير مستردة رُدّت للعميل عند مرتجع عقد {c.ContractNumber}: مصروف على المعرض",
                         SourceType = "car_sale_return_fees", SourceId = c.Id, SourceNumber = c.ContractNumber,
-                        Lines = new List<PostingLine> { new(settings.VehicleExpenseAccount, unrecovered, 0), new(settings.CustomerRechargeAccount, 0, unrecovered) },
+                        Lines = new List<PostingLine> { new(settings.VehicleExpenseAccountRef(), unrecovered, 0), new(settings.CustomerRechargeAccountRef(), 0, unrecovered) },
                     }, token);
                 foreach (var line in passThrough) { line.Treatment = ChargeTreatment.Expense; line.SalePrice = null; }
             }
@@ -454,9 +454,12 @@ public class CarSaleService : ICarSaleService
         var depositAmount = deposit == null ? 0m : Math.Min(deposit.Amount, Total(c));
         var (method, splits) = PaymentPlan(c, depositAmount, deposit?.VoucherNumber);
         // مبيعات السيارة وتكلفتها على حسابي معرضها (موقعها) إن كان له حساباته، وإلا حسابا السيارات في الإعدادات
-        var site = await PostingAccounts.SiteAsync(_db, vehicle.WarehouseId, ct);
+        var site = await PostingAccounts.SiteRefsAsync(_db, vehicle.WarehouseId, ct);
         // السيارة تُخصم من مخزون معرضها (حساب الموقع إن كان له حساباته الخاصة)، وإلا من مخزون السيارات العام
-        var inventory = await VehicleSiteLedger.TakeForSaleAsync(_db, _posting, new[] { vehicle.Id }, settings.VehicleInventoryAccount, ct);
+        var inventory = await VehicleSiteLedger.TakeForSaleAsync(_db, _posting, new[] { vehicle.Id }, settings.VehicleInventoryAccountRef(), ct)
+            ?? settings.VehicleInventoryAccountRef();
+        var revenue = site.Sales ?? settings.CarSalesRevenueAccountRef();
+        var cogs = site.Cogs ?? settings.CarCogsAccountRef();
         var invoice = await _invoices.CreateAsync(new CreateInvoiceDto
         {
             SystemGenerated = true, // مستند ينشئه النظام: ترقيمه تلقائي دائماً
@@ -468,8 +471,8 @@ public class CarSaleService : ICarSaleService
             Status = "posted",
             Notes = $"فاتورة مبيعات سيارة - عقد {c.ContractNumber} - VIN {c.Vin}",
             ReferenceType = "car_sales_contract", ReferenceId = c.Id, ReferenceNumber = c.ContractNumber,
-            RevenueAccountCode = site.Sales ?? settings.CarSalesRevenueAccount, CogsAccountCode = site.Cogs ?? settings.CarCogsAccount,
-            InventoryAccountCode = inventory ?? settings.VehicleInventoryAccount,
+            RevenueAccountCode = revenue.Code, RevenueAccountId = revenue.Id, CogsAccountCode = cogs.Code, CogsAccountId = cogs.Id,
+            InventoryAccountCode = inventory.Code, InventoryAccountId = inventory.Id,
             CostCenterId = c.CostCenterId, CostCenterFromSource = true, // مركز العقد افتراضي كل أسطر الفاتورة وقيدها
             WarehouseId = vehicle.WarehouseId, // تُباع من معرض السيارة
             Items = new List<InvoiceItemDto>

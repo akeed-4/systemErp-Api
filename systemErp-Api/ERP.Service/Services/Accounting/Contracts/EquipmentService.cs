@@ -437,10 +437,13 @@ public class EquipmentService : IEquipmentService
             {
                 // الافتراضي: المستأجرة على المشروع (إيجارها وحده يُستحق بالساعة)، والمملوكة على مركزها (وقودها وصيانتها ضمن سعر ساعتها المحمّل)
                 var charge = (r.ChargeToProject ?? e.Ownership == EquipmentOwnerships.Rented) && assignment != null;
-                var posted = await PostCostAsync(_db, _posting, new CostPosting(e, charge ? assignment!.ContractId : null, r.ExpenseAccountCode, r.CreditAccountCode,
+                var posted = await PostCostAsync(_db, _posting, new CostPosting(e, charge ? assignment!.ContractId : null,
+                    AccountRef.Of(r.ExpenseAccountCode, r.ExpenseAccountId), AccountRef.Of(r.CreditAccountCode, r.CreditAccountId),
                     log.Amount, date, LogSource, log.Id, e.Code,
                     $"{(r.Kind == K.Fuel ? "وقود" : "مصروف")} المعدة {e.Code} - {e.NameAr}{(log.Reason == null ? "" : " - " + log.Reason)}"), token);
-                log.ChargeToProject = posted.ChargedToProject; log.ExpenseAccountCode = posted.ExpenseAccount; log.CreditAccountCode = posted.CreditAccount;
+                log.ChargeToProject = posted.ChargedToProject;
+                (log.ExpenseAccountCode, log.ExpenseAccountId) = (posted.ExpenseAccount.Code, posted.ExpenseAccount.Id);
+                (log.CreditAccountCode, log.CreditAccountId) = (posted.CreditAccount?.Code, posted.CreditAccount?.Id);
                 log.CostCenterId = posted.CostCenterId; log.JournalEntryId = posted.JournalEntryId;
                 await _db.SaveChangesAsync(token);
             }
@@ -468,16 +471,17 @@ public class EquipmentService : IEquipmentService
             EquipmentName = equipment.GetValueOrDefault(l.EquipmentId)?.NameAr ?? string.Empty, Kind = l.Kind, Date = l.Date, ContractId = l.ContractId,
             ProjectName = l.ContractId is Guid c ? contracts.GetValueOrDefault(c)?.Name : null, Hours = l.Hours, Quantity = l.Quantity, Amount = l.Amount,
             MeterReading = l.MeterReading, Reason = l.Reason, Notes = l.Notes, ChargeToProject = l.ChargeToProject, ExpenseAccountCode = l.ExpenseAccountCode,
+            ExpenseAccountId = l.ExpenseAccountId, CreditAccountId = l.CreditAccountId,
             CreditAccountCode = l.CreditAccountCode, JournalEntryId = l.JournalEntryId, Posted = l.JournalEntryId != null, CreatedBy = l.CreatedBy, CreatedAt = l.CreatedAt,
         }).ToList();
     }
 
     // ---------- قيد تكلفة المعدة (وقود/مصروف/صيانة) ----------
 
-    internal sealed record CostPosting(Equipment Equipment, Guid? ProjectContractId, string? ExpenseAccount, string? CreditAccount, decimal Amount, DateTime Date,
+    internal sealed record CostPosting(Equipment Equipment, Guid? ProjectContractId, AccountRef? ExpenseAccount, AccountRef? CreditAccount, decimal Amount, DateTime Date,
         string SourceType, Guid SourceId, string SourceNumber, string Note, IReadOnlyList<PostingLine>? ExtraCredits = null);
 
-    internal sealed record CostPosted(Guid JournalEntryId, string ExpenseAccount, string? CreditAccount, Guid? CostCenterId, bool ChargedToProject);
+    internal sealed record CostPosted(Guid JournalEntryId, AccountRef ExpenseAccount, AccountRef? CreditAccount, Guid? CostCenterId, bool ChargedToProject);
 
     /// <summary>
     /// مدين حساب المصروف (المحدد، وإلا «تكلفة معدات المشاريع» من الإعدادات) بمركز المشروع إن حُمِّل عليه وله مركز، وإلا بمركز المعدة؛
@@ -487,13 +491,17 @@ public class EquipmentService : IEquipmentService
     {
         await ContractAccountsSetup.EnsureMissingAsync(db, ct);
         var settings = await PostingAccounts.SettingsAsync(db, ct);
-        var expense = string.IsNullOrWhiteSpace(p.ExpenseAccount)
-            ? settings.ContractAccount(nameof(AccountingSettings.ProjectEquipmentCostAccountCode)) : p.ExpenseAccount.Trim();
-        var credit = string.IsNullOrWhiteSpace(p.CreditAccount) ? null : p.CreditAccount.Trim();
-        foreach (var code in new[] { expense, credit }.Where(c => c != null))
-            if (!await db.Set<Account>().AnyAsync(a => a.Code == code && a.IsActive, ct))
+        var expense = p.ExpenseAccount is { } chosen ? chosen with { Code = chosen.Code.Trim() }
+            : settings.ContractAccountRef(nameof(AccountingSettings.ProjectEquipmentCostAccountCode));
+        AccountRef? credit = p.CreditAccount is { } paid ? paid with { Code = paid.Code.Trim() } : null;
+        foreach (var account in new[] { expense, credit }.OfType<AccountRef>())
+        {
+            var (id, code) = (account.Id, account.Code);
+            // بالمعرّف إن وُجد (الرمز للعرض)، وإلا بالرمز كما كان
+            if (!await db.Set<Account>().AnyAsync(a => (id != null ? a.Id == id : a.Code == code) && a.IsActive, ct))
                 throw new ValidationFailedException($"الحساب {code} غير موجود في دليل الحسابات أو موقوف.");
-        if (credit == expense) throw new ValidationFailedException("حساب السداد هو حساب المصروف نفسه.");
+        }
+        if (credit is { } c0 && c0.SameAs(expense)) throw new ValidationFailedException("حساب السداد هو حساب المصروف نفسه.");
 
         Guid? center = p.Equipment.CostCenterId;
         var charged = false;
@@ -506,7 +514,7 @@ public class EquipmentService : IEquipmentService
         var total = DocumentPricing.Round((credit == null ? 0 : p.Amount) + extra.Sum(l => l.Credit));
         if (total <= 0) throw new ValidationFailedException("لا مبلغ يُقيَّد.");
         var lines = new List<PostingLine> { new(expense, total, 0, p.Note, center) };
-        if (credit != null && p.Amount > 0) lines.Add(new(credit, 0, DocumentPricing.Round(p.Amount), p.Note, center));
+        if (credit is { } creditAccount && p.Amount > 0) lines.Add(new(creditAccount, 0, DocumentPricing.Round(p.Amount), p.Note, center));
         lines.AddRange(extra);
         var result = await posting.PostAsync(new GenericPostingRequest
         {

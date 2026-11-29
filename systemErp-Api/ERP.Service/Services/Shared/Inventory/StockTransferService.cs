@@ -93,14 +93,15 @@ public class StockTransferService : IStockTransferService
     {
         var accounts = await PostingAccounts.SettingsAsync(_db, ct);
         if (accounts.IsPeriodic(transfer.Date)) return;
-        string source = from.InventoryAccountCode ?? accounts.Inventory(), target = to.InventoryAccountCode ?? accounts.Inventory();
-        if (source == target) return;
+        var source = AccountRef.Of(from.InventoryAccountCode, from.InventoryAccountId) ?? accounts.InventoryRef();
+        var target = AccountRef.Of(to.InventoryAccountCode, to.InventoryAccountId) ?? accounts.InventoryRef();
+        if (source.SameAs(target)) return;
 
         var ids = transfer.Items.Select(i => i.ItemId).ToList();
         var costs = await _db.Set<Product>().AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.AverageCost, ct);
         var value = DocumentPricing.Round(transfer.Items.Sum(i => i.Quantity * costs[i.ItemId]));
         if (value == 0) return;
-        await DefaultAccounts.EnsureAsync(_db, ct, source, target);
+        await DefaultAccounts.EnsureAsync(_db, ct, source.Code, target.Code);
         var description = $"تحويل مخزون {transfer.TransferNumber}: {from.NameAr} ← {to.NameAr}";
         await _posting.PostAsync(new GenericPostingRequest
         {

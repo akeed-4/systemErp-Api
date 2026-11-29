@@ -190,37 +190,33 @@ internal static class DeferredDeliveryStock
 
         var settings = await PostingAccounts.SettingsAsync(db, ct);
         var periodic = settings.IsPeriodic(note.Date);
-        string? variance = null;
-        var amounts = new Dictionary<(string Account, Guid? Center), decimal>(); // موجب مدين، سالب دائن
-        void Add(string account, Guid? center, decimal amount)
+        AccountRef? variance = null;
+        var amounts = new Dictionary<(AccountRef Account, Guid? Center), decimal>(); // موجب مدين، سالب دائن
+        void Add(AccountRef account, Guid? center, decimal amount)
         {
             if (amount == 0) return;
             amounts[(account, center)] = amounts.GetValueOrDefault((account, center)) + amount;
         }
+        var goodsNotReceived = await SystemAccounts.RefAsync(db, DefaultAccounts.GoodsNotReceived, ct);
         foreach (var g in values.GroupBy(v => (v.Site, v.Center)))
         {
             var clearing = DocumentPricing.Round(g.Sum(v => v.Clearing));
             var stock = periodic ? clearing : DocumentPricing.Round(g.Sum(v => v.Inventory));
-            var account = periodic ? settings.Purchases() : invoice.InventoryAccountCode ?? await settings.InventoryAsync(db, g.Key.Site, ct);
+            var account = periodic ? settings.PurchasesRef()
+                : AccountRef.Of(invoice.InventoryAccountCode, invoice.InventoryAccountId) ?? await settings.InventoryRefAsync(db, g.Key.Site, ct);
             Add(account, g.Key.Center, stock);
-            Add(SystemAccounts.Code(db, DefaultAccounts.GoodsNotReceived), g.Key.Center, -clearing);
+            Add(goodsNotReceived, g.Key.Center, -clearing);
             if (clearing != stock)
             {
-                if (variance == null)
-                {
-                    var policy = await db.Set<CostingPolicy>().AsNoTracking().FirstOrDefaultAsync(ct);
-                    variance = policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
-                            && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
-                        ? policy.StandardCostVarianceAccountCode.Trim() : SystemAccounts.Code(db, DefaultAccounts.PurchasePriceVariance);
-                }
-                Add(variance, g.Key.Center, clearing - stock);
+                variance ??= await PostingAccounts.PurchaseVarianceRefAsync(db, ct);
+                Add(variance.Value, g.Key.Center, clearing - stock);
             }
         }
         var postingLines = amounts.Where(a => a.Value != 0)
             .Select(a => a.Value > 0 ? new PostingLine(a.Key.Account, a.Value, 0, text, a.Key.Center) : new PostingLine(a.Key.Account, 0, -a.Value, text, a.Key.Center))
             .ToList();
         if (postingLines.Count == 0) return;
-        await DefaultAccounts.EnsureAsync(db, ct, postingLines.Select(l => l.AccountCode).Distinct().ToArray());
+        postingLines = await DefaultAccounts.EnsureAsync(db, postingLines, ct);
         await posting.PostAsync(new GenericPostingRequest
         {
             Date = note.Date, Description = $"استلام {text}", SourceType = SourceType, SourceId = note.Id, SourceNumber = note.DeliveryNumber,
@@ -234,8 +230,8 @@ internal static class DeferredDeliveryStock
     {
         var settings = await PostingAccounts.SettingsAsync(db, ct);
         if (invoice.InventoryAccountCode == null && settings.IsPeriodic(note.Date)) return;
-        var amounts = new Dictionary<(string Account, Guid? Center), decimal>(); // موجب مدين، سالب دائن
-        void Add(string account, Guid? center, decimal amount)
+        var amounts = new Dictionary<(AccountRef Account, Guid? Center), decimal>(); // موجب مدين، سالب دائن
+        void Add(AccountRef account, Guid? center, decimal amount)
         {
             if (amount == 0) return;
             amounts[(account, center)] = amounts.GetValueOrDefault((account, center)) + amount;
@@ -244,9 +240,9 @@ internal static class DeferredDeliveryStock
         {
             var value = DocumentPricing.Round(g.Sum(c => c.Value));
             if (value == 0) continue;
-            var site = await PostingAccounts.SiteAsync(db, g.Key.Site, ct);
-            var cogs = invoice.CogsAccountCode ?? site.Cogs ?? settings.Cogs();
-            var stock = invoice.InventoryAccountCode ?? await settings.InventoryAsync(db, g.Key.Site, ct);
+            var site = await PostingAccounts.SiteRefsAsync(db, g.Key.Site, ct);
+            var cogs = AccountRef.Of(invoice.CogsAccountCode, invoice.CogsAccountId) ?? site.Cogs ?? settings.CogsRef();
+            var stock = AccountRef.Of(invoice.InventoryAccountCode, invoice.InventoryAccountId) ?? await settings.InventoryRefAsync(db, g.Key.Site, ct);
             Add(cogs, g.Key.Center, value);
             Add(stock, g.Key.Center, -value);
         }
@@ -254,7 +250,7 @@ internal static class DeferredDeliveryStock
             .Select(a => a.Value > 0 ? new PostingLine(a.Key.Account, a.Value, 0, text, a.Key.Center) : new PostingLine(a.Key.Account, 0, -a.Value, text, a.Key.Center))
             .ToList();
         if (lines.Count == 0) return;
-        await DefaultAccounts.EnsureAsync(db, ct, lines.Select(l => l.AccountCode).Distinct().ToArray());
+        lines = await DefaultAccounts.EnsureAsync(db, lines, ct);
         await posting.PostAsync(new GenericPostingRequest
         {
             Date = note.Date, Description = $"تكلفة {text}", SourceType = SourceType, SourceId = note.Id, SourceNumber = note.DeliveryNumber,

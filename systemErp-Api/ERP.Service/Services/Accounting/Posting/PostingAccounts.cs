@@ -215,6 +215,60 @@ internal static class PostingAccounts
         => new(s.Purchases(), s.PurchasesAccountId);
     public static AccountRef PurchaseReturnsRef(this AccountingSettings s)
         => s.PurchaseReturnsAccountCode != null ? new(s.PurchaseReturnsAccountCode, s.PurchaseReturnsAccountId) : s.PurchasesRef();
+    public static AccountRef InventoryShortageRef(this AccountingSettings s)
+        => s.RoleRef(nameof(AccountingSettings.InventoryShortageAccountCode), DefaultAccounts.InventoryAdjustment);
+    public static AccountRef InventorySurplusRef(this AccountingSettings s)
+        => s.RoleRef(nameof(AccountingSettings.InventorySurplusAccountCode), DefaultAccounts.InventoryAdjustment);
+    public static AccountRef OpeningInventoryRef(this AccountingSettings s)
+        => new(s.OpeningInventory(), s.OpeningInventoryAccountId);
+    public static AccountRef EndingInventoryRef(this AccountingSettings s)
+        => new(s.EndingInventory(), s.EndingInventoryAccountId);
+
+    /// <summary>حساب الدور الفعّال بمعرّفه (كما <see cref="Role.Effective"/>)؛ null إن لم يُحدَّد ولا افتراضي له.</summary>
+    public static AccountRef? EffectiveRef(this AccountingSettings s, Role role)
+        => role.Get(s) is { Length: > 0 } || role.Default != null ? s.RoleRef(role.Key, role.Default) : null;
+
+    /// <summary>حساب دور بمفتاحه بمعرّفه (كما <c>Roles.First(r => r.Key == key).Effective(s)</c>).</summary>
+    public static AccountRef? EffectiveRef(this AccountingSettings s, string roleKey) => s.EffectiveRef(Roles.First(r => r.Key == roleKey));
+
+    /// <summary>حساب عقود بمعرّفه (كما <see cref="ContractAccount"/>: غير المحدد يُرفض).</summary>
+    public static AccountRef ContractAccountRef(this AccountingSettings s, string key)
+    {
+        s.ContractAccount(key);
+        return s.RoleRef(key, null);
+    }
+
+    /// <summary>
+    /// حساب انحرافات الشراء بمعرّفه: المحدد في سياسة التكلفة للمعيارية ولإيقاف تحديث التكلفة، وإلا فروق أسعار المشتريات (حساب النظام).
+    /// </summary>
+    public static async Task<AccountRef> PurchaseVarianceRefAsync(ErpDbContext db, CancellationToken ct)
+    {
+        var policy = await db.Set<CostingPolicy>().AsNoTracking().FirstOrDefaultAsync(ct);
+        return policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
+                && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
+            ? new AccountRef(policy.StandardCostVarianceAccountCode.Trim(), policy.StandardCostVarianceAccountId)
+            : await SystemAccounts.RefAsync(db, DefaultAccounts.PurchasePriceVariance, ct);
+    }
+
+    /// <summary>حسابات استقطاعات المستخلص المحددة (المحتجزات والغرامات والخصومات) بمعرّفاتها من الإعدادات.</summary>
+    public static IReadOnlyList<AccountRef> ContractSettlementRefs(this AccountingSettings s)
+        => new[]
+        {
+            nameof(AccountingSettings.ContractRetentionPayableAccountCode), nameof(AccountingSettings.ContractRetentionReceivableAccountCode),
+            nameof(AccountingSettings.ContractPenaltiesIncomeAccountCode), nameof(AccountingSettings.ContractPenaltiesExpenseAccountCode),
+            nameof(AccountingSettings.ContractOtherDeductionsAccountCode),
+        }.Select(key => s.RoleRef(key, null)).Where(r => r.Code.Length > 0).ToList();
+
+    /// <summary>عجز وزيادة مخزون الموقع بمعرّفيهما (كما <see cref="VarianceAsync"/>).</summary>
+    public static async Task<(AccountRef Shortage, AccountRef Surplus)> VarianceRefsAsync(this AccountingSettings s, ErpDbContext db, Guid? warehouseId, CancellationToken ct)
+    {
+        warehouseId ??= db.SessionWarehouseId;
+        var warehouses = db.Set<Warehouse>().AsNoTracking();
+        var own = await (warehouseId.HasValue ? warehouses.Where(w => w.Id == warehouseId) : warehouses.OrderByDescending(w => w.IsDefault).ThenBy(w => w.CreatedAt))
+            .Select(w => new { w.ShortageAccountCode, w.ShortageAccountId, w.SurplusAccountCode, w.SurplusAccountId }).FirstOrDefaultAsync(ct);
+        return (AccountRef.Of(own?.ShortageAccountCode, own?.ShortageAccountId) ?? s.InventoryShortageRef(),
+            AccountRef.Of(own?.SurplusAccountCode, own?.SurplusAccountId) ?? s.InventorySurplusRef());
+    }
 
     /// <summary>حسابات الموقع الخاصة بمعرّفاتها (فارغ = حساب الإعدادات).</summary>
     public sealed record SiteAccountRefs(AccountRef? Sales, AccountRef? Cogs, AccountRef? Cash);

@@ -2567,6 +2567,17 @@ public class ErpDbContext : DbContext
     /// <summary>متابعة اعتماد المستندات من شاشاتها (يعيّنه حاوي الخدمات لكل طلب؛ null خارج الطلبات وفي الاختبارات).</summary>
     public ERP.Service.Services.Shared.IDocumentApprovalHook? ApprovalHook { get; set; }
 
+    /// <summary>
+    /// يكمّل معرّفات الحسابات (XAccountId) من رموزها على السجلات المتتبَّعة دون حفظ (docs/accountid-migration): يُستدعى قبل بناء قيد
+    /// من مستند لم يُحفظ بعد، فيأخذ الترحيل المعرّف من المستند نفسه. التعارض يُرفض كما في الحفظ.
+    /// </summary>
+    public Task SyncAccountReferencesAsync(CancellationToken ct = default)
+    {
+        if (PreserveStamps) return Task.CompletedTask;
+        StampEntities();
+        return AccountReferenceSync.ApplyAsync(this, ct);
+    }
+
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         if (ApprovalHook != null && !PreserveStamps) await ApprovalHook.BeforeSaveAsync(this, cancellationToken);

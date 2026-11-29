@@ -55,11 +55,21 @@ public class CarInvoiceExtension : IInvoiceExtension
         // حسابات السيارات من إعدادات المعرض عند عدم تحديدها من العميل
         var isSales = invoice.Kind is InvoiceKind.Sales or InvoiceKind.SalesReturn;
         var car = await SalesCharges.SettingsAsync(_db, ct);
-        if (string.IsNullOrWhiteSpace(invoice.InventoryAccountCode)) invoice.InventoryAccountCode = car.VehicleInventoryAccount;
+        // الحساب بمعرّفه من مصدره (إعداد المعرض أو الموقع)، والرمز للعرض
+        if (string.IsNullOrWhiteSpace(invoice.InventoryAccountCode))
+            (invoice.InventoryAccountCode, invoice.InventoryAccountId) = (car.VehicleInventoryAccount, car.VehicleInventoryAccountId);
         // مبيعات السيارة وتكلفتها على حسابي موقعها (المعرض) إن كان له حساباته، وإلا حسابا السيارات في الإعدادات
-        var site = isSales ? await PostingAccounts.SiteAsync(_db, invoice.WarehouseId, ct) : null;
-        if (isSales && string.IsNullOrWhiteSpace(invoice.RevenueAccountCode)) invoice.RevenueAccountCode = site?.Sales ?? car.CarSalesRevenueAccount;
-        if (isSales && string.IsNullOrWhiteSpace(invoice.CogsAccountCode)) invoice.CogsAccountCode = site?.Cogs ?? car.CarCogsAccount;
+        var site = isSales ? await PostingAccounts.SiteRefsAsync(_db, invoice.WarehouseId, ct) : null;
+        if (isSales && string.IsNullOrWhiteSpace(invoice.RevenueAccountCode))
+        {
+            var revenue = site?.Sales ?? car.CarSalesRevenueAccountRef();
+            (invoice.RevenueAccountCode, invoice.RevenueAccountId) = (revenue.Code, revenue.Id);
+        }
+        if (isSales && string.IsNullOrWhiteSpace(invoice.CogsAccountCode))
+        {
+            var cogs = site?.Cogs ?? car.CarCogsAccountRef();
+            (invoice.CogsAccountCode, invoice.CogsAccountId) = (cogs.Code, cogs.Id);
+        }
     }
 
     public async Task<bool> OwnsReferenceAsync(string? referenceType, Guid referenceId, CancellationToken ct) => referenceType switch
@@ -79,7 +89,9 @@ public class CarInvoiceExtension : IInvoiceExtension
         if (invoice.Kind == InvoiceKind.Sales && !invoice.IsReturn && !invoice.OriginalInvoiceId.HasValue)
         {
             var sold = invoice.VehicleLines.Where(l => l.VehicleId.HasValue).Select(l => l.VehicleId!.Value).Distinct().ToList();
-            if (sold.Count > 0) invoice.InventoryAccountCode = await VehicleSiteLedger.TakeForSaleAsync(_db, _posting, sold, invoice.InventoryAccountCode, ct);
+            if (sold.Count > 0
+                && await VehicleSiteLedger.TakeForSaleAsync(_db, _posting, sold, AccountRef.Of(invoice.InventoryAccountCode, invoice.InventoryAccountId), ct) is { } taken)
+                (invoice.InventoryAccountCode, invoice.InventoryAccountId) = (taken.Code, taken.Id);
         }
         await VehicleInvoiceLines.OnPostingAsync(_db, _vehicles, invoice, ct); // شراء: إنشاء المركبات، بيع: تحويلها Sold
         if (invoice.Kind == InvoiceKind.Purchase)

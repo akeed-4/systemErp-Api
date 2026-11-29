@@ -16,7 +16,7 @@ internal static class OpeningBalances
     /// <paramref name="setEntry"/> يحفظ معرّف القيد على الطرف (null للرصيد الصفري).
     /// </summary>
     public static async Task ApplyAsync(IAccountingPostingService posting, ErpDbContext db, Guid? currentEntryId, Action<Guid?> setEntry,
-        string accountCode, decimal amount, bool debitNature, string partyName, Guid partyId, CancellationToken ct)
+        Func<AccountRef> account, decimal amount, bool debitNature, string partyName, Guid partyId, CancellationToken ct)
     {
         if (currentEntryId.HasValue)
             await posting.ReverseAsync(currentEntryId.Value, $"تعديل الرصيد الافتتاحي - {partyName}", ct);
@@ -26,15 +26,18 @@ internal static class OpeningBalances
         if (amount == 0) { setEntry(null); return; }
 
         await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.OpeningBalanceEquity);
+        // حساب الطرف بمعرّفه من الطرف نفسه (يُكمَّل من رمزه قبل البناء، ولو أُنشئ حسابه في الطلب نفسه)
+        await db.SyncAccountReferencesAsync(ct);
+        var party = account();
         var value = Math.Abs(amount);
         var debitParty = debitNature == amount > 0;
         var posted = await posting.PostAsync(new GenericPostingRequest
         {
             Date = SaudiTime.Today, Description = $"رصيد افتتاحي - {partyName}",
-            SourceType = SourceType, SourceId = partyId, SourceNumber = accountCode,
+            SourceType = SourceType, SourceId = partyId, SourceNumber = party.Code,
             Lines = debitParty
-                ? new() { new(accountCode, value, 0), new(SystemAccounts.Code(db, DefaultAccounts.OpeningBalanceEquity), 0, value) }
-                : new() { new(SystemAccounts.Code(db, DefaultAccounts.OpeningBalanceEquity), value, 0), new(accountCode, 0, value) },
+                ? new() { new(party, value, 0), PostingLine.For(SystemAccounts.Ref(db, DefaultAccounts.OpeningBalanceEquity), 0, value) }
+                : new() { PostingLine.For(SystemAccounts.Ref(db, DefaultAccounts.OpeningBalanceEquity), value, 0), new(party, 0, value) },
         }, ct);
         setEntry(posted.JournalEntryId);
     }

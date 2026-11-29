@@ -144,17 +144,20 @@ public class EquipmentMaintenanceService : IEquipmentMaintenanceService
             var extra = new List<PostingLine>();
             if (o.PartsCost > 0 && !settings.IsPeriodic(date))
             {
-                var inventory = await settings.InventoryAsync(_db, o.WarehouseId, token);
-                await DefaultAccounts.EnsureAsync(_db, token, inventory);
+                var inventory = await DefaultAccounts.EnsureAsync(_db, await settings.InventoryRefAsync(_db, o.WarehouseId, token), token);
                 extra.Add(new PostingLine(inventory, 0, o.PartsCost, note));
             }
             var services = o.LaborCost + o.ExternalCost;
             var creditServices = services > 0 && !string.IsNullOrWhiteSpace(o.CreditAccountCode);
             if (extra.Count > 0 || creditServices)
             {
+                // معرّفا الحسابين من أمر الصيانة نفسه (يُكمَّلان من رمزيهما قبل البناء)
+                await _db.SyncAccountReferencesAsync(token);
                 var posted = await EquipmentService.PostCostAsync(_db, _posting, new EquipmentService.CostPosting(e, o.ChargeToProject ? o.ContractId : null,
-                    o.ExpenseAccountCode, creditServices ? o.CreditAccountCode : null, creditServices ? services : 0, date, SourceType, o.Id, o.OrderNumber, note, extra), token);
-                o.JournalEntryId = posted.JournalEntryId; o.ExpenseAccountCode = posted.ExpenseAccount; o.CostCenterId = posted.CostCenterId;
+                    AccountRef.Of(o.ExpenseAccountCode, o.ExpenseAccountId), creditServices ? AccountRef.Of(o.CreditAccountCode, o.CreditAccountId) : null,
+                    creditServices ? services : 0, date, SourceType, o.Id, o.OrderNumber, note, extra), token);
+                o.JournalEntryId = posted.JournalEntryId; o.CostCenterId = posted.CostCenterId;
+                (o.ExpenseAccountCode, o.ExpenseAccountId) = (posted.ExpenseAccount.Code, posted.ExpenseAccount.Id);
                 o.ChargeToProject = posted.ChargedToProject;
             }
             else o.ChargeToProject = false;
@@ -201,7 +204,7 @@ public class EquipmentMaintenanceService : IEquipmentMaintenanceService
                 if (o.JournalEntryId != null && residual != 0)
                 {
                     var settings = await PostingAccounts.SettingsAsync(_db, token);
-                    await InventoryValuation.PostRevaluationAsync(_db, _posting, residual, await settings.InventoryAsync(_db, o.WarehouseId, token), note, o.Id, token);
+                    await InventoryValuation.PostRevaluationAsync(_db, _posting, residual, await settings.InventoryRefAsync(_db, o.WarehouseId, token), note, o.Id, token);
                 }
                 o.JournalEntryId = null;
             }
@@ -254,6 +257,8 @@ public class EquipmentMaintenanceService : IEquipmentMaintenanceService
         o.TechnicianEmployeeId = r.TechnicianEmployeeId; o.SupplierId = r.SupplierId; o.WarehouseId = r.WarehouseId;
         o.LaborCost = DocumentPricing.Round(r.LaborCost); o.ExternalCost = DocumentPricing.Round(r.ExternalCost); o.DowntimeHours = r.DowntimeHours;
         o.ExpenseAccountCode = EquipmentService.Trim(r.ExpenseAccountCode, 32); o.CreditAccountCode = EquipmentService.Trim(r.CreditAccountCode, 32);
+        // المعرّف المرسل هو المرجع (الرمز للعرض)؛ بلا معرّف يُحل من الرمز عند الحفظ، ومع رمز مخالف يُرفض الحفظ كتعارض
+        o.ExpenseAccountId = o.ExpenseAccountCode == null ? null : r.ExpenseAccountId; o.CreditAccountId = o.CreditAccountCode == null ? null : r.CreditAccountId;
         // المشروع من الإسناد النشط؛ التحميل عليه اختياري (الافتراضي مركز المعدة: صيانة المملوكة ضمن سعر ساعتها المحمّل)
         o.ContractId = await _db.Set<EquipmentAssignment>().AsNoTracking()
             .Where(a => a.EquipmentId == r.EquipmentId && a.Status == EquipmentAssignmentStatuses.Active).Select(a => (Guid?)a.ContractId).FirstOrDefaultAsync(ct);
@@ -308,7 +313,8 @@ public class EquipmentMaintenanceService : IEquipmentMaintenanceService
                 WarehouseName = o.WarehouseId is Guid w ? warehouses.GetValueOrDefault(w) : null, LaborCost = o.LaborCost, ExternalCost = o.ExternalCost,
                 PartsCost = o.PartsCost, TotalCost = o.TotalCost, DowntimeHours = o.DowntimeHours, ContractId = o.ContractId,
                 ProjectName = o.ContractId is Guid c ? contracts.GetValueOrDefault(c) : null, ChargeToProject = o.ChargeToProject,
-                ExpenseAccountCode = o.ExpenseAccountCode, CreditAccountCode = o.CreditAccountCode, JournalEntryId = o.JournalEntryId, CompletedBy = o.CompletedBy,
+                ExpenseAccountCode = o.ExpenseAccountCode, ExpenseAccountId = o.ExpenseAccountId, CreditAccountCode = o.CreditAccountCode,
+                CreditAccountId = o.CreditAccountId, JournalEntryId = o.JournalEntryId, CompletedBy = o.CompletedBy,
                 CancelReason = o.CancelReason, CreatedAt = o.CreatedAt,
             };
             foreach (var p in o.Parts.OrderBy(p => p.SortOrder))

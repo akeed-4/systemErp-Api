@@ -118,14 +118,14 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     protected override async Task OnCreatingAsync(FixedAsset e, CreateFixedAssetDto dto, CancellationToken ct)
     {
         await CreateDedicatedAccountsAsync(e, ct);
-        if (string.IsNullOrWhiteSpace(dto.AcquisitionAccountCode)) return;
+        if (AccountRef.Of(dto.AcquisitionAccountCode, dto.AcquisitionAccountId) is not { } funding) return;
         var ids = new[] { e.AssetAccountId, e.AccumulatedDepreciationAccountId };
         var codes = await Db.Set<Account>().AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Code, ct);
         var accumulated = e.PurchaseCost - e.CurrentBookValue;
         var note = $"اقتناء الأصل {e.AssetCode}";
-        var lines = new List<PostingLine> { new(codes[e.AssetAccountId], e.PurchaseCost, 0, note) };
-        if (accumulated > 0) lines.Add(new(codes[e.AccumulatedDepreciationAccountId], 0, accumulated, note));
-        if (e.CurrentBookValue > 0) lines.Add(new(dto.AcquisitionAccountCode.Trim(), 0, e.CurrentBookValue, note));
+        var lines = new List<PostingLine> { new(codes[e.AssetAccountId], e.PurchaseCost, 0, note, null, e.AssetAccountId) };
+        if (accumulated > 0) lines.Add(new(codes[e.AccumulatedDepreciationAccountId], 0, accumulated, note, null, e.AccumulatedDepreciationAccountId));
+        if (e.CurrentBookValue > 0) lines.Add(new(funding with { Code = funding.Code.Trim() }, 0, e.CurrentBookValue, note));
         if (e.PurchaseCost <= 0) return;
 
         var posted = await _posting.PostAsync(new GenericPostingRequest

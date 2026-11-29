@@ -104,7 +104,7 @@ public class InventoryVoucherService : IInventoryVoucherService
         foreach (var reason in InventoryVoucherReasons.Of(kind))
         {
             var item = new InventoryVoucherReasonDto { Reason = reason, PerSite = reason is InventoryVoucherReasons.Shortage or InventoryVoucherReasons.Surplus };
-            if (showAccounts) item.AccountCode = await CounterAccountAsync(settings, reason, site.Id, ct);
+            if (showAccounts) item.AccountCode = (await CounterAccountAsync(settings, reason, site.Id, ct)).Code;
             dto.Reasons.Add(item);
         }
         if (showAccounts)
@@ -189,7 +189,7 @@ public class InventoryVoucherService : IInventoryVoucherService
 
             var settings = await PostingAccounts.SettingsAsync(_db, token);
             // كل سطر يُعكس بتكلفته المحفوظة وتشغيلاته؛ ما يختلف عن أثره الأصلي (حركات تلته) إعادة تقييم على حساب موقعه
-            var residuals = new Dictionary<string, decimal>();
+            var residuals = new Dictionary<AccountRef, decimal>();
             foreach (var line in voucher.Lines.Where(l => l.StockMovementId.HasValue).OrderBy(l => l.LineNo))
             {
                 var baseQty = BaseQuantity(line);
@@ -206,7 +206,7 @@ public class InventoryVoucherService : IInventoryVoucherService
                 }, token);
                 var residual = receipt ? back.ValueChange + line.TotalCost : back.ValueChange - line.TotalCost;
                 if (residual == 0) continue;
-                var account = await settings.InventoryAsync(_db, site, token);
+                var account = await settings.InventoryRefAsync(_db, site, token);
                 residuals[account] = residuals.GetValueOrDefault(account) + residual;
             }
             await ItemBatches.MarkReversedAsync(_db, source, voucher.Id, token);
@@ -324,19 +324,19 @@ public class InventoryVoucherService : IInventoryVoucherService
         var source = InventoryVoucherKinds.SourceOf(v.Kind);
         var note = $"{Label(v.Kind)} {v.VoucherNumber}";
         // القيمة لكل (موقع، مركز تكلفة): المخزون بحساب موقعه، والمقابل بمركز السطر
-        var values = new List<(Guid? Site, Guid? CostCenter, decimal Value, decimal Net, string Counter)>();
+        var values = new List<(Guid? Site, Guid? CostCenter, decimal Value, decimal Net, AccountRef Counter)>();
         var settings = await PostingAccounts.SettingsAsync(_db, ct);
-        var counters = new Dictionary<Guid, string>();
-        // الحساب المختار يدوياً في المسودة يغلب حساب السبب لكل المواقع
-        var manualCounter = v.CounterAccountCode;
-        async Task<string> CounterOf(Guid? site)
+        var counters = new Dictionary<Guid, AccountRef>();
+        // الحساب المختار يدوياً في المسودة يغلب حساب السبب لكل المواقع؛ معرّفه من المستند نفسه (يُكمَّل من رمزه قبل البناء)
+        await _db.SyncAccountReferencesAsync(ct);
+        var manualCounter = new AccountRef(v.CounterAccountCode, v.CounterAccountId);
+        async Task<AccountRef> CounterOf(Guid? site)
         {
             var key = site ?? Guid.Empty;
             if (counters.TryGetValue(key, out var known)) return known;
-            var code = manualCounter.Length > 0 ? manualCounter : await CounterAccountAsync(settings, v.Reason, site, ct);
-            await DefaultAccounts.EnsureAsync(_db, ct, code); // الافتراضي (532/424/517/33) يُنشأ للمنشأة القديمة عند أول استخدام
-            await EnsureCounterAccountAsync(settings, code, ct);
-            return counters[key] = code;
+            var account = await DefaultAccounts.EnsureAsync(_db, manualCounter.Code.Length > 0 ? manualCounter : await CounterAccountAsync(settings, v.Reason, site, ct), ct); // الافتراضي (532/424/517/33) يُنشأ للمنشأة القديمة عند أول استخدام
+            await EnsureCounterAccountAsync(settings, account.Code, ct);
+            return counters[key] = account;
         }
         foreach (var line in v.Lines.OrderBy(l => l.LineNo))
         {
@@ -373,12 +373,14 @@ public class InventoryVoucherService : IInventoryVoucherService
                 line.BatchNumber = string.Join("، ", parts.Select(b => b.BatchNumber).Distinct());
                 line.ExpiryDate = parts.Select(b => b.ExpiryDate).FirstOrDefault(d => d.HasValue);
             }
-            line.CounterAccountCode = await CounterOf(site);
-            values.Add((site, line.CostCenterId, line.TotalCost, receipt ? line.LineTotal : line.TotalCost, line.CounterAccountCode));
+            var counter = await CounterOf(site);
+            (line.CounterAccountCode, line.CounterAccountId) = (counter.Code, counter.Id);
+            values.Add((site, line.CostCenterId, line.TotalCost, receipt ? line.LineTotal : line.TotalCost, counter));
         }
         // الحساب المستخدم فعلاً (لموقع المستند، أو حساب السطر الأول إن لم يكن للمستند سطر في موقعه)
-        v.CounterAccountCode = v.Lines.Where(l => (l.WarehouseId ?? v.WarehouseId) == v.WarehouseId).Select(l => l.CounterAccountCode).FirstOrDefault()
-            ?? values.Select(x => x.Counter).FirstOrDefault() ?? string.Empty;
+        var used = v.Lines.Where(l => (l.WarehouseId ?? v.WarehouseId) == v.WarehouseId).Select(l => (AccountRef?)new AccountRef(l.CounterAccountCode ?? string.Empty, l.CounterAccountId))
+            .FirstOrDefault() ?? values.Select(x => (AccountRef?)x.Counter).FirstOrDefault();
+        (v.CounterAccountCode, v.CounterAccountId) = used is { } u ? (u.Code, u.Id) : (string.Empty, null);
         v.InventoryValue = values.Sum(x => x.Value);
         if (!receipt) v.NetTotal = v.InventoryValue;
 
@@ -395,13 +397,13 @@ public class InventoryVoucherService : IInventoryVoucherService
     /// قيد المستند. المستمر: الصرف مدين المقابل / دائن مخزون كل موقع؛ الاستلام مدين مخزون كل موقع / دائن المقابل بالصافي،
     /// والفرق (المعيارية أو إيقاف تحديث التكلفة) على حساب الانحرافات. الدوري: المشتريات بدل المخزون (الأثر في بضاعة آخر المدة).
     /// </summary>
-    private async Task<PostingResult?> PostEntryAsync(InventoryVoucher v, List<(Guid? Site, Guid? CostCenter, decimal Value, decimal Net, string Counter)> values,
+    private async Task<PostingResult?> PostEntryAsync(InventoryVoucher v, List<(Guid? Site, Guid? CostCenter, decimal Value, decimal Net, AccountRef Counter)> values,
         string note, CancellationToken ct)
     {
         var receipt = v.Kind == InventoryVoucherKinds.Receipt;
         var settings = await PostingAccounts.SettingsAsync(_db, ct);
-        var amounts = new Dictionary<(string Account, Guid? CostCenter), decimal>(); // موجب مدين، سالب دائن
-        void Add(string account, Guid? center, decimal amount)
+        var amounts = new Dictionary<(AccountRef Account, Guid? CostCenter), decimal>(); // موجب مدين، سالب دائن
+        void Add(AccountRef account, Guid? center, decimal amount)
         {
             if (amount == 0) return;
             amounts[(account, center)] = amounts.GetValueOrDefault((account, center)) + amount;
@@ -409,7 +411,7 @@ public class InventoryVoucherService : IInventoryVoucherService
 
         if (settings.IsPeriodic(v.Date))
         {
-            var purchases = settings.Purchases();
+            var purchases = settings.PurchasesRef();
             foreach (var x in values)
             {
                 var amount = receipt ? x.Net : x.Value;
@@ -421,7 +423,7 @@ public class InventoryVoucherService : IInventoryVoucherService
         {
             foreach (var x in values)
             {
-                var inventory = await settings.InventoryAsync(_db, x.Site, ct);
+                var inventory = await settings.InventoryRefAsync(_db, x.Site, ct);
                 if (receipt)
                 {
                     Add(inventory, x.CostCenter, x.Value);
@@ -440,7 +442,8 @@ public class InventoryVoucherService : IInventoryVoucherService
                 // حساب الانحرافات كفاتورة الشراء: المحدد في السياسة للمعيارية ولإيقاف تحديث التكلفة، وإلا فروق أسعار المشتريات
                 var account = policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
                         && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
-                    ? policy.StandardCostVarianceAccountCode.Trim() : SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance);
+                    ? new AccountRef(policy.StandardCostVarianceAccountCode.Trim(), policy.StandardCostVarianceAccountId)
+                    : await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchasePriceVariance, ct);
                 Add(account, v.CostCenterId, variance);
             }
         }
@@ -449,7 +452,7 @@ public class InventoryVoucherService : IInventoryVoucherService
             .Select(a => a.Value > 0 ? new PostingLine(a.Key.Account, a.Value, 0, note, a.Key.CostCenter) : new PostingLine(a.Key.Account, 0, -a.Value, note, a.Key.CostCenter))
             .ToList();
         if (lines.Count == 0) return null;
-        await DefaultAccounts.EnsureAsync(_db, ct, lines.Select(l => l.AccountCode).Distinct().ToArray());
+        lines = await DefaultAccounts.EnsureAsync(_db, lines, ct);
         return await _posting.PostAsync(new GenericPostingRequest
         {
             Date = v.Date, Description = note, SourceType = InventoryVoucherKinds.SourceOf(v.Kind), SourceId = v.Id, SourceNumber = v.VoucherNumber,
@@ -502,14 +505,14 @@ public class InventoryVoucherService : IInventoryVoucherService
     /// الحساب المقابل لسبب الحركة من إعدادات الحسابات (قسم «ربط الحسابات بحركات المخزون»)، وإلا الافتراضي في الشجرة.
     /// تسوية النقص والزيادة على حساب فروقات المخزون لموقع السطر (كالجرد).
     /// </summary>
-    private async Task<string> CounterAccountAsync(AccountingSettings s, string reason, Guid? site, CancellationToken ct) => reason switch
+    private async Task<AccountRef> CounterAccountAsync(AccountingSettings s, string reason, Guid? site, CancellationToken ct) => reason switch
     {
-        InventoryVoucherReasons.Project => s.InventoryProjectIssueAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.ProjectMaterialsCost),
-        InventoryVoucherReasons.Shortage => (await s.VarianceAsync(_db, site, ct)).Shortage,
-        InventoryVoucherReasons.OpeningBalance => s.InventoryOpeningReceiptAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.OpeningBalanceEquity),
-        InventoryVoucherReasons.Surplus => (await s.VarianceAsync(_db, site, ct)).Surplus,
-        InventoryVoucherReasons.OtherReceipt => s.InventoryReceiptAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.InventoryReceiptsWithoutInvoice),
-        _ => s.InventoryIssueAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.InventoryIssueExpense),
+        InventoryVoucherReasons.Project => s.RoleRef(nameof(AccountingSettings.InventoryProjectIssueAccountCode), DefaultAccounts.ProjectMaterialsCost),
+        InventoryVoucherReasons.Shortage => (await s.VarianceRefsAsync(_db, site, ct)).Shortage,
+        InventoryVoucherReasons.OpeningBalance => s.RoleRef(nameof(AccountingSettings.InventoryOpeningReceiptAccountCode), DefaultAccounts.OpeningBalanceEquity),
+        InventoryVoucherReasons.Surplus => (await s.VarianceRefsAsync(_db, site, ct)).Surplus,
+        InventoryVoucherReasons.OtherReceipt => s.RoleRef(nameof(AccountingSettings.InventoryReceiptAccountCode), DefaultAccounts.InventoryReceiptsWithoutInvoice),
+        _ => s.RoleRef(nameof(AccountingSettings.InventoryIssueAccountCode), DefaultAccounts.InventoryIssueExpense),
     };
 
     private static decimal BaseQuantity(InventoryVoucherLine l) => l.Quantity * (l.UnitFactor > 0 ? l.UnitFactor : 1);

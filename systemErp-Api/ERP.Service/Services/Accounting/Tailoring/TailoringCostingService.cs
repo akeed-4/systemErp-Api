@@ -12,12 +12,22 @@ public static class TailoringLabor
 {
     public const string LaborSource = "tailoring_labor";
 
-    public static async Task<(string Wip, string Absorbed)> AccountsAsync(ErpDbContext db, CancellationToken ct)
+    public static async Task<(AccountRef Wip, AccountRef Absorbed)> AccountsAsync(ErpDbContext db, CancellationToken ct)
     {
         await ContractAccountsSetup.EnsureModuleMissingAsync(db, ContractAccountsSetup.ModuleAccountSet.Tailoring, ct);
         var s = await db.Set<AccountingSettings>().AsNoTracking().FirstAsync(ct);
-        return (s.TailoringWipAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing),
-            s.TailoringAbsorbedLaborAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing));
+        return (new AccountRef(s.TailoringWipAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing), s.TailoringWipAccountId),
+            new AccountRef(s.TailoringAbsorbedLaborAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing), s.TailoringAbsorbedLaborAccountId));
+    }
+
+    /// <summary>حساب الدفعات المقدمة للخياطة بمعرّفه (يُهيَّأ قبل أول استخدام).</summary>
+    public static async Task<AccountRef> AdvancesAccountAsync(ErpDbContext db, CancellationToken ct)
+    {
+        await ContractAccountsSetup.EnsureModuleMissingAsync(db, ContractAccountsSetup.ModuleAccountSet.Tailoring, ct);
+        var s = await db.Set<AccountingSettings>().AsNoTracking()
+            .Select(x => new { x.TailoringAdvancesReceivedAccountCode, x.TailoringAdvancesReceivedAccountId }).FirstOrDefaultAsync(ct);
+        return new AccountRef(s?.TailoringAdvancesReceivedAccountCode ?? throw new ValidationFailedException(Messages.TailoringAccountsMissing),
+            s.TailoringAdvancesReceivedAccountId);
     }
 
     /// <summary>أجر الخياط في المرحلة: الخاص به إن وُجد وإلا أجر المرحلة.</summary>
@@ -181,8 +191,8 @@ public class TailoringCostingService : ITailoringCostingService
         var settings = await PostingAccounts.SettingsAsync(_db, ct);
         if (settings.IsPeriodic(date)) return null;
         var (wip, _) = await TailoringLabor.AccountsAsync(_db, ct);
-        var inventory = await settings.InventoryAsync(_db, warehouse, ct);
-        await DefaultAccounts.EnsureAsync(_db, ct, inventory);
+        var inventory = await settings.InventoryRefAsync(_db, warehouse, ct);
+        await DefaultAccounts.EnsureAsync(_db, ct, inventory.Code);
         var lines = toWip
             ? new List<PostingLine> { new(wip, amount, 0, note), new(inventory, 0, amount, note) }
             : new List<PostingLine> { new(inventory, amount, 0, note), new(wip, 0, amount, note) };

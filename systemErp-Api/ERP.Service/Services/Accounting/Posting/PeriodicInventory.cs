@@ -85,15 +85,15 @@ internal static class PeriodicInventory
         var actual = await InventoryValuation.ByAccountAsync(db, s, products.Select(p => (p.Id, InventoryValuation.Value(p))), ct);
         var book = await BookBalancesAsync(db, s, date, ct);
         if (actual.Values.All(v => v == 0) && book.Values.All(v => v == 0)) return null;
-
-        await DefaultAccounts.EnsureAsync(db, ct, actual.Keys.Concat(book.Keys).Distinct().ToArray());
         var description = $"قيد الجرد الدوري {count.CountNumber}: تحميل المخزون الدفتري على بضاعة أول المدة وإثبات بضاعة آخر المدة";
         var counters = await CountersAsync(db, s, ct);
-        var lines = AgainstInventory(a => counters.TryGetValue(a, out var c) ? c.Opening : s.OpeningInventory(), book, inventoryDebit: false,
+        var lines = AgainstInventory(a => a.Id is { } id && counters.TryGetValue(id, out var c) ? c.Opening : s.OpeningInventoryRef(), book, inventoryDebit: false,
                 "إلغاء رصيد المخزون الدفتري (بضاعة أول المدة)")
-            .Concat(AgainstInventory(a => counters.TryGetValue(a, out var c) ? c.Ending : s.EndingInventory(), actual, inventoryDebit: true,
+            .Concat(AgainstInventory(a => a.Id is { } id && counters.TryGetValue(id, out var c) ? c.Ending : s.EndingInventoryRef(), actual, inventoryDebit: true,
                 "إثبات المخزون الفعلي (بضاعة آخر المدة)"))
             .ToList();
+        // حسابات المخزون والمقابل الافتراضية تُنشأ وتُربط عند أول استخدام، والسطر بالرمز وحده لحساب نظام يأخذ معرّفه من الربط
+        lines = await DefaultAccounts.EnsureAsync(db, lines, ct);
         return await posting.PostAsync(new GenericPostingRequest
         {
             Date = date, Description = description, SourceType = PeriodEndSource, SourceId = count.Id, SourceNumber = count.CountNumber, Lines = lines,
@@ -104,7 +104,7 @@ internal static class PeriodicInventory
     /// الرصيد الدفتري حتى <paramref name="date"/> لكل حساب مخزون: حساب الإعدادات وحسابات المواقع، وأي حساب أصل ظهر في جانب المخزون
     /// من قيود الجرد الدوري السابقة أو القديمة أو إعادة تصنيفها (فلا يُهمل حساب موقع تغيّر بعد استخدامه). حساب السيارات لا يدخل.
     /// </summary>
-    public static async Task<Dictionary<string, decimal>> BookBalancesAsync(ErpDbContext db, AccountingSettings s, DateTime date, CancellationToken ct)
+    public static async Task<Dictionary<AccountRef, decimal>> BookBalancesAsync(ErpDbContext db, AccountingSettings s, DateTime date, CancellationToken ct)
     {
         var sources = new[] { PeriodEndSource, PeriodOpeningSource, MethodOpeningSource, LegacyReclassSource };
         var historic = await (from l in db.Set<JournalEntryLine>().AsNoTracking()
@@ -114,33 +114,39 @@ internal static class PeriodicInventory
                               select a.Code).Distinct().ToListAsync(ct);
         var accounts = (await PostingAccounts.WarehouseInventoryAccountsAsync(db, ct)).Append(s.Inventory()).Concat(historic).Distinct().ToList();
         var end = date.Date.AddDays(1);
-        return await (from l in LedgerLines.Current(db)
-                      join e in db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
-                      where accounts.Contains(l.AccountCode) && e.Date < end
-                      group l by l.AccountCode into g
-                      select new { Account = g.Key, Balance = g.Sum(l => l.Debit - l.Credit) }).ToDictionaryAsync(b => b.Account, b => b.Balance, ct);
+        // الحساب من سطر القيد نفسه (معرّفه ورمزه الحالي)، لا بالبحث بالرمز
+        return (await (from l in LedgerLines.Current(db)
+                       join e in db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
+                       where accounts.Contains(l.AccountCode) && e.Date < end
+                       group l by new { l.AccountId, l.AccountCode } into g
+                       select new { g.Key.AccountId, g.Key.AccountCode, Balance = g.Sum(l => l.Debit - l.Credit) }).ToListAsync(ct))
+            .GroupBy(b => new AccountRef(b.AccountCode, b.AccountId))
+            .ToDictionary(g => g.Key, g => g.Sum(b => b.Balance));
     }
 
     /// <summary>
     /// بضاعة أول المدة وآخرها لحساب مخزون كل موقع إضافي له حساباه ولا يتشاركه مع موقع آخر. ما ليس في القاموس على حسابي الإعدادات.
     /// </summary>
-    private static async Task<Dictionary<string, (string Opening, string Ending)>> CountersAsync(ErpDbContext db, AccountingSettings s, CancellationToken ct)
+    private static async Task<Dictionary<Guid, (AccountRef Opening, AccountRef Ending)>> CountersAsync(ErpDbContext db, AccountingSettings s, CancellationToken ct)
     {
-        var sites = await db.Set<Warehouse>().AsNoTracking().Where(w => w.InventoryAccountCode != null)
-            .Select(w => new { w.InventoryAccountCode, w.IsDefault, w.OpeningInventoryAccountCode, w.EndingInventoryAccountCode }).ToListAsync(ct);
-        return sites.GroupBy(w => w.InventoryAccountCode!).Where(g => g.Count() == 1 && !g.Single().IsDefault).Select(g => g.Single())
-            .ToDictionary(w => w.InventoryAccountCode!, w => (w.OpeningInventoryAccountCode ?? s.OpeningInventory(), w.EndingInventoryAccountCode ?? s.EndingInventory()));
+        var sites = await db.Set<Warehouse>().AsNoTracking().Where(w => w.InventoryAccountId != null)
+            .Select(w => new { w.InventoryAccountId, w.IsDefault, w.OpeningInventoryAccountCode, w.OpeningInventoryAccountId, w.EndingInventoryAccountCode, w.EndingInventoryAccountId })
+            .ToListAsync(ct);
+        return sites.GroupBy(w => w.InventoryAccountId!.Value).Where(g => g.Count() == 1 && !g.Single().IsDefault).Select(g => g.Single())
+            .ToDictionary(w => w.InventoryAccountId!.Value, w => (
+                AccountRef.Of(w.OpeningInventoryAccountCode, w.OpeningInventoryAccountId) ?? s.OpeningInventoryRef(),
+                AccountRef.Of(w.EndingInventoryAccountCode, w.EndingInventoryAccountId) ?? s.EndingInventoryRef()));
     }
 
     /// <summary>
     /// حسابات المخزون بمبالغها (مدينة إن <paramref name="inventoryDebit"/>، والسالب بالعكس) مقابل حساب كلٍ منها (<paramref name="counterOf"/>) بمجموع ما يقابله.
     /// </summary>
-    private static List<PostingLine> AgainstInventory(Func<string, string> counterOf, IReadOnlyDictionary<string, decimal> inventory, bool inventoryDebit, string note)
+    private static List<PostingLine> AgainstInventory(Func<AccountRef, AccountRef> counterOf, IReadOnlyDictionary<AccountRef, decimal> inventory, bool inventoryDebit, string note)
     {
         var lines = inventory.Where(a => a.Value != 0)
             .Select(a => (a.Value > 0) == inventoryDebit ? new PostingLine(a.Key, Math.Abs(a.Value), 0, note) : new PostingLine(a.Key, 0, Math.Abs(a.Value), note))
             .ToList();
-        foreach (var counter in inventory.GroupBy(a => counterOf(a.Key)).OrderBy(g => g.Key, StringComparer.Ordinal))
+        foreach (var counter in inventory.GroupBy(a => counterOf(a.Key)).OrderBy(g => g.Key.Code, StringComparer.Ordinal))
         {
             var total = counter.Sum(a => a.Value);
             if (total != 0)

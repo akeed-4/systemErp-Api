@@ -40,14 +40,14 @@ public class RentalAccrualService : IRentalAccrualService
         _db = db; _posting = posting; _user = user; _tx = tx; _audit = audit;
     }
 
-    private sealed record Accounts(string Cost, string Accrued);
+    private sealed record Accounts(AccountRef Cost, AccountRef Accrued);
 
     private async Task<Accounts> AccountsAsync(CancellationToken ct)
     {
         await ContractAccountsSetup.EnsureMissingAsync(_db, ct);
         var s = await PostingAccounts.SettingsAsync(_db, ct);
-        return new Accounts(s.ContractAccount(nameof(AccountingSettings.ProjectRentedEquipmentCostAccountCode)),
-            s.ContractAccount(nameof(AccountingSettings.ProjectAccruedRentalAccountCode)));
+        return new Accounts(s.ContractAccountRef(nameof(AccountingSettings.ProjectRentedEquipmentCostAccountCode)),
+            s.ContractAccountRef(nameof(AccountingSettings.ProjectAccruedRentalAccountCode)));
     }
 
     // ---------- الاستحقاق من التقرير اليومي ----------
@@ -117,7 +117,7 @@ public class RentalAccrualService : IRentalAccrualService
             {
                 AccrualId = accrual.Id, SupplierId = accrual.SupplierId, CostCenterId = cc,
                 Kind = isNew && revision <= 1 ? K.Accrual : K.Adjustment, Amount = delta, Revision = revision,
-                JournalEntryId = posted.JournalEntryId, AccountCode = accounts.Cost, SourceDocumentId = report.Id, CreatedBy = _user.Name,
+                JournalEntryId = posted.JournalEntryId, AccountCode = accounts.Cost.Code, AccountId = accounts.Cost.Id, SourceDocumentId = report.Id, CreatedBy = _user.Name,
             });
         }
         await _db.SaveChangesAsync(ct);
@@ -150,7 +150,7 @@ public class RentalAccrualService : IRentalAccrualService
     }
 
     /// <summary>صافي مصروف أسطر الفواتير المصنّفة لهذه المعدة (دون VAT) وحساب المصروف المستخدم في قيودها.</summary>
-    private async Task<(decimal Net, string? Account)> InvoicedAsync(Guid resourceId, Guid supplier, Guid cc, CancellationToken ct)
+    private async Task<(decimal Net, AccountRef? Account)> InvoicedAsync(Guid resourceId, Guid supplier, Guid cc, CancellationToken ct)
     {
         var purchases = await _db.Set<PurchaseInvoice>().AsNoTracking()
             .Include(invoice => invoice.Items)
@@ -182,10 +182,10 @@ public class RentalAccrualService : IRentalAccrualService
                           where e.Status == JournalEntryStatus.Posted && PurchaseSources.Contains(e.SourceType!)
                                 && e.SourceReferenceId != null && docIds.Contains(e.SourceReferenceId.Value)
                                 && l.CostCenterId == cc && a.Type == AccountCategory.Expense
-                          select new { AccountCode = a.Code, l.Debit, l.Credit }).ToListAsync(ct);
-        var account = rows.GroupBy(r => r.AccountCode)
+                          select new { AccountCode = a.Code, AccountId = a.Id, l.Debit, l.Credit }).ToListAsync(ct);
+        var account = rows.GroupBy(r => r.AccountId)
             .OrderByDescending(group => Math.Abs(group.Sum(row => row.Debit - row.Credit)))
-            .Select(group => group.Key).FirstOrDefault();
+            .Select(group => (AccountRef?)new AccountRef(group.First().AccountCode, group.Key)).FirstOrDefault();
         return (DocumentPricing.Round(net), account);
     }
 
@@ -206,11 +206,12 @@ public class RentalAccrualService : IRentalAccrualService
         var ids = accruals.Select(a => a.Id).ToList();
         var settledAccounts = (await _db.Set<SiteRentalAccrualMovement>().AsNoTracking()
                 .Where(m => ids.Contains(m.AccrualId) && m.Kind == K.Settlement && m.Amount > 0)
-                .OrderBy(m => m.CreatedAt).Select(m => new { m.AccrualId, m.AccountCode }).ToListAsync(ct))
-            .GroupBy(m => m.AccrualId).ToDictionary(g => g.Key, g => g.Last().AccountCode);
-        string SettledAccount(SiteRentalAccrual a) => settledAccounts.GetValueOrDefault(a.Id) ?? invoiceAccount ?? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices);
+                .OrderBy(m => m.CreatedAt).Select(m => new { m.AccrualId, m.AccountCode, m.AccountId }).ToListAsync(ct))
+            .GroupBy(m => m.AccrualId).ToDictionary(g => g.Key, g => AccountRef.Of(g.Last().AccountCode, g.Last().AccountId));
+        var purchasedServices = await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchasedServices, ct);
+        AccountRef SettledAccount(SiteRentalAccrual a) => settledAccounts.GetValueOrDefault(a.Id) ?? invoiceAccount ?? purchasedServices;
 
-        var moves = new List<(SiteRentalAccrual Accrual, string Kind, decimal Amount, string Account)>();
+        var moves = new List<(SiteRentalAccrual Accrual, string Kind, decimal Amount, AccountRef Account)>();
         // 1) سطر نقص مستحقه عمّا سُوّي وأُقفل منه: يُفك الإقفال أولاً ثم المطابقة
         foreach (var a in accruals)
         {
@@ -242,7 +243,7 @@ public class RentalAccrualService : IRentalAccrualService
             {
                 if (available <= 0) break;
                 var take = Math.Min(available, a.OpenAmount);
-                moves.Add((a, K.Settlement, take, invoiceAccount ?? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices)));
+                moves.Add((a, K.Settlement, take, invoiceAccount ?? purchasedServices));
                 a.SettledAmount += take;
                 available -= take;
             }
@@ -273,7 +274,7 @@ public class RentalAccrualService : IRentalAccrualService
             _db.Add(new SiteRentalAccrualMovement
             {
                 AccrualId = accrual.Id, SupplierId = supplier, CostCenterId = cc, Kind = kind, Amount = amount,
-                JournalEntryId = posted.JournalEntryId, AccountCode = account, SourceDocumentId = sourceDocumentId, CreatedBy = _user.Name,
+                JournalEntryId = posted.JournalEntryId, AccountCode = account.Code, AccountId = account.Id, SourceDocumentId = sourceDocumentId, CreatedBy = _user.Name,
             });
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(
@@ -343,7 +344,7 @@ public class RentalAccrualService : IRentalAccrualService
             _db.Add(new SiteRentalAccrualMovement
             {
                 AccrualId = a.Id, SupplierId = a.SupplierId, CostCenterId = a.CostCenterId, Kind = K.Closure, Amount = amount,
-                JournalEntryId = posted.JournalEntryId, AccountCode = accounts.Cost, SourceDocumentId = batch, Note = note, CreatedBy = _user.Name,
+                JournalEntryId = posted.JournalEntryId, AccountCode = accounts.Cost.Code, AccountId = accounts.Cost.Id, SourceDocumentId = batch, Note = note, CreatedBy = _user.Name,
             });
         }
         await _db.SaveChangesAsync(ct);

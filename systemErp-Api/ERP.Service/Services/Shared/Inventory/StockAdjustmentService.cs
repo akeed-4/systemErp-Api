@@ -104,17 +104,19 @@ public class StockAdjustmentService : IStockAdjustmentService
         var own = isIn ? DocumentPricing.Round(movement.Quantity * movement.UnitCost) : signedValue;
         var note = $"تسوية مخزون {(isIn ? "بالإضافة" : "بالخصم")} - {movement.ItemName}";
         movement.CounterAccountCode = counter;
+        // معرّف المقابل من الحركة نفسها (يُكمَّل من رمزها)، والمخزون من الموقع أو الإعدادات بمعرّفه
+        await _db.SyncAccountReferencesAsync(ct);
+        var counterRef = new AccountRef(counter, movement.CounterAccountId);
+        var inventoryRef = await accounts.InventoryRefAsync(_db, movement.WarehouseId, ct);
         if (accounts.IsPeriodic(movement.Date))
         {
             movement.JournalEntryId = own == 0 || string.IsNullOrWhiteSpace(counterAccountCode) ? null
-                : (await PostEntryAsync(movement.Id, movement.ReferenceNumber, movement.Date, await accounts.InventoryAsync(_db, movement.WarehouseId, ct),
-                    counter, own, note, ct)).JournalEntryId;
+                : (await PostEntryAsync(movement.Id, movement.ReferenceNumber, movement.Date, inventoryRef, counterRef, own, note, ct)).JournalEntryId;
         }
         else
         {
             movement.JournalEntryId = own == 0 ? null
-                : (await PostEntryAsync(movement.Id, movement.ReferenceNumber, movement.Date, await accounts.InventoryAsync(_db, movement.WarehouseId, ct),
-                    counter, own, note, ct)).JournalEntryId;
+                : (await PostEntryAsync(movement.Id, movement.ReferenceNumber, movement.Date, inventoryRef, counterRef, own, note, ct)).JournalEntryId;
             // ما زاد عن قيمة الإضافة إعادة تسعير للرصيد السابق لها: يُوزَّع على المواقع بكمياتها قبل الإضافة
             await InventoryValuation.PostRevaluationAsync(_db, _posting, new[] { (movement.ItemId, signedValue - own) },
                 $"إعادة تقييم المخزون بأثر التسوية {movement.ReferenceNumber} - {movement.ItemName}", movement.Id, ct,
@@ -124,17 +126,17 @@ public class StockAdjustmentService : IStockAdjustmentService
         return Mapper.Map<StockMovementDto>(movement);
     }
 
-    private async Task<PostingResult> PostEntryAsync(Guid movementId, string referenceNumber, DateTime date, string inventory, string counter,
+    private async Task<PostingResult> PostEntryAsync(Guid movementId, string referenceNumber, DateTime date, AccountRef inventory, AccountRef counter,
         decimal signedValue, string note, CancellationToken ct)
     {
-        await DefaultAccounts.EnsureAsync(_db, ct, inventory, counter);
+        await DefaultAccounts.EnsureAsync(_db, ct, inventory.Code, counter.Code);
         var value = Math.Abs(signedValue);
         return await _posting.PostAsync(new GenericPostingRequest
         {
             Date = date, Description = note, SourceType = SourceType, SourceId = movementId, SourceNumber = referenceNumber,
             Lines = signedValue > 0
-                ? new() { new(inventory, value, 0, note), new(counter, 0, value, note) }
-                : new() { new(counter, value, 0, note), new(inventory, 0, value, note) },
+                ? new() { PostingLine.For(inventory, value, 0, note), PostingLine.For(counter, 0, value, note) }
+                : new() { PostingLine.For(counter, value, 0, note), PostingLine.For(inventory, 0, value, note) },
         }, ct);
     }
 

@@ -77,7 +77,8 @@ public class SupplierService : CrudService<Supplier, SupplierDto, CreateSupplier
         if (string.IsNullOrWhiteSpace(e.Code)) e.Code = await _numbers.NextAsync("supplier", "SUP-");
         e.CurrentBalance = e.OpeningBalance;
         e.AccountCode = await _accounts.EnsureLinkedAccountAsync(LinkedEntityType.Supplier, e.Id, e.NameAr, e.NameEn, d.AccountCode, ct);
-        await OpeningBalances.ApplyAsync(_posting, Db, null, id => e.OpeningEntryId = id, e.AccountCode!, e.OpeningBalance, debitNature: false, e.NameAr, e.Id, ct);
+        e.AccountId = await LinkedPartyAccounts.LinkedIdAsync(Db, LinkedEntityType.Supplier, e.Id, e.AccountCode, ct) ?? e.AccountId;
+        await OpeningBalances.ApplyAsync(_posting, Db, null, id => e.OpeningEntryId = id, () => new AccountRef(e.AccountCode!, e.AccountId), e.OpeningBalance, debitNature: false, e.NameAr, e.Id, ct);
     }
 
     protected override async Task OnUpdatingAsync(Supplier e, UpdateSupplierDto d, CancellationToken ct)
@@ -92,7 +93,7 @@ public class SupplierService : CrudService<Supplier, SupplierDto, CreateSupplier
         // الرصيد الافتتاحي قيد في الدفاتر: تغييره يعكس قيده ويرحّل الجديد، والطرف القديم يُقيَّد افتتاحيه عند أول تعديل
         e.OpeningEntryId = o.GetValue<Guid?>(nameof(Supplier.OpeningEntryId));
         if (e.OpeningBalance != o.GetValue<decimal>(nameof(Supplier.OpeningBalance)) || (e.OpeningEntryId == null && e.OpeningBalance != 0))
-            await OpeningBalances.ApplyAsync(_posting, Db, e.OpeningEntryId, id => e.OpeningEntryId = id, e.AccountCode!, e.OpeningBalance, debitNature: false, e.NameAr, e.Id, ct);
+            await OpeningBalances.ApplyAsync(_posting, Db, e.OpeningEntryId, id => e.OpeningEntryId = id, () => new AccountRef(e.AccountCode!, e.AccountId), e.OpeningBalance, debitNature: false, e.NameAr, e.Id, ct);
         if (await LinkedPartyAccounts.OwnedAccountAsync(Db, LinkedPartyAccounts.Of(e), ct) is { } acc)
         {
             acc.NameAr = e.NameAr; acc.NameEn = string.IsNullOrWhiteSpace(e.NameEn) ? e.NameAr : e.NameEn;

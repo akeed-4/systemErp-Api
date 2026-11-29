@@ -88,7 +88,8 @@ public class CarShowroomSettingsService : ICarShowroomSettingsService
         settings.StandardVatRate = dto.StandardVatRate; settings.MarginBasis = dto.MarginBasis;
         settings.DepositCancellationPolicy = dto.DepositCancellationPolicy; settings.RefundCustomerChargesOnReturn = dto.RefundCustomerChargesOnReturn;
 
-        // الحسابات: الفارغ يبقى كما هو، والمُرسل يجب أن يكون حساباً نهائياً موجوداً في شجرة الحسابات
+        // الحسابات: الفارغ يبقى كما هو، والمُرسل يجب أن يكون حساباً نهائياً موجوداً في شجرة الحسابات.
+        // الافتراضية تُنشأ وتأخذ معرّفاتها من ربط حسابات النظام فتُحفظ بها؛ والحساب المغيَّر يُفرَّغ معرّفه فيُحل من رمزه الجديد عند الحفظ
         await ChargePosting.EnsureAccountsAsync(_db, settings, ct);
         foreach (var property in typeof(CarShowroomSettingsDto).GetProperties().Where(p => p.PropertyType == typeof(string) && p.Name.EndsWith("Account")))
         {
@@ -96,7 +97,10 @@ public class CarShowroomSettingsService : ICarShowroomSettingsService
             if (string.IsNullOrEmpty(code)) continue;
             if (!await _db.Set<Account>().AnyAsync(a => a.Code == code, ct) || await _db.Set<Account>().AnyAsync(a => a.ParentCode == code, ct))
                 throw new ValidationFailedException(string.Format(Messages.SettingsAccountInvalid, code));
-            typeof(CarShowroomSettings).GetProperty(property.Name)!.SetValue(settings, code);
+            var target = typeof(CarShowroomSettings).GetProperty(property.Name)!;
+            if (string.Equals(target.GetValue(settings) as string, code, StringComparison.OrdinalIgnoreCase)) continue;
+            target.SetValue(settings, code);
+            typeof(CarShowroomSettings).GetProperty(property.Name + "Id")?.SetValue(settings, null);
         }
         await _db.SaveChangesAsync(ct);
         return Mapper.Map<CarShowroomSettingsDto>(settings);

@@ -17,12 +17,18 @@ internal static class ChargePosting
     public const string VoucherSource = "car_landed_cost_voucher";
     public const string ReceiptSource = "car_vehicle_receipt";
 
-    /// <summary>حسابات المعرض الافتراضية تُنشأ للمنشأة إن نقصت (منشآت هُيّئت قبل إضافتها للشجرة).</summary>
-    public static Task EnsureAccountsAsync(ErpDbContext db, CarShowroomSettings s, CancellationToken ct)
-        => DefaultAccounts.EnsureAsync(db, ct, s.VehicleInventoryAccount, s.VehiclesInTransitAccount, s.CarSalesRevenueAccount, s.CarCogsAccount,
+    /// <summary>
+    /// حسابات المعرض الافتراضية تُنشأ للمنشأة إن نقصت (منشآت هُيّئت قبل إضافتها للشجرة) وتُربط بمفاتيحها، ثم يأخذ الإعداد
+    /// غير المحفوظ معرّفاتها من الربط فتُرحَّل أسطره بالمعرّف (والإعداد المتتبَّع يحفظها مع حفظه).
+    /// </summary>
+    public static async Task EnsureAccountsAsync(ErpDbContext db, CarShowroomSettings s, CancellationToken ct)
+    {
+        await DefaultAccounts.EnsureAsync(db, ct, s.VehicleInventoryAccount, s.VehiclesInTransitAccount, s.CarSalesRevenueAccount, s.CarCogsAccount,
             s.AccruedChargesAccount, s.TammWalletAccount, s.CustomerRechargeAccount, s.AddOnRevenueAccount, s.AddOnCostAccount, s.VehicleExpenseAccount,
             s.CustomerDepositsAccount, s.PrepaidExpensesAccount, s.PurchaseCancellationLossAccount, s.SupplierClaimsAccount, s.ForfeitedDepositsAccount,
             s.ImportCostsClearingAccount, SystemAccounts.Code(db, DefaultAccounts.InputVat));
+        await s.BindDefaultsAsync(db, ct);
+    }
 
     /// <summary>أسطر المدين لمصروف واحد. <paramref name="mark"/> يسجّل على كل حصة هل قُيِّدت على «في الطريق».</summary>
     private static async Task<List<PostingLine>> DebitsAsync(ErpDbContext db, AdditionalChargeLine line, ExpenseType? type, CarShowroomSettings s, bool mark, CancellationToken ct)
@@ -47,38 +53,41 @@ internal static class ChargePosting
                         if (mark) { allocation.PostedInTransit = onTheWay; allocation.ReclassedToInventory = false; allocation.PostedToCogs = sold; }
                         if (sold) cogs += allocation.Amount; else if (onTheWay) transit += allocation.Amount; else stock += allocation.Amount;
                     }
-                    if (stock > 0) debits.Add(new(s.VehicleInventoryAccount, stock, 0));
-                    if (transit > 0) debits.Add(new(s.VehiclesInTransitAccount, transit, 0));
+                    if (stock > 0) debits.Add(new(s.VehicleInventoryAccountRef(), stock, 0));
+                    if (transit > 0) debits.Add(new(s.VehiclesInTransitAccountRef(), transit, 0));
                     // مصروف فعلي وصل بعد بيع السيارة: على تكلفة المبيعات مباشرة لا على المخزون
-                    if (cogs > 0) debits.Add(new(s.CarCogsAccount, cogs, 0, "مصروف وصل بعد بيع السيارة"));
+                    if (cogs > 0) debits.Add(new(s.CarCogsAccountRef(), cogs, 0, "مصروف وصل بعد بيع السيارة"));
                     break;
                 case ChargeTreatment.Expense:
-                    debits.Add(new(string.IsNullOrWhiteSpace(type?.AccountCode) ? s.VehicleExpenseAccount : type!.AccountCode!, line.CostAmount, 0));
+                    debits.Add(new(AccountRef.Of(type?.AccountCode, type?.AccountId) ?? s.VehicleExpenseAccountRef(), line.CostAmount, 0));
                     break;
                 default:
                     // على العميل: رسم يُمرَّر بتكلفته (أو مدفوع نيابة عنه) يُقفل عند فوترته، وإضافة لها سعر بيع تكلفتها تكلفة مبيعات إضافات
                     var passThrough = !line.SalePrice.HasValue || type?.IsDisbursement == true;
-                    if (!passThrough) { debits.Add(new(s.AddOnCostAccount, line.CostAmount, 0)); break; }
+                    if (!passThrough) { debits.Add(new(s.AddOnCostAccountRef(), line.CostAmount, 0)); break; }
                     // ما سيُفوتَر على العميل يُقيَّد على حسابه المؤقت ليقفله عند الفوترة تماماً، والفرق بين الرسم الفعلي والموعود على المعرض
                     var billed = line.SalePrice ?? line.CostAmount;
-                    if (billed > 0) debits.Add(new(s.CustomerRechargeAccount, billed, 0));
-                    if (line.CostAmount > billed) debits.Add(new(s.VehicleExpenseAccount, line.CostAmount - billed, 0, "فرق رسم محمَّل على العميل"));
-                    else if (billed > line.CostAmount) debits.Add(new(s.VehicleExpenseAccount, 0, billed - line.CostAmount, "فرق رسم محمَّل على العميل"));
+                    if (billed > 0) debits.Add(new(s.CustomerRechargeAccountRef(), billed, 0));
+                    if (line.CostAmount > billed) debits.Add(new(s.VehicleExpenseAccountRef(), line.CostAmount - billed, 0, "فرق رسم محمَّل على العميل"));
+                    else if (billed > line.CostAmount) debits.Add(new(s.VehicleExpenseAccountRef(), 0, billed - line.CostAmount, "فرق رسم محمَّل على العميل"));
                     break;
             }
-        if (inputVat > 0) debits.Add(new((await PostingAccounts.SettingsAsync(db, ct)).InputVat(), inputVat, 0));
+        if (inputVat > 0) debits.Add(new((await PostingAccounts.SettingsAsync(db, ct)).InputVatRef(), inputVat, 0));
         return debits;
     }
 
-    private static async Task<string> CreditAccountAsync(ErpDbContext db, AdditionalChargeLine line, CarShowroomSettings s, CancellationToken ct)
+    private static async Task<AccountRef> CreditAccountAsync(ErpDbContext db, AdditionalChargeLine line, CarShowroomSettings s, CancellationToken ct)
     {
-        if (line.Source == ChargeSource.Tamm) return s.TammWalletAccount;
+        if (line.Source == ChargeSource.Tamm) return s.TammWalletAccountRef();
         if (line.SupplierId.HasValue)
         {
-            var account = await db.Set<Supplier>().AsNoTracking().Where(x => x.Id == line.SupplierId).Select(x => x.AccountCode).FirstOrDefaultAsync(ct);
-            if (!string.IsNullOrWhiteSpace(account)) return account;
+            var account = await db.Set<Supplier>().AsNoTracking().Where(x => x.Id == line.SupplierId).Select(x => new { x.AccountCode, x.AccountId }).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(account?.AccountCode)) return new AccountRef(account.AccountCode, account.AccountId);
         }
-        return string.IsNullOrWhiteSpace(line.PaymentAccountCode) ? s.AccruedChargesAccount : line.PaymentAccountCode!;
+        // حساب السداد من السطر نفسه (يُكمَّل معرّفه من رمزه قبل البناء)
+        if (string.IsNullOrWhiteSpace(line.PaymentAccountCode)) return s.AccruedChargesAccountRef();
+        if (line.PaymentAccountId == null) await db.SyncAccountReferencesAsync(ct);
+        return new AccountRef(line.PaymentAccountCode!, line.PaymentAccountId);
     }
 
     private static bool PostsItself(AdditionalChargeLine line)
@@ -132,7 +141,7 @@ internal static class ChargePosting
         await posting.PostAsync(new GenericPostingRequest
         {
             Date = SaudiTime.Today, Description = "إعادة مصاريف سيارات مستلمة إلى حساب في الطريق لعكس قيدها", SourceType = ReceiptSource,
-            Lines = new List<PostingLine> { new(s.VehiclesInTransitAccount, amount, 0), new(s.VehicleInventoryAccount, 0, amount) },
+            Lines = new List<PostingLine> { new(s.VehiclesInTransitAccountRef(), amount, 0), new(s.VehicleInventoryAccountRef(), 0, amount) },
         }, ct);
     }
 
@@ -150,7 +159,7 @@ internal static class ChargePosting
         {
             Date = SaudiTime.Today, Description = $"استلام سيارات أمر {order.OrderNumber}: نقل مصاريفها من في الطريق إلى المخزون",
             SourceType = ReceiptSource, SourceId = order.Id, SourceNumber = order.OrderNumber,
-            Lines = new List<PostingLine> { new(s.VehicleInventoryAccount, amount, 0), new(s.VehiclesInTransitAccount, 0, amount) },
+            Lines = new List<PostingLine> { new(s.VehicleInventoryAccountRef(), amount, 0), new(s.VehiclesInTransitAccountRef(), 0, amount) },
         }, ct);
         foreach (var allocation in pending) allocation.ReclassedToInventory = true;
         await db.SaveChangesAsync(ct);
@@ -179,26 +188,27 @@ internal static class ChargePosting
         var total = lines.Sum(l => l.Debit - l.Credit);
         if (total <= 0) return null;
 
-        if (settled > 0) lines.Add(new(s.ImportCostsClearingAccount, 0, settled, "تسوية تكاليف استيراد مدفوعة مقدماً"));
+        if (settled > 0) lines.Add(new(s.ImportCostsClearingAccountRef(), 0, settled, "تسوية تكاليف استيراد مدفوعة مقدماً"));
         var payable = total - settled;
         if (payable > 0)
         {
-            var supplierAccount = await db.Set<Supplier>().AsNoTracking().Where(x => x.Id == voucher.SupplierId).Select(x => x.AccountCode).FirstOrDefaultAsync(ct);
-            lines.Add(new(string.IsNullOrWhiteSpace(supplierAccount) ? s.AccruedChargesAccount : supplierAccount, 0, payable));
+            var supplierAccount = await db.Set<Supplier>().AsNoTracking().Where(x => x.Id == voucher.SupplierId).Select(x => new { x.AccountCode, x.AccountId }).FirstOrDefaultAsync(ct);
+            lines.Add(new(string.IsNullOrWhiteSpace(supplierAccount?.AccountCode) ? s.AccruedChargesAccountRef() : new AccountRef(supplierAccount.AccountCode, supplierAccount.AccountId),
+                0, payable));
         }
         foreach (var replaced in replacedPosted.Where(l => l.JournalEntryId != null && l.CostAmount > 0))
         {
-            lines.Add(new(s.AccruedChargesAccount, replaced.CostAmount, 0, $"إقفال مستحق {replaced.ExpenseTypeNameAr} حلّ السند محله"));
+            lines.Add(new(s.AccruedChargesAccountRef(), replaced.CostAmount, 0, $"إقفال مستحق {replaced.ExpenseTypeNameAr} حلّ السند محله"));
             // حصة سيارة بيعت خرجت من المخزون إلى تكلفة المبيعات: يُعكس المستحق من حيث صار
             var replacedVehicles = replaced.Allocations.Select(a => a.VehicleId).ToList();
             var soldIds = await db.Set<Vehicle>().Where(v => replacedVehicles.Contains(v.Id) && v.Status == VehicleStatus.Sold).Select(v => v.Id).ToListAsync(ct);
             var soldShare = replaced.Allocations.Where(a => soldIds.Contains(a.VehicleId)).Sum(a => a.Amount);
-            if (replaced.CostAmount - soldShare > 0) lines.Add(new(s.VehicleInventoryAccount, 0, replaced.CostAmount - soldShare));
-            if (soldShare > 0) lines.Add(new(s.CarCogsAccount, 0, soldShare));
+            if (replaced.CostAmount - soldShare > 0) lines.Add(new(s.VehicleInventoryAccountRef(), 0, replaced.CostAmount - soldShare));
+            if (soldShare > 0) lines.Add(new(s.CarCogsAccountRef(), 0, soldShare));
         }
         await EnsureAccountsAsync(db, s, ct);
-        var merged = lines.GroupBy(l => (l.AccountCode, IsDebit: l.Debit > 0, l.Notes))
-            .Select(g => new PostingLine(g.Key.AccountCode, g.Sum(l => l.Debit), g.Sum(l => l.Credit), g.Key.Notes)).ToList();
+        var merged = lines.GroupBy(l => (l.AccountCode, l.AccountId, IsDebit: l.Debit > 0, l.Notes))
+            .Select(g => new PostingLine(g.Key.AccountCode, g.Sum(l => l.Debit), g.Sum(l => l.Credit), g.Key.Notes, null, g.Key.AccountId)).ToList();
         var posted = await posting.PostAsync(new GenericPostingRequest
         {
             Date = voucher.Date, Description = $"سند تكاليف إضافية {voucher.VoucherNumber} - {voucher.SupplierName}".TrimEnd(' ', '-'),

@@ -332,7 +332,7 @@ Angular → Controller (ERP.Api) → Contract (ERP.Core) → Service (ERP.Servic
 
 - `Account.Id` مرجع كل علاقة محاسبية، والرمز للعرض والترقيم ويتغير. كل حقل رمز حساب على كيان له `XAccountId` بعلاقة مركبة `(TenantId, XAccountId)` ومسجّل في `Data/AccountReferences.cs` (اختبار يفرض ذلك). `Data/AccountReferenceSync.cs` يكمّل الطرف الناقص عند الحفظ ويرفض التعارض.
 - سطر القيد يحفظ `AccountId` مع لقطة الرمز والاسم وقت الترحيل. التقارير والفحوص تقرأ `LedgerLines.Current` (الرمز الحالي بالمعرّف)، لا `JournalEntryLine.AccountCode` من الجدول.
-- `PostingLine` يقبل `AccountId` أو الرمز، والمحرك يحل ويخزن الاثنين.
+- `PostingLine` يقبل `AccountId` أو الرمز، والمحرك يحل ويخزن الاثنين. الخدمات تبني السطر من `AccountRef` (معرّف من مصدره + رمز للعرض): `new PostingLine(ref, ...)`؛ للمصادر مساعدات بالمعرّف (`InventoryRefAsync`، `ContractAccountRef`، `RoleRef`، `SiteRefsAsync`، `SystemAccounts.Ref`، `TreasuryResolver.ResolveRef`، `XRef()` لإعدادات المعرض)، واختبارات `AccountIdArchitectureTests` تمنع الرجوع للرمز وحده. الرمز وحده للمدخل اليدوي والتوافق فقط.
 - ثابت `DefaultAccounts.X` رمز افتراضي ومفتاح فقط. في التشغيل: `SystemAccounts.Code/CodeAsync` أو `settings.SystemCode(...)`، فالحساب المربوط بمفتاح `System.{رمز}` في `AccountBinding` يتبع نقله وإعادة ترقيمه.
 - التصنيف في القوائم `Account.StatementSection` (صريح أو موروث، `AccountSections`)، لا بداية الرمز.
 - فحص السلامة `accounts/reference-integrity[/run]` شرط لتغيير رمز حساب ولنقله (`accounts/{id}/move[/preview]`، `AccountMoveLog`).

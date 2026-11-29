@@ -6,12 +6,16 @@ namespace ERP.Core.DTOs.Accounting;
 /// </summary>
 public readonly record struct AccountRef(string Code, Guid? Id = null)
 {
-    /// <summary>رمز بلا معرّف (مسار قديم أو مدخل يدوي): يحله المحرك بالرمز.</summary>
-    public static implicit operator AccountRef(string code) => new(code);
+    // لا تحويل ضمني من نص: كان يجعل null في تعبير شرطي (cond ? ref : null) مرجعاً فارغاً غير null.
+    // الرمز وحده صريح: new AccountRef(code) (مدخل يدوي أو مسار قديم يحله المحرك بالرمز).
 
     /// <summary>من حقلي مصدر واحد (رمز ومعرّف متسقين بالحفظ)؛ null إن كانا فارغين.</summary>
     public static AccountRef? Of(string? code, Guid? id)
-        => id != null || !string.IsNullOrWhiteSpace(code) ? new AccountRef(code?.Trim() ?? string.Empty, id) : null;
+        => id != null || !string.IsNullOrWhiteSpace(code) ? new AccountRef(code?.Trim() ?? string.Empty, id) : default(AccountRef?);
+
+    /// <summary>الحساب نفسه: بالمعرّف إن عُرف للطرفين، وإلا بالرمز.</summary>
+    public bool SameAs(AccountRef other)
+        => Id != null && other.Id != null ? Id == other.Id : string.Equals(Code, other.Code, StringComparison.OrdinalIgnoreCase);
 
     public override string ToString() => Code;
 }

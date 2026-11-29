@@ -125,7 +125,7 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
             voucher.Status = PurchaseLandedCostStatus.Approved;
             voucher.ApprovedAt = DateTime.UtcNow; voucher.ApprovedBy = _user.Email ?? _user.Name;
             voucher.JournalEntryId = posted.EntryId;
-            voucher.InventoryAmount = posted.Inventory; voucher.ExpensedAmount = posted.Expensed; voucher.ExpensedAccountCode = posted.ExpensedAccount;
+            voucher.InventoryAmount = posted.Inventory; voucher.ExpensedAmount = posted.Expensed; (voucher.ExpensedAccountCode, voucher.ExpensedAccountId) = (posted.ExpensedAccount.Code, posted.ExpensedAccount.Id);
             await _db.SaveChangesAsync(token);
             await _audit.LogAsync("PURCHASE_LANDED_COST_APPROVED", nameof(PurchaseLandedCost), voucher.Id.ToString(),
                 $"{voucher.VoucherNumber}: تحميل {voucher.BaseCostTotal:0.00} على الأصناف (مخزون {posted.Inventory:0.00}، {posted.ExpensedAccount} {posted.Expensed:0.00}) - فواتير {string.Join("، ", voucher.Invoices.Select(i => i.InvoiceNumber))}", token);
@@ -467,7 +467,7 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
         return copy;
     }
 
-    private sealed record Posted(Guid? EntryId, decimal Inventory, decimal Expensed, string ExpensedAccount);
+    private sealed record Posted(Guid? EntryId, decimal Inventory, decimal Expensed, AccountRef ExpensedAccount);
 
     /// <summary>
     /// قيد السند (sign = 1) أو إلغائه (sign = -1): المخزون بتغيّر قيمة أصنافه موزّعاً على حسابات مواقعها، والباقي من التكلفة
@@ -477,16 +477,17 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
         DateTime date, string source, string description, CancellationToken ct)
     {
         var accounts = await PostingAccounts.SettingsAsync(_db, ct);
-        var amounts = new Dictionary<string, decimal>();
-        void Add(string account, decimal amount) => amounts[account] = amounts.GetValueOrDefault(account) + amount; // موجب مدين، سالب دائن
+        var amounts = new Dictionary<AccountRef, decimal>();
+        void Add(AccountRef account, decimal amount) => amounts[account] = amounts.GetValueOrDefault(account) + amount; // موجب مدين، سالب دائن
 
         var cost = sign * v.BaseCostTotal;
         decimal inventory = 0, expensed = 0;
-        var expensedAccount = effect.Method is CostingMethod.Standard or CostingMethod.LastPurchase ? SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance) : accounts.Cogs();
+        var expensedAccount = effect.Method is CostingMethod.Standard or CostingMethod.LastPurchase
+            ? await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchasePriceVariance, ct) : accounts.CogsRef();
         if (accounts.IsPeriodic(date))
         {
             // الدوري: لا يُمس حساب المخزون داخل الفترة، والتكلفة المحمَّلة مشتريات تظهر في بضاعة آخر المدة
-            expensedAccount = accounts.Purchases();
+            expensedAccount = accounts.PurchasesRef();
             expensed = cost;
             Add(expensedAccount, cost);
         }
@@ -502,21 +503,23 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
         }
         // أنواع لا تدخل التكلفة: كل سطر على حساب مصروفه، في القيد نفسه (الجرد الدوري أيضاً: مصروف الفترة لا مشتريات)
         foreach (var line in v.Lines.Where(l => l.ExpenseAmount != 0))
-            Add(line.ExpenseAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.PurchaseFreightExpense), sign * line.ExpenseAmount);
-        if (v.BaseInputVat > 0) Add(accounts.InputVat(), sign * v.BaseInputVat);
+            Add(AccountRef.Of(line.ExpenseAccountCode, line.ExpenseAccountId) ?? await SystemAccounts.RefAsync(_db, DefaultAccounts.PurchaseFreightExpense, ct),
+                sign * line.ExpenseAmount);
+        if (v.BaseInputVat > 0) Add(accounts.InputVatRef(), sign * v.BaseInputVat);
         var payable = v.Lines.Sum(l => l.BaseAmount + l.BaseVatAmount);
         var payee = v.Payee switch
         {
-            PurchaseCostPayee.Supplier => await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == v.SupplierId).Select(s => s.AccountCode).FirstOrDefaultAsync(ct),
-            PurchaseCostPayee.PaymentAccount => v.PaymentAccountCode,
+            PurchaseCostPayee.Supplier => await _db.Set<Supplier>().AsNoTracking().Where(s => s.Id == v.SupplierId)
+                .Select(s => new { s.AccountCode, s.AccountId }).FirstOrDefaultAsync(ct) is { } sup ? AccountRef.Of(sup.AccountCode, sup.AccountId) : null,
+            PurchaseCostPayee.PaymentAccount => AccountRef.Of(v.PaymentAccountCode, v.PaymentAccountId),
             _ => null,
         };
-        Add(string.IsNullOrWhiteSpace(payee) ? SystemAccounts.Code(_db, DefaultAccounts.AccruedLandedCosts) : payee, -sign * payable);
+        Add(payee ?? await SystemAccounts.RefAsync(_db, DefaultAccounts.AccruedLandedCosts, ct), -sign * payable);
 
         var lines = amounts.Where(a => a.Value != 0)
             .Select(a => a.Value > 0 ? new PostingLine(a.Key, a.Value, 0) : new PostingLine(a.Key, 0, -a.Value)).ToList();
         if (lines.Count == 0) return new Posted(null, 0, 0, expensedAccount);
-        await DefaultAccounts.EnsureAsync(_db, ct, lines.Select(l => l.AccountCode).ToArray());
+        lines = await DefaultAccounts.EnsureAsync(_db, lines, ct);
         var posted = await _posting.PostAsync(new GenericPostingRequest
         {
             Date = date, Description = description, SourceType = source, SourceId = v.Id, SourceNumber = v.VoucherNumber, Lines = lines,

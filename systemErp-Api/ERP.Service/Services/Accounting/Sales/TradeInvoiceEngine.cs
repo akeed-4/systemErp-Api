@@ -171,9 +171,27 @@ public class TradeInvoiceEngine
         var states = sales.Count > 0 ? await DeliverySources.SalesInvoiceDeliveryAsync(_db, sales, ct)
             : purchases.Count > 0 ? await PurchaseReceiptQuantities.InvoiceReceiptStatusAsync(_db, purchases, ct)
             : null;
+        await ApplyReturnDeliveryModeAsync(rows, ct);
         if (states == null) return;
         foreach (var (invoice, dto) in rows)
             if (states.TryGetValue(invoice.Id, out var d)) { dto.DeliveryStatus = d.Status; dto.DeliveryRemaining = d.Remaining; }
+    }
+
+    /// <summary>
+    /// المرتجع المرتبط بفاتورة يأخذ حالة تسليم/استلام أصله (عرض فقط): مرتجع فاتورة «غير مسلّمة / غير مستلمة» يظهر كذلك. لا يُخزَّن على
+    /// المرتجع فلا يختلف عن أصله أبداً، والترحيل يقرأ الأصل مباشرة (FinalizeAsync: deferredReturn / goodsNotReceived): مرتجع البيع يخرج من
+    /// غير المسلَّم أولاً بلا حركة مخزون، ومرتجع الشراء من «بضاعة مشتراة لم تُستلم» بلا حركة.
+    /// </summary>
+    private async Task ApplyReturnDeliveryModeAsync<T>(IReadOnlyCollection<(T Invoice, InvoiceDto Dto)> rows, CancellationToken ct) where T : InvoiceBase
+    {
+        var originalIds = rows.Where(r => r.Invoice.IsReturn && r.Invoice.OriginalInvoiceId.HasValue)
+            .Select(r => r.Invoice.OriginalInvoiceId!.Value).Distinct().ToList();
+        if (originalIds.Count == 0) return;
+        var deferred = (await _db.Set<SalesInvoice>().AsNoTracking().Where(i => originalIds.Contains(i.Id) && i.DeliveryDeferred).Select(i => i.Id).ToListAsync(ct))
+            .Concat(await _db.Set<PurchaseInvoice>().AsNoTracking().Where(i => originalIds.Contains(i.Id) && i.DeliveryDeferred).Select(i => i.Id).ToListAsync(ct))
+            .ToHashSet();
+        foreach (var (invoice, dto) in rows)
+            if (invoice.IsReturn && invoice.OriginalInvoiceId is Guid originalId) dto.DeliveryDeferred = deferred.Contains(originalId);
     }
 
     private async Task ApplyProjectNamesAsync<T>(IReadOnlyCollection<(T Invoice, InvoiceDto Dto)> rows, CancellationToken ct)
@@ -339,6 +357,12 @@ public class TradeInvoiceEngine
             {
                 await EnsureOpenPeriodAsync(given!.IssueDate == default ? invoice.IssueDate : given.IssueDate, token);
                 if (given.Kind != invoice.Kind) throw new ConflictException(Messages.CannotChangeDocumentType);
+                // حالة التسليم/الاستلام تحدد حركة مخزون مرتجعاتها (غير المسلّم/غير المستلَم بلا حركة): تغييرها بعد مرتجع مرحّل يعيد ترحيل
+                // الفاتورة بحالة جديدة ويُبقي المرتجع على القديمة فتنقلب الحركة المستودعية؛ يُمنع حتى تُحذف المرتجعات
+                var currentDeferred = invoice is SalesInvoice { DeliveryDeferred: true } or PurchaseInvoice { DeliveryDeferred: true };
+                if (given.DeliveryDeferred != currentDeferred
+                    && await _db.Set<InvoiceBase>().AnyAsync(i => i.OriginalInvoiceId == invoice.Id && i.Status == "posted", token))
+                    throw new ConflictException(Messages.InvoiceDeliveryModeHasReturns);
             }
             // المرحّلة (قبل إرسالها للهيئة): يُعكس قيدها وحركاتها المخزنية ثم يُعاد ترحيلها بنفس رقمها بعد التعديل
             var wasPosted = invoice.Status == "posted";

@@ -2607,5 +2607,6 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="StandaloneNoteCustomerRequired" xml:space="preserve"><value>A standalone note requires a registered customer or supplier.</value></data>
   <data name="InvoiceDeliveryDeferredNotAllowed" xml:space="preserve"><value>"Not delivered / not received" applies to standard sales or purchase invoices only (not POS, returns or invoices generated from a source document).</value></data>
   <data name="InvoiceDeliveryDeferredKitLines" xml:space="preserve"><value>Kit or composite items move with the invoice: choose "Delivered" or put them on another invoice.</value></data>
+  <data name="InvoiceDeliveryModeHasReturns" xml:space="preserve"><value>The delivery/receipt status cannot change on an invoice with posted returns: their stock movements were based on the current status. Delete the returns first, then change the status.</value></data>
   <data name="DeferredDeliveryReturnedStock" xml:space="preserve"><value>Cannot reduce the delivered quantity of "{0}": an invoice return already put part of the delivered goods back in stock.</value></data>
 </root>

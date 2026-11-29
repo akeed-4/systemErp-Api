@@ -335,7 +335,7 @@ Angular → Controller (ERP.Api) → Contract (ERP.Core) → Service (ERP.Servic
 - `PostingLine` يقبل `AccountId` أو الرمز، والمحرك يحل ويخزن الاثنين. الخدمات تبني السطر من `AccountRef` (معرّف من مصدره + رمز للعرض): `new PostingLine(ref, ...)`؛ للمصادر مساعدات بالمعرّف (`InventoryRefAsync`، `ContractAccountRef`، `RoleRef`، `SiteRefsAsync`، `SystemAccounts.Ref`، `TreasuryResolver.ResolveRef`، `XRef()` لإعدادات المعرض)، واختبارات `AccountIdArchitectureTests` تمنع الرجوع للرمز وحده. الرمز وحده للمدخل اليدوي والتوافق فقط.
 - ثابت `DefaultAccounts.X` رمز افتراضي ومفتاح فقط. في التشغيل: `SystemAccounts.Code/CodeAsync` أو `settings.SystemCode(...)`، فالحساب المربوط بمفتاح `System.{رمز}` في `AccountBinding` يتبع نقله وإعادة ترقيمه.
 - التصنيف في القوائم `Account.StatementSection` (صريح أو موروث، `AccountSections`)، لا بداية الرمز.
-- فحص السلامة `accounts/reference-integrity[/run]` شرط لتغيير رمز حساب ولنقله (`accounts/{id}/move[/preview]`، `AccountMoveLog`).
+- فحص السلامة `accounts/reference-integrity[/run]` شرط لتغيير رمز حساب ولنقله (`accounts/{id}/move[/preview]`، `AccountMoveLog`). النقل بصلاحية مستقلة `account-move` (تعديل، Restricted) لا بتعديل `accounts`.
 
 ## وثائق تفصيلية
 

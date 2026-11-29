@@ -26,6 +26,8 @@ public class PermissionService : IPermissionService
     public const string InvoiceVatInclusivePricingScreenId = "invoice-vat-inclusive-pricing";
     /// <summary>تعيين مركز التكلفة أو تغييره على الفواتير (عامة ومعارض) والمستندات التي تُصدر فواتير (عقود بيع السيارات وأوامر شرائها).</summary>
     public const string InvoiceCostCenterScreenId = "invoice-cost-center";
+    /// <summary>نقل حساب في الدليل إلى أب آخر (يعيد ترقيمه وترقيم أبنائه): حسّاسة، منفصلة عن تعديل الحسابات.</summary>
+    public const string AccountMoveScreenId = "account-move";
 
     /// <summary>دور بوابة الموظف (UserRole.Employee): لا يملك أي شاشة، ويُحصر في مسارات الخدمة الذاتية.</summary>
     public const string EmployeeRoleId = "employee";

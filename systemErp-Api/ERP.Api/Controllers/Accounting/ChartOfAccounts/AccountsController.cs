@@ -19,12 +19,13 @@ public class AccountsController : CrudController<AccountDto, CreateAccountDto, U
     }
 
     /// <summary>معاينة نقل الحساب إلى أب جديد: الرموز الجديدة له ولأبنائه وما يمنع النقل. لا يغيّر شيئاً.</summary>
-    [HttpPost("{id:guid}/move/preview"), RequireScreen("accounts", ScreenAction.Edit)]
+    /// النقل بصلاحية مستقلة «account-move» (PermissionService.AccountMoveScreenId) لا بتعديل الحسابات.
+    [HttpPost("{id:guid}/move/preview"), RequireScreen("account-move", ScreenAction.Edit)]
     public async Task<IActionResult> PreviewMove(Guid id, [FromBody] AccountMoveRequest request, CancellationToken ct)
         => Success(await _moves.PreviewAsync(id, request, ct));
 
     /// <summary>ينقل الحساب إلى أب جديد ويعيد ترقيمه هو وأبنائه؛ الأرصدة والقيود والتاريخ كما هي.</summary>
-    [HttpPost("{id:guid}/move"), RequireScreen("accounts", ScreenAction.Edit)]
+    [HttpPost("{id:guid}/move"), RequireScreen("account-move", ScreenAction.Edit)]
     public async Task<IActionResult> Move(Guid id, [FromBody] AccountMoveRequest request, CancellationToken ct)
         => Success(await _moves.MoveAsync(id, request, ct));
 

@@ -167,6 +167,10 @@ public static class PermissionCatalog
 
         new("accounts", "accounting", "دليل الحسابات والقيود اليومية", "Chart of Accounts",
             Crud(A.Approve, A.Post, A.Cancel, A.Close), new[] { "accounts-tree", "cost-centers", "bank-reconciliation", "fiscal-periods", "fixed-assets" }),
+        // نقل حساب إلى أب آخر وإعادة ترقيمه: منفصل عن «تعديل» الحسابات حتى لا ينقل المستخدم حساباً عن غير قصد؛
+        // حسّاس لا يُمنح افتراضياً إلا للأدوار الإدارية، ويُمنح لغيرها صراحةً من شاشة الصلاحيات
+        new(PermissionService.AccountMoveScreenId, "accounting", "دليل الحسابات: نقل حساب إلى أب آخر", "Chart of Accounts: Move Account to Another Parent",
+            new[] { A.Edit }, Array.Empty<string>(), Restricted: true),
         // بُعد محاسبي على القيود: يرث صلاحية دليل الحسابات (حيث تُدار المراكز) حتى تُحفظ له صلاحية مستقلة
         new(PermissionService.InvoiceCostCenterScreenId, "accounting", "الفواتير: تعيين وتعديل مركز التكلفة", "Invoices: Assign & Change Cost Center",
             new[] { A.Edit }, Array.Empty<string>(), InheritsFrom: "accounts"),

@@ -40,6 +40,8 @@ public class Supplier : BaseEntity
     /// <summary>قيد الرصيد الافتتاحي في الدفاتر؛ فارغ = بلا رصيد افتتاحي، أو طرف قديم لم يُقيَّد افتتاحيه بعد.</summary>
     public Guid? OpeningEntryId { get; set; }
     public string AccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل AccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? AccountId { get; set; }
     public string? Currency { get; set; }
     public string Status { get; set; } = "active"; // active | inactive
     public string? Notes { get; set; }

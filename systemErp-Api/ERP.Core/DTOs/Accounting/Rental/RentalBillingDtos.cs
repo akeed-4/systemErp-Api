@@ -19,6 +19,8 @@ public class RentalChargeTypeDto
     public string? NameEn { get; set; }
     public string Kind { get; set; } = string.Empty;
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (RevenueAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string DefaultTaxTreatment { get; set; } = string.Empty;
     public bool RequiresClassification { get; set; }
     public bool IsActive { get; set; }
@@ -31,6 +33,8 @@ public class SaveRentalChargeTypeDto
     public string? NameEn { get; set; }
     public string Kind { get; set; } = string.Empty;
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (RevenueAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string? DefaultTaxTreatment { get; set; }
     public bool RequiresClassification { get; set; }
     public bool IsActive { get; set; } = true;

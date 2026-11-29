@@ -17,7 +17,11 @@ public partial class VoucherDto
     public string AmountInWordsAr { get; set; } = string.Empty;
     public string PartyName { get; set; } = string.Empty;
     public string PartyAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (PartyAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PartyAccountId { get; set; }
     public string TreasuryAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (TreasuryAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? TreasuryAccountId { get; set; }
     public string PaymentMethod { get; set; } = "cash";
     /// <summary>رمز طريقة الدفع المختارة؛ فارغ = سند قديم.</summary>
     public string? PaymentMethodCode { get; set; }

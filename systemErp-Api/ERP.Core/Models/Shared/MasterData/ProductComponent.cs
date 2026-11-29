@@ -66,5 +66,7 @@ public class ProductComponent : BaseEntity
     public decimal UnitCost { get; set; }
     /// <summary>الحساب الدائن الذي يُحمَّل منه المصروف (أو الخدمة) على المنتج؛ الفارغ = تكاليف التصنيع المحمّلة.</summary>
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل AccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? AccountId { get; set; }
     public int SortOrder { get; set; }
 }

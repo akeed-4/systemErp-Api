@@ -25,11 +25,11 @@ public static class CashBoxPaymentMethods
     {
         if (account.IsGroup || account.LinkedEntityType is not (null or LinkedEntityType.General) || string.IsNullOrEmpty(account.ParentCode)) return false;
         // مجموعة البنوك 111 (110 حساب للمستخدم): فروعها بنوك لا صناديق
-        if (await TreasuryAccounts.BanksGroupAsync(db, ct) == DefaultAccounts.CashBoxes) return false;
+        if (await TreasuryAccounts.BanksGroupAsync(db, ct) == SystemAccounts.Code(db, DefaultAccounts.CashBoxes)) return false;
         var parents = await db.Set<Account>().AsNoTracking().Select(a => new { a.Code, a.ParentCode }).ToDictionaryAsync(a => a.Code, a => a.ParentCode, ct);
         var seen = new HashSet<string>();
         for (string? c = account.ParentCode; c != null && seen.Add(c); c = parents.GetValueOrDefault(c))
-            if (c == DefaultAccounts.CashBoxes) return true;
+            if (c == SystemAccounts.Code(db, DefaultAccounts.CashBoxes)) return true;
         return false;
     }
 
@@ -37,8 +37,8 @@ public static class CashBoxPaymentMethods
     public static async Task EnsureForNewBoxAsync(ErpDbContext db, Account box, CancellationToken ct)
     {
         if (await db.Set<PaymentMethodItem>().AnyAsync(m => m.LinkedAccountCode == box.Code, ct)) return;
-        if (box.Code != DefaultAccounts.Cash && !await db.Set<PaymentMethodItem>().AnyAsync(m => m.Type == "cash", ct)
-            && await db.Set<Account>().AsNoTracking().FirstOrDefaultAsync(a => a.Code == DefaultAccounts.Cash, ct) is { } main
+        if (box.Code != SystemAccounts.Code(db, DefaultAccounts.Cash) && !await db.Set<PaymentMethodItem>().AnyAsync(m => m.Type == "cash", ct)
+            && await db.Set<Account>().AsNoTracking().FirstOrDefaultAsync(a => a.Code == SystemAccounts.Code(db, DefaultAccounts.Cash), ct) is { } main
             && !await db.Set<Account>().AnyAsync(a => a.ParentCode == main.Code, ct)
             && !await db.Set<PaymentMethodItem>().AnyAsync(m => m.LinkedAccountCode == main.Code, ct))
             await AddAsync(db, main, ct);

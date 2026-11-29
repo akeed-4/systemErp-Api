@@ -59,9 +59,9 @@ public class FixedAssetDisposalService : IFixedAssetDisposalService
             var lines = new List<PostingLine>();
             if (accumulated > 0) lines.Add(new(accumulatedAccount, accumulated, 0, note));
             if (r.Proceeds > 0) lines.Add(new(r.TreasuryAccountCode!.Trim(), r.Proceeds, 0, note));
-            if (gain < 0) lines.Add(new(DefaultAccounts.AssetDisposalLoss, -gain, 0, note, asset.CostCenterId));
+            if (gain < 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.AssetDisposalLoss), -gain, 0, note, asset.CostCenterId));
             lines.Add(new(assetAccount, 0, asset.PurchaseCost, note));
-            if (gain > 0) lines.Add(new(DefaultAccounts.AssetDisposalGain, 0, gain, note, asset.CostCenterId));
+            if (gain > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.AssetDisposalGain), 0, gain, note, asset.CostCenterId));
 
             var journal = await _posting.PostAsync(new GenericPostingRequest
             {

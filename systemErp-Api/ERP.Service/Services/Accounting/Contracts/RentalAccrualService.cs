@@ -178,11 +178,11 @@ public class RentalAccrualService : IRentalAccrualService
         }
         var rows = await (from l in _db.Set<JournalEntryLine>().AsNoTracking()
                           join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
-                          join a in _db.Set<Account>().AsNoTracking() on l.AccountCode equals a.Code
+                          join a in _db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
                           where e.Status == JournalEntryStatus.Posted && PurchaseSources.Contains(e.SourceType!)
                                 && e.SourceReferenceId != null && docIds.Contains(e.SourceReferenceId.Value)
                                 && l.CostCenterId == cc && a.Type == AccountCategory.Expense
-                          select new { l.AccountCode, l.Debit, l.Credit }).ToListAsync(ct);
+                          select new { AccountCode = a.Code, l.Debit, l.Credit }).ToListAsync(ct);
         var account = rows.GroupBy(r => r.AccountCode)
             .OrderByDescending(group => Math.Abs(group.Sum(row => row.Debit - row.Credit)))
             .Select(group => group.Key).FirstOrDefault();
@@ -208,7 +208,7 @@ public class RentalAccrualService : IRentalAccrualService
                 .Where(m => ids.Contains(m.AccrualId) && m.Kind == K.Settlement && m.Amount > 0)
                 .OrderBy(m => m.CreatedAt).Select(m => new { m.AccrualId, m.AccountCode }).ToListAsync(ct))
             .GroupBy(m => m.AccrualId).ToDictionary(g => g.Key, g => g.Last().AccountCode);
-        string SettledAccount(SiteRentalAccrual a) => settledAccounts.GetValueOrDefault(a.Id) ?? invoiceAccount ?? DefaultAccounts.PurchasedServices;
+        string SettledAccount(SiteRentalAccrual a) => settledAccounts.GetValueOrDefault(a.Id) ?? invoiceAccount ?? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices);
 
         var moves = new List<(SiteRentalAccrual Accrual, string Kind, decimal Amount, string Account)>();
         // 1) سطر نقص مستحقه عمّا سُوّي وأُقفل منه: يُفك الإقفال أولاً ثم المطابقة
@@ -242,7 +242,7 @@ public class RentalAccrualService : IRentalAccrualService
             {
                 if (available <= 0) break;
                 var take = Math.Min(available, a.OpenAmount);
-                moves.Add((a, K.Settlement, take, invoiceAccount ?? DefaultAccounts.PurchasedServices));
+                moves.Add((a, K.Settlement, take, invoiceAccount ?? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices)));
                 a.SettledAmount += take;
                 available -= take;
             }

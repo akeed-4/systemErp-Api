@@ -12,6 +12,8 @@ public class ProductComponentDto
     public string? Name { get; set; }
     public decimal UnitCost { get; set; }
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (AccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccountId { get; set; }
     public int SortOrder { get; set; }
 
     // ---- للقراءة: بيانات الصنف المكوّن الحالية ----

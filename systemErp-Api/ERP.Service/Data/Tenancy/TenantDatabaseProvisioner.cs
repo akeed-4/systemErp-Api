@@ -45,6 +45,7 @@ public sealed class TenantDatabaseProvisioner
             var (_, connection) = _resolver.DedicatedFor(tenantId);
             await using (var dedicated = TenantDirectoryMirror.Open(_resolver, connection, tenantId))
             {
+                dedicated.Database.SetCommandTimeout(TimeSpan.FromMinutes(30));
                 await dedicated.Database.MigrateAsync(ct); // ينشئ القاعدة إن لم توجد ويطبّق المهاجرات القائمة
                 await CopyDirectoryAsync(catalog, dedicated, ct);
                 await dedicated.SaveChangesAsync(ct);

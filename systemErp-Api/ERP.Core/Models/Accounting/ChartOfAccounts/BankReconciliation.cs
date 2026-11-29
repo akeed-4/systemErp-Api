@@ -7,6 +7,8 @@ namespace ERP.Core.Models.Accounting;
 public class BankReconciliation : BaseEntity
 {
     public string AccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل AccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? AccountId { get; set; }
     public string AccountName { get; set; } = string.Empty;
     public DateTime StatementDate { get; set; }
     /// <summary>رصيد كشف البنك في تاريخ الكشف.</summary>

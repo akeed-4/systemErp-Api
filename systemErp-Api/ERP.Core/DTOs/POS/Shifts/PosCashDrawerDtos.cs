@@ -37,7 +37,11 @@ public class PosCashMovementDto
     public decimal Amount { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string CounterAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (CounterAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CounterAccountId { get; set; }
     public string CashAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (CashAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CashAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public string CreatedByName { get; set; } = string.Empty;
 }

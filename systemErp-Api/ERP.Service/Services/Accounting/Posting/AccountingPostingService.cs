@@ -190,7 +190,7 @@ public class AccountingPostingService : IAccountingPostingService
     /// <summary>قيد أُنشئ من شاشة القيود (القيود القديمة قد تكون بلا مصدر).</summary>
     public static bool IsManual(string? sourceType) => sourceType is null or "manual";
 
-    private sealed record Prepared(List<PostingLine> Lines, List<Account> Accounts, Dictionary<string, Account> ByCode, decimal TotalDebit, decimal TotalCredit);
+    private sealed record Prepared(List<PostingLine> Lines, List<Account> Accounts, Dictionary<string, Account> ByCode, Dictionary<Guid, Account> ById, decimal TotalDebit, decimal TotalCredit);
 
     private async Task<Prepared> PrepareAsync(GenericPostingRequest request, CancellationToken ct)
     {
@@ -214,13 +214,13 @@ public class AccountingPostingService : IAccountingPostingService
         if (totalDebit != totalCredit)
             throw new ValidationFailedException(string.Format(Messages.JournalEntryUnbalanced, totalDebit, totalCredit));
 
-        var codes = lines.Select(l => l.AccountCode).Distinct().ToList();
-        var accounts = await _db.Set<Account>().Where(a => codes.Contains(a.Code)).ToListAsync(ct);
-        var missing = codes.Except(accounts.Select(a => a.Code)).ToList();
-        if (missing.Count > 0) throw new ValidationFailedException(Messages.AccountsNotFoundPrefix + string.Join(", ", missing));
-
-        var parents = await _db.Set<Account>().Where(a => a.ParentCode != null && codes.Contains(a.ParentCode))
-            .Select(a => a.ParentCode!).Distinct().ToListAsync(ct);
+        // الحساب بمعرّفه الثابت إن أُعطي، وإلا برمزه الحالي؛ ثم يحمل كل سطر الحقلين (الرمز الحالي) فلا يُعتمد على الرمز بعدها
+        var (accounts, resolved) = await ResolveAccountsAsync(lines, ct);
+        lines = resolved;
+        var ids = accounts.Select(a => a.Id).ToList();
+        var parentIds = await _db.Set<Account>().Where(a => a.ParentAccountId != null && ids.Contains(a.ParentAccountId.Value))
+            .Select(a => a.ParentAccountId!.Value).Distinct().ToListAsync(ct);
+        var parents = accounts.Where(a => parentIds.Contains(a.Id)).Select(a => a.Code).ToList();
         parents = parents.Union(accounts.Where(a => a.IsGroup).Select(a => a.Code)).ToList(); // الرئيسي لا يُرحَّل عليه ولو بلا فروع بعد
         if (parents.Count > 0)
             throw new ValidationFailedException(Messages.CannotPostToParentAccountPrefix + string.Join(", ", parents));
@@ -235,7 +235,32 @@ public class AccountingPostingService : IAccountingPostingService
         if (request.CostCenterByAccount.Count > 0)
             lines = lines.Select(l => request.CostCenterByAccount.TryGetValue(l.AccountCode, out var center) ? l with { CostCenterId = center } : l).ToList();
         lines = await ApplyCostCenterPolicyAsync(request, lines, byCode, ct);
-        return new Prepared(lines, accounts, byCode, totalDebit, totalCredit);
+        return new Prepared(lines, accounts, byCode, accounts.ToDictionary(a => a.Id), totalDebit, totalCredit);
+    }
+
+    /// <summary>
+    /// يحل حسابات الأسطر داخل المنشأة: بالمعرّف إن أُعطي (ويُرفض رمز مُعطى معه لحساب آخر)، وإلا بالرمز. الحساب غير الموجود يُرفض.
+    /// </summary>
+    private async Task<(List<Account> Accounts, List<PostingLine> Lines)> ResolveAccountsAsync(List<PostingLine> lines, CancellationToken ct)
+    {
+        var ids = lines.Where(l => l.AccountId.HasValue).Select(l => l.AccountId!.Value).Distinct().ToList();
+        var codes = lines.Where(l => !l.AccountId.HasValue).Select(l => l.AccountCode).Distinct().ToList();
+        var accounts = await _db.Set<Account>().Where(a => ids.Contains(a.Id) || codes.Contains(a.Code)).ToListAsync(ct);
+        var byId = accounts.ToDictionary(a => a.Id);
+        var byCode = accounts.ToDictionary(a => a.Code, StringComparer.OrdinalIgnoreCase);
+        var missing = ids.Where(id => !byId.ContainsKey(id)).Select(id => id.ToString())
+            .Concat(codes.Where(c => !byCode.ContainsKey(c))).ToList();
+        if (missing.Count > 0) throw new ValidationFailedException(Messages.AccountsNotFoundPrefix + string.Join(", ", missing));
+
+        var result = lines.Select(l =>
+        {
+            var account = l.AccountId is { } id ? byId[id] : byCode[l.AccountCode];
+            if (l.AccountId.HasValue && !string.IsNullOrEmpty(l.AccountCode) && !string.Equals(l.AccountCode, account.Code, StringComparison.OrdinalIgnoreCase))
+                throw new ConflictException(string.Format(Messages.AccountReferenceConflict, nameof(PostingLine), nameof(PostingLine.AccountId), account.Code, l.AccountCode));
+            return l with { AccountId = account.Id, AccountCode = account.Code };
+        }).ToList();
+        var used = result.Select(l => l.AccountId!.Value).ToHashSet();
+        return (accounts.Where(a => used.Contains(a.Id)).ToList(), result);
     }
 
     /// <summary>
@@ -304,10 +329,11 @@ public class AccountingPostingService : IAccountingPostingService
         {
             entry.Lines.Add(new JournalEntryLine
             {
-                AccountCode = l.AccountCode, AccountName = p.ByCode[l.AccountCode].NameAr,
+                // المعرّف هو المرجع؛ الرمز والاسم لقطة تاريخية وقت الترحيل
+                AccountId = l.AccountId, AccountCode = l.AccountCode, AccountName = p.ById[l.AccountId!.Value].NameAr,
                 Debit = l.Debit, Credit = l.Credit, Notes = l.Notes, CostCenterId = l.CostCenterId,
             });
-            ApplyToBalance(p.ByCode[l.AccountCode], l.Debit, l.Credit);
+            ApplyToBalance(p.ById[l.AccountId!.Value], l.Debit, l.Credit);
         }
     }
 
@@ -427,7 +453,7 @@ public class AccountingPostingService : IAccountingPostingService
         // الدوري: الأصناف على حساب المشتريات (والمرتجع على مردوداتها) بسعر المستند، ولا يُمس حساب المخزون داخل الفترة
         var periodic = r.InventoryAccountCode == null && accounts.IsPeriodic(r.Date);
         var inventory = periodic ? r.NetAmount - r.ExpenseAmount : r.InventoryAmount ?? r.NetAmount - r.ExpenseAmount;
-        var varianceAccount = string.IsNullOrWhiteSpace(r.VarianceAccountCode) ? DefaultAccounts.PurchasePriceVariance : r.VarianceAccountCode;
+        var varianceAccount = string.IsNullOrWhiteSpace(r.VarianceAccountCode) ? SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance) : r.VarianceAccountCode;
 
         // كل مركز بمخزونه وخدماته وفرق سعره: لا يُنسب مركز سطر لأسطر غيره. ومخزون كل حصة على حساب موقعها (الفارغ = موقع الطلب)
         var shares = PurchaseShares(r, inventory, atDocumentValue: periodic);
@@ -443,7 +469,7 @@ public class AccountingPostingService : IAccountingPostingService
             var shareVariance = share.Net - share.Expense - shareInventory;
             if (shareInventory > 0) lines.Add(new(inventoryAccount, shareInventory, 0, null, share.CostCenterId));
             else if (shareInventory < 0) lines.Add(new(inventoryAccount, 0, -shareInventory, null, share.CostCenterId));
-            if (share.Expense > 0) lines.Add(new(r.ExpenseAccountCode ?? DefaultAccounts.PurchasedServices, share.Expense, 0, null, share.CostCenterId));
+            if (share.Expense > 0) lines.Add(new(r.ExpenseAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices), share.Expense, 0, null, share.CostCenterId));
             if (shareVariance > 0) lines.Add(new(varianceAccount, shareVariance, 0, null, share.CostCenterId));
             else if (shareVariance < 0) lines.Add(new(varianceAccount, 0, -shareVariance, null, share.CostCenterId));
         }
@@ -520,7 +546,10 @@ public class AccountingPostingService : IAccountingPostingService
         // وعكسه بتاريخ اليوم مع تعديل المستند أو حذفه يغيّر أرقام تلك الفترة. التصحيح بمستند جديد في الفترة المفتوحة.
         await _periods.EnsureOpenAsync(original.Date, ct);
 
-        var lines = original.Lines.Select(l => new PostingLine(l.AccountCode, l.Credit, l.Debit, l.Notes, l.CostCenterId)).ToList();
+        // العكس على الحساب نفسه بمعرّفه (الرمز المحفوظ في السطر لقطة قد تكون تغيّرت بعد إعادة الترقيم)
+        var lines = original.Lines.Select(l => l.AccountId is { } id
+            ? new PostingLine(string.Empty, l.Credit, l.Debit, l.Notes, l.CostCenterId, id)
+            : new PostingLine(l.AccountCode, l.Credit, l.Debit, l.Notes, l.CostCenterId)).ToList();
         var result = await PostAsync(new GenericPostingRequest
         {
             Date = original.Date, // العكس في فترة القيد نفسها فيُلغى أثره فيها
@@ -606,11 +635,15 @@ public class AccountingPostingService : IAccountingPostingService
     /// <summary>يسحب أثر قيد قائم من الأرصدة (للتعديل/الحذف الداخلي للقيود اليدوية).</summary>
     private async Task UnapplyAsync(JournalEntry entry, CancellationToken ct)
     {
-        var codes = entry.Lines.Select(l => l.AccountCode).Distinct().ToList();
-        var accounts = await _db.Set<Account>().Where(a => codes.Contains(a.Code)).ToListAsync(ct);
+        // بالمعرّف (الرمز في السطر لقطة)؛ سطر قديم لم يُحل معرّفه يبقى بالرمز كما كان
+        var ids = entry.Lines.Where(l => l.AccountId.HasValue).Select(l => l.AccountId!.Value).Distinct().ToList();
+        var codes = entry.Lines.Where(l => !l.AccountId.HasValue).Select(l => l.AccountCode).Distinct().ToList();
+        var accounts = await _db.Set<Account>().Where(a => ids.Contains(a.Id) || codes.Contains(a.Code)).ToListAsync(ct);
+        var byId = accounts.ToDictionary(a => a.Id);
         var byCode = accounts.ToDictionary(a => a.Code);
         foreach (var l in entry.Lines)
-            if (byCode.TryGetValue(l.AccountCode, out var acc)) ApplyToBalance(acc, -l.Debit, -l.Credit);
+            if ((l.AccountId is { } id ? byId.GetValueOrDefault(id) : byCode.GetValueOrDefault(l.AccountCode)) is { } acc)
+                ApplyToBalance(acc, -l.Debit, -l.Credit);
         await SyncLinkedEntityBalancesAsync(_db, accounts, ct);
     }
 }

@@ -11,7 +11,7 @@ public class ErpDbContextFactory : IDesignTimeDbContextFactory<ErpDbContext>
     {
         var connection = Environment.GetEnvironmentVariable("ERP_CONNECTION")
             ?? @"Server=(localdb)\MSSQLLocalDB;Database=ErpDb;Trusted_Connection=True;TrustServerCertificate=True;";
-        var options = new DbContextOptionsBuilder<ErpDbContext>().UseSqlServer(connection, sql => sql.UseWindowFunctions()).Options;
+        var options = new DbContextOptionsBuilder<ErpDbContext>().UseSqlServer(connection, sql => sql.UseWindowFunctions().CommandTimeout(1800)).Options;
         return new ErpDbContext(options, new TenantContext());
     }
 }

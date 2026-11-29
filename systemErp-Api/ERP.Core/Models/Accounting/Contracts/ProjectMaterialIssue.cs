@@ -36,6 +36,8 @@ public class ProjectMaterialIssue : BaseEntity
     /// فارغ = لا أصل تحت التنفيذ: مستند قديم رُحِّل مصروفاً مباشراً (517)، أو بجرد دوري بلا قيد؛ فلا يُعترف بتكلفته مرة أخرى.
     /// </summary>
     public string? DebitAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل DebitAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? DebitAccountId { get; set; }
     public string? Notes { get; set; }
     public DateTime? PostedAt { get; set; }
     public string? PostedBy { get; set; }

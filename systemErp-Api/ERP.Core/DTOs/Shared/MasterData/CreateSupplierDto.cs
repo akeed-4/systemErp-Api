@@ -35,6 +35,8 @@ public partial class CreateSupplierDto
     public decimal OpeningBalance { get; set; }
     public decimal CurrentBalance { get; set; }
     public string AccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (AccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccountId { get; set; }
     public string? Currency { get; set; }
     public string Status { get; set; } = "active";
     public string? Notes { get; set; }

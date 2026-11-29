@@ -53,14 +53,14 @@ public static class SiteAccounts
     {
         if (w.Id == Guid.Empty) w.Id = Guid.NewGuid();
         var settings = await PostingAccounts.SettingsAsync(db, ct);
-        var cash = TreasuryResolver.Resolve(PaymentMethod.Cash, await db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct));
+        var cash = TreasuryResolver.Resolve(PaymentMethod.Cash, await db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct), systemCodes: await SystemAccounts.MapAsync(db, ct));
         var created = 0;
 
         // المخزون: حساب خاص باسمه؛ والموقع القائم على حساب غيره (الرئيسي أو حساب الإعدادات) يُنشأ له حسابه ما دام بلا حركات
         if ((w.InventoryAccountCode == null || await SharesInventoryAsync(db, w, settings, ct)) && (isNew || !await HasStockAsync(db, w, ct)))
         {
             w.InventoryAccountCode = await CreateAsync(db, w, Role.Inventory,
-                await db.Set<Account>().AnyAsync(a => a.Code == DefaultAccounts.InventoryGroup, ct) ? DefaultAccounts.InventoryGroup : await ParentOfAsync(db, settings.Inventory(), ct), ct);
+                await db.Set<Account>().AnyAsync(a => a.Code == SystemAccounts.Code(db, DefaultAccounts.InventoryGroup), ct) ? SystemAccounts.Code(db, DefaultAccounts.InventoryGroup) : await ParentOfAsync(db, settings.Inventory(), ct), ct);
             created++;
         }
         if (w.CogsAccountCode == null) { w.CogsAccountCode = await CreateAsync(db, w, Role.Cogs, await ParentOfAsync(db, settings.Cogs(), ct), ct); created++; }
@@ -70,7 +70,7 @@ public static class SiteAccounts
         if (w.SurplusAccountCode == null)
         {
             await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.OtherRevenue);
-            w.SurplusAccountCode = await CreateAsync(db, w, Role.Surplus, DefaultAccounts.OtherRevenue, ct);
+            w.SurplusAccountCode = await CreateAsync(db, w, Role.Surplus, SystemAccounts.Code(db, DefaultAccounts.OtherRevenue), ct);
             created++;
         }
         // الرئيسي: مبيعاته وصندوقه على حسابات الإعدادات
@@ -79,7 +79,7 @@ public static class SiteAccounts
         if (w.CashAccountCode == null)
         {
             // صندوق الموقع تحت الصندوق/النقدية (111)، مرتبط بالموقع؛ وصندوق قائم له تحت 111 (فُقد ربطه) يُعاد ربطه بدل إنشاء مكرر
-            var cashGroup = await db.Set<Account>().AnyAsync(a => a.Code == DefaultAccounts.CashBoxes, ct) ? DefaultAccounts.CashBoxes : await ParentOfAsync(db, cash, ct);
+            var cashGroup = await db.Set<Account>().AnyAsync(a => a.Code == SystemAccounts.Code(db, DefaultAccounts.CashBoxes), ct) ? SystemAccounts.Code(db, DefaultAccounts.CashBoxes) : await ParentOfAsync(db, cash, ct);
             var own = await db.Set<Account>().Where(a => a.LinkedEntityType == LinkedEntityType.Warehouse && a.LinkedEntityId == w.Id && a.ParentCode == cashGroup)
                 .Select(a => a.Code).ToListAsync(ct);
             var existing = own.FirstOrDefault(c => RoleOf(w, c) == null);

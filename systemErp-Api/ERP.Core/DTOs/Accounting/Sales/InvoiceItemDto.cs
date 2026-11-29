@@ -50,6 +50,8 @@ public partial class InvoiceItemDto
     public Guid? ProjectResourceId { get; set; }
     public Guid? OriginalInvoiceItemId { get; set; }
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (RevenueAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? RevenueAccountId { get; set; }
     /// <summary>للقراءة: طبيعة الصنف المحفوظة على السطر (stock | service | kit | composite | manufactured).</summary>
     public string? ItemType { get; set; }
     /// <summary>للقراءة: مكونات الصنف المجمّع/المركّب بكمياتها للسطر (تُطبع للمركّب بلا سعر).</summary>

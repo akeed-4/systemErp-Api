@@ -16,7 +16,7 @@ internal static class AccountRoleRules
             .Select(a => new { a.Code, a.ParentCode, a.Type, a.LinkedEntityType, a.IsSystem }).ToDictionaryAsync(a => a.Code, ct);
         var parents = chart.Values.Select(a => a.ParentCode).OfType<string>().ToHashSet();
         // جذور النقدية: الصناديق، والبنوك إن كانت مجموعة النظام (حساب المستخدم بالرمز 110 ليس نقدية)
-        var treasuryRoots = TreasuryAccounts.Roots(c => chart.TryGetValue(c, out var a) ? a.IsSystem : null);
+        var treasuryRoots = TreasuryAccounts.Roots(db, c => chart.TryGetValue(c, out var a) ? a.IsSystem : null);
         bool IsUnder(string code, string root)
         {
             for (var c = code; c != null; c = chart.TryGetValue(c, out var a) ? a.ParentCode : null)

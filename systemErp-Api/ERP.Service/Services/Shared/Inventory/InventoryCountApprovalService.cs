@@ -299,7 +299,7 @@ public class InventoryCountApprovalService : IInventoryCountApprovalService
         // فروق السيارات على فروقات الجرد كما كانت (الشطب وإعادة القيد متقابلان)، لا على حسابي عجز وزيادة البضاعة
         var vehicleAccount = (await ERP.Service.Services.CarShowroom.SalesCharges.SettingsAsync(_db, ct)).VehicleInventoryAccount;
         var posted = await PostVarianceAsync(count, count.Lines
-            .Select(l => new Variance(vehicleAccount, l.VarianceValue, DefaultAccounts.InventoryAdjustment, DefaultAccounts.InventoryAdjustment)).ToList(), ct);
+            .Select(l => new Variance(vehicleAccount, l.VarianceValue, SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment), SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment))).ToList(), ct);
         // الفروق على مخزون السيارات العام؛ ثم تُزامَن سيارات الجرد مع مخزون معارضها (المشطوبة تخرج منه، والمنقولة تنتقل إليه)
         await ERP.Service.Services.CarShowroom.VehicleSiteLedger.SyncAsync(_db, _posting,
             count.Lines.Where(l => l.VehicleId.HasValue).Select(l => l.VehicleId!.Value), $"تحديث مخزون معارض السيارات بجرد {count.CountNumber}", ct);

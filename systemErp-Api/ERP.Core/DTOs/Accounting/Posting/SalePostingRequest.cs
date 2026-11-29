@@ -18,11 +18,19 @@ public class SalePostingRequest
 
     /// <summary>حساب العميل (ذمم مدينة). فارغ = الحساب الافتراضي 112.</summary>
     public string? PartyAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? PartyAccountId { get; set; }
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string? InventoryAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? InventoryAccountId { get; set; }
     /// <summary>موقع المستند: حساب مخزونه (إن حُدِّد) بعد الحساب اليدوي أعلاه وقبل حساب الإعدادات. فارغ = الافتراضي.</summary>
     public Guid? WarehouseId { get; set; }
     public string? CogsAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? CogsAccountId { get; set; }
 
     /// <summary>الإيراد قبل الضريبة (بعد الخصم).</summary>
     public decimal NetAmount { get; set; }

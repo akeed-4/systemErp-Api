@@ -15,6 +15,8 @@ public class PurchaseExpenseTypeDto
     public PurchaseCostAllocationMethod DefaultAllocationMethod { get; set; }
     public bool CapitalizeToItemCost { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public bool IsSystem { get; set; }
     public bool IsActive { get; set; }
 }
@@ -31,6 +33,8 @@ public class SavePurchaseExpenseTypeDto
     /// <summary>يدخل في تكلفة الأصناف؛ false = مصروف على ExpenseAccountCode (فارغ = 531).</summary>
     public bool CapitalizeToItemCost { get; set; } = true;
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -44,6 +48,8 @@ public class SavePurchaseLandedCostDto
     public PurchaseCostPayee Payee { get; set; } = PurchaseCostPayee.Supplier;
     public Guid? SupplierId { get; set; }
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     public string? SupplierInvoiceNumber { get; set; }
     public string? CurrencyCode { get; set; }
     public decimal ExchangeRate { get; set; } = 1;
@@ -79,6 +85,8 @@ public class PurchaseLandedCostDto
     public Guid? SupplierId { get; set; }
     public string? SupplierName { get; set; }
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     public string? SupplierInvoiceNumber { get; set; }
     public string CurrencyCode { get; set; } = "SAR";
     public decimal ExchangeRate { get; set; }
@@ -92,6 +100,8 @@ public class PurchaseLandedCostDto
     public decimal InventoryAmount { get; set; }
     public decimal ExpensedAmount { get; set; }
     public string? ExpensedAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpensedAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpensedAccountId { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public string? ApprovedBy { get; set; }
     public Guid? JournalEntryId { get; set; }
@@ -129,6 +139,8 @@ public class PurchaseLandedCostLineDto
     public bool CapitalizeToItemCost { get; set; }
     public decimal ExpenseAmount { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public PurchaseCostAllocationMethod AllocationMethod { get; set; }
     public List<PurchaseLandedCostAllocationDto> Allocations { get; set; } = new();
 }

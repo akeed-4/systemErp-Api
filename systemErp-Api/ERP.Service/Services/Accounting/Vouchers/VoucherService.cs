@@ -273,7 +273,7 @@ public class VoucherService : IVoucherService
     {
         var methods = await _db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct);
         var siteCash = (await PostingAccounts.SiteAsync(_db, warehouseId, ct)).Cash;
-        return splits.Select(s => new PaymentPosting(TreasuryResolver.Resolve(s.Method, methods, code: s.PaymentMethodCode, siteCash: siteCash), s.Amount)).ToList();
+        return splits.Select(s => new PaymentPosting(TreasuryResolver.Resolve(s.Method, methods, code: s.PaymentMethodCode, siteCash: siteCash, systemCodes: SystemAccounts.Map(_db)), s.Amount)).ToList();
     }
 
     public Task DeleteAsync(Guid id, CancellationToken ct = default)

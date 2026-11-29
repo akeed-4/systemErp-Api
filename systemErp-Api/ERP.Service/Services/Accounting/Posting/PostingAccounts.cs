@@ -15,7 +15,8 @@ internal static class PostingAccounts
     public sealed record Role(string Key, Func<AccountingSettings, string?> Get, Action<AccountingSettings, string?> Set,
         string? Default, AccountCategory[] Types, bool LockedAfterUse = false, bool RequiredForPeriodic = false)
     {
-        public string? Effective(AccountingSettings s) => Get(s) ?? Default;
+        /// <summary>الإعداد، وإلا الرقم الحالي لحساب النظام الافتراضي (المربوط بمعرّفه).</summary>
+        public string? Effective(AccountingSettings s) => Get(s) ?? (Default == null ? null : s.SystemCode(Default));
         public string Label => Messages.ResourceManager.GetString("AccountRole_" + Key, Messages.Culture) ?? Key;
     }
 
@@ -122,7 +123,22 @@ internal static class PostingAccounts
     };
 
     public static async Task<AccountingSettings> SettingsAsync(ErpDbContext db, CancellationToken ct)
-        => await db.Set<AccountingSettings>().AsNoTracking().FirstOrDefaultAsync(ct) ?? new AccountingSettings();
+    {
+        var settings = await db.Set<AccountingSettings>().AsNoTracking().FirstOrDefaultAsync(ct) ?? new AccountingSettings();
+        SystemCodes.AddOrUpdate(settings, await SystemAccounts.MapAsync(db, ct));
+        SystemIds.AddOrUpdate(settings, await SystemAccounts.IdMapAsync(db, ct));
+        return settings;
+    }
+
+    /// <summary>الرموز الحالية لحسابات النظام المحمَّلة مع الإعدادات (الافتراضي حين لا يُحدَّد الإعداد).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AccountingSettings, Dictionary<string, string>> SystemCodes = new();
+
+    /// <summary>
+    /// الرمز الحالي لحساب النظام <paramref name="defaultCode"/> (docs/accountid-migration): يتبع الحساب المربوط بمعرّفه بعد نقله أو إعادة ترقيمه.
+    /// إعدادات لم تُحمَّل بـ SettingsAsync تُعيد الرمز الافتراضي كما هو.
+    /// </summary>
+    public static string SystemCode(this AccountingSettings s, string defaultCode)
+        => SystemCodes.TryGetValue(s, out var map) ? map.GetValueOrDefault(defaultCode) ?? defaultCode : defaultCode;
 
     public static Role InventoryRole => Roles.First(r => r.Key == nameof(AccountingSettings.InventoryAccountCode));
 
@@ -169,11 +185,65 @@ internal static class PostingAccounts
         => (await db.Set<Warehouse>().AsNoTracking().Where(w => w.InventoryAccountCode != null).Select(w => w.InventoryAccountCode!).Distinct().ToListAsync(ct))
             .ToHashSet();
 
-    public static string Inventory(this AccountingSettings s) => s.InventoryAccountCode ?? DefaultAccounts.Inventory;
-    public static string Cogs(this AccountingSettings s) => s.CogsAccountCode ?? DefaultAccounts.Cogs;
-    public static string InventoryShortage(this AccountingSettings s) => s.InventoryShortageAccountCode ?? DefaultAccounts.InventoryAdjustment;
-    public static string InventorySurplus(this AccountingSettings s) => s.InventorySurplusAccountCode ?? DefaultAccounts.InventoryAdjustment;
-    public static string SalesRevenue(this AccountingSettings s) => s.SalesRevenueAccountCode ?? DefaultAccounts.Revenue;
+    // ---------- مراجع الحسابات بالمعرّف (docs/accountid-migration، المرحلة 4ب) ----------
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AccountingSettings, Dictionary<string, Guid>> SystemIds = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (System.Reflection.PropertyInfo Code, System.Reflection.PropertyInfo? Id)> RoleProps = new();
+
+    /// <summary>حساب النظام الافتراضي: معرّفه من ربطه ورمزه الحالي.</summary>
+    public static AccountRef SystemRef(this AccountingSettings s, string defaultCode)
+        => new(s.SystemCode(defaultCode), SystemIds.TryGetValue(s, out var ids) && ids.TryGetValue(defaultCode, out var id) ? id : null);
+
+    /// <summary>حساب دور في الإعدادات: المحدد (رمزه ومعرّفه من الإعداد نفسه) وإلا حساب النظام الافتراضي.</summary>
+    public static AccountRef RoleRef(this AccountingSettings s, string codeProperty, string? defaultCode)
+    {
+        var (codeProp, idProp) = RoleProps.GetOrAdd(codeProperty, p => (typeof(AccountingSettings).GetProperty(p)!,
+            typeof(AccountingSettings).GetProperty(p.EndsWith("AccountCode") ? p[..^"AccountCode".Length] + "AccountId" : p + "Id")));
+        if (codeProp.GetValue(s) is string code && code.Length > 0) return new(code, (Guid?)idProp?.GetValue(s));
+        return defaultCode != null ? s.SystemRef(defaultCode) : new(string.Empty);
+    }
+
+    public static AccountRef InventoryRef(this AccountingSettings s) => s.RoleRef(nameof(AccountingSettings.InventoryAccountCode), DefaultAccounts.Inventory);
+    public static AccountRef CogsRef(this AccountingSettings s) => s.RoleRef(nameof(AccountingSettings.CogsAccountCode), DefaultAccounts.Cogs);
+    public static AccountRef SalesRevenueRef(this AccountingSettings s, bool isReturn)
+        => isReturn && s.SalesReturnsAccountCode != null ? s.RoleRef(nameof(AccountingSettings.SalesReturnsAccountCode), null)
+            : s.RoleRef(nameof(AccountingSettings.SalesRevenueAccountCode), DefaultAccounts.Revenue);
+    public static AccountRef OutputVatRef(this AccountingSettings s) => s.RoleRef(nameof(AccountingSettings.OutputVatAccountCode), DefaultAccounts.OutputVat);
+    public static AccountRef InputVatRef(this AccountingSettings s) => s.RoleRef(nameof(AccountingSettings.InputVatAccountCode), DefaultAccounts.InputVat);
+    public static AccountRef OutputExciseRef(this AccountingSettings s) => s.RoleRef(nameof(AccountingSettings.OutputExciseAccountCode), DefaultAccounts.OutputExcise);
+    public static AccountRef PurchasesRef(this AccountingSettings s)
+        => new(s.Purchases(), s.PurchasesAccountId);
+    public static AccountRef PurchaseReturnsRef(this AccountingSettings s)
+        => s.PurchaseReturnsAccountCode != null ? new(s.PurchaseReturnsAccountCode, s.PurchaseReturnsAccountId) : s.PurchasesRef();
+
+    /// <summary>حسابات الموقع الخاصة بمعرّفاتها (فارغ = حساب الإعدادات).</summary>
+    public sealed record SiteAccountRefs(AccountRef? Sales, AccountRef? Cogs, AccountRef? Cash);
+
+    public static async Task<SiteAccountRefs> SiteRefsAsync(ErpDbContext db, Guid? warehouseId, CancellationToken ct)
+    {
+        warehouseId ??= db.SessionWarehouseId;
+        var warehouses = db.Set<Warehouse>().AsNoTracking();
+        var q = warehouseId.HasValue ? warehouses.Where(w => w.Id == warehouseId) : warehouses.OrderByDescending(w => w.IsDefault).ThenBy(w => w.CreatedAt);
+        var w = await q.Select(w => new { w.SalesAccountCode, w.SalesAccountId, w.CogsAccountCode, w.CogsAccountId, w.CashAccountCode, w.CashAccountId }).FirstOrDefaultAsync(ct);
+        return w == null ? new SiteAccountRefs(null, null, null)
+            : new SiteAccountRefs(AccountRef.Of(w.SalesAccountCode, w.SalesAccountId), AccountRef.Of(w.CogsAccountCode, w.CogsAccountId), AccountRef.Of(w.CashAccountCode, w.CashAccountId));
+    }
+
+    /// <summary>حساب مخزون الموقع بمعرّفه، وإلا حساب المخزون في الإعدادات (كما <see cref="InventoryAsync"/>).</summary>
+    public static async Task<AccountRef> InventoryRefAsync(this AccountingSettings s, ErpDbContext db, Guid? warehouseId, CancellationToken ct)
+    {
+        warehouseId ??= db.SessionWarehouseId;
+        var warehouses = db.Set<Warehouse>().AsNoTracking();
+        var own = await (warehouseId.HasValue ? warehouses.Where(w => w.Id == warehouseId) : warehouses.OrderByDescending(w => w.IsDefault).ThenBy(w => w.CreatedAt))
+            .Select(w => new { w.InventoryAccountCode, w.InventoryAccountId }).FirstOrDefaultAsync(ct);
+        return AccountRef.Of(own?.InventoryAccountCode, own?.InventoryAccountId) ?? s.InventoryRef();
+    }
+
+    public static string Inventory(this AccountingSettings s) => s.InventoryAccountCode ?? s.SystemCode(DefaultAccounts.Inventory);
+    public static string Cogs(this AccountingSettings s) => s.CogsAccountCode ?? s.SystemCode(DefaultAccounts.Cogs);
+    public static string InventoryShortage(this AccountingSettings s) => s.InventoryShortageAccountCode ?? s.SystemCode(DefaultAccounts.InventoryAdjustment);
+    public static string InventorySurplus(this AccountingSettings s) => s.InventorySurplusAccountCode ?? s.SystemCode(DefaultAccounts.InventoryAdjustment);
+    public static string SalesRevenue(this AccountingSettings s) => s.SalesRevenueAccountCode ?? s.SystemCode(DefaultAccounts.Revenue);
     /// <summary>حساب الإيراد الافتراضي لسطر المستند: مرتجع المبيعات على حسابه إن حُدِّد، وإلا حساب الإيراد نفسه.</summary>
     public static string SalesRevenue(this AccountingSettings s, bool isReturn)
         => (isReturn ? s.SalesReturnsAccountCode : null) ?? s.SalesRevenue();
@@ -182,9 +252,9 @@ internal static class PostingAccounts
     public static string PurchaseReturns(this AccountingSettings s) => s.PurchaseReturnsAccountCode ?? s.Purchases();
     public static string OpeningInventory(this AccountingSettings s) => Required(s.OpeningInventoryAccountCode, nameof(AccountingSettings.OpeningInventoryAccountCode));
     public static string EndingInventory(this AccountingSettings s) => Required(s.EndingInventoryAccountCode, nameof(AccountingSettings.EndingInventoryAccountCode));
-    public static string OutputVat(this AccountingSettings s) => s.OutputVatAccountCode ?? DefaultAccounts.OutputVat;
-    public static string InputVat(this AccountingSettings s) => s.InputVatAccountCode ?? DefaultAccounts.InputVat;
-    public static string OutputExcise(this AccountingSettings s) => s.OutputExciseAccountCode ?? DefaultAccounts.OutputExcise;
+    public static string OutputVat(this AccountingSettings s) => s.OutputVatAccountCode ?? s.SystemCode(DefaultAccounts.OutputVat);
+    public static string InputVat(this AccountingSettings s) => s.InputVatAccountCode ?? s.SystemCode(DefaultAccounts.InputVat);
+    public static string OutputExcise(this AccountingSettings s) => s.OutputExciseAccountCode ?? s.SystemCode(DefaultAccounts.OutputExcise);
 
     /// <summary>حساب عقود لا افتراضي له: غير المحدد يُرفض برسالة تذكر الإعداد الناقص بدل الترحيل على حساب مُخمَّن.</summary>
     public static string ContractAccount(this AccountingSettings s, string key)

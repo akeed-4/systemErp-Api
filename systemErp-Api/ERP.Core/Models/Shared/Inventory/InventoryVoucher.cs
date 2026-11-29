@@ -26,6 +26,8 @@ public class InventoryVoucher : BaseEntity, IScopedRecord
     /// والإلغاء يعكس القيد نفسه. الأسطر تحفظ حسابها (قد يختلف بموقع السطر في التسويات).
     /// </summary>
     public string CounterAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل CounterAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CounterAccountId { get; set; }
     public Guid? CostCenterId { get; set; }
     /// <summary>مرجع خارجي اختياري (رقم طلب الصرف أو مستند المورد).</summary>
     public string? Reference { get; set; }
@@ -91,6 +93,8 @@ public class InventoryVoucherLine : BaseEntity
     public DateTime? ExpiryDate { get; set; }
     /// <summary>الحساب المقابل المستخدم فعلاً في قيد هذا السطر (يُثبَّت عند الترحيل).</summary>
     public string? CounterAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل CounterAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CounterAccountId { get; set; }
     /// <summary>حركة المخزون عند الترحيل (تربط سند التكاليف الإضافية بحركة الاستلام).</summary>
     public Guid? StockMovementId { get; set; }
     public string? Notes { get; set; }

@@ -17,6 +17,8 @@ public class CostingPolicy : BaseEntity
     /// <summary>prohibit | allow_with_last_cost</summary>
     public string NegativeInventoryPolicy { get; set; } = "prohibit";
     public string StandardCostVarianceAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل StandardCostVarianceAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? StandardCostVarianceAccountId { get; set; }
     public DateTime LastUpdated { get; set; } = DateTime.UtcNow;
     public string? Notes { get; set; }
 }

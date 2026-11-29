@@ -128,12 +128,12 @@ public class ProjectCostService : IProjectCostService
 
         var lines = await (from l in _db.Set<JournalEntryLine>().AsNoTracking()
                            join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
-                           join a in _db.Set<Account>().AsNoTracking() on l.AccountCode equals a.Code
+                           join a in _db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
                            where l.CostCenterId == cc && e.Status != JournalEntryStatus.Draft
                            select new
                            {
                                l.JournalEntryId, e.EntryNumber, e.Date, e.Description, e.SourceType, e.ReferenceNumber,
-                               Ref = e.SourceReferenceId ?? e.ReferenceId, l.AccountCode, a.NameAr, a.Type, l.Debit, l.Credit,
+                               Ref = e.SourceReferenceId ?? e.ReferenceId, AccountCode = a.Code, a.NameAr, a.Type, l.Debit, l.Credit,
                            }).ToListAsync(ct);
 
         // القيد العكسي (مرجعه القيد الأصلي) يُصنَّف بمصدر قيده الأصلي ومرجعه، فيتصافى معه في فئته نفسها (حذف فاتورة إيجار مثلاً)

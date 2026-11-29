@@ -61,6 +61,8 @@ public abstract class InvoiceItemBase : BaseEntity
     public Guid? OriginalInvoiceItemId { get; set; }
     /// <summary>حساب إيراد هذا السطر (مبيعات)؛ فارغ = حساب إيراد الفاتورة ثم الافتراضي.</summary>
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل RevenueAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? RevenueAccountId { get; set; }
     /// <summary>
     /// لقطة طبيعة الصنف وقت الحفظ (<see cref="ProductItemTypes"/>): تحدد أثر السطر على المخزون عند الترحيل وعكسه، فلا يغيّره
     /// تعديل الصنف لاحقاً. الفارغ (أسطر قديمة) = بضاعة للصنف، وبند خدمة لسطر بلا صنف.

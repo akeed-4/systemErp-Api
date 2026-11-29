@@ -175,7 +175,7 @@ public class VehicleReservationService : IVehicleReservationService
             else if (voucher.IsSplitPayment && voucher.PaymentSplits.Count > 0)
             {
                 var methods = await _db.Set<PaymentMethodItem>().AsNoTracking().ToListAsync(ct);
-                lines.AddRange(voucher.PaymentSplits.Select(s => new PostingLine(TreasuryResolver.Resolve(s.Method, methods, code: s.PaymentMethodCode), 0, s.Amount)));
+                lines.AddRange(voucher.PaymentSplits.Select(s => new PostingLine(TreasuryResolver.Resolve(s.Method, methods, code: s.PaymentMethodCode, systemCodes: SystemAccounts.Map(_db)), 0, s.Amount)));
             }
             else if (!string.IsNullOrWhiteSpace(voucher.TreasuryAccountCode)) lines.Add(new(voucher.TreasuryAccountCode, 0, voucher.Amount));
             else throw new ValidationFailedException(Messages.TreasuryAccountRequired);

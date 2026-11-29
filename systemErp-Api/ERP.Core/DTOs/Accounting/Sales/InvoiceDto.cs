@@ -84,9 +84,17 @@ public partial class InvoiceDto
     public string? OriginalInvoiceNumber { get; set; }
     public string? ReturnReason { get; set; }
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (RevenueAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string? InventoryAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (InventoryAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? InventoryAccountId { get; set; }
     public string? CogsAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CogsAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CogsAccountId { get; set; }
     public string? SettlementAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (SettlementAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? SettlementAccountId { get; set; }
     /// <summary>المتبقي على الجزء الآجل بعد السندات الموزّعة والمرتجعات (0 للمسودة والنقدية).</summary>
     public decimal AmountDue { get; set; }
     /// <summary>

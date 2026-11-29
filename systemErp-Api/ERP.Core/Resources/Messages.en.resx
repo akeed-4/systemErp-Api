@@ -2609,4 +2609,13 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="InvoiceDeliveryDeferredKitLines" xml:space="preserve"><value>Kit or composite items move with the invoice: choose "Delivered" or put them on another invoice.</value></data>
   <data name="InvoiceDeliveryModeHasReturns" xml:space="preserve"><value>The delivery/receipt status cannot change on an invoice with posted returns: their stock movements were based on the current status. Delete the returns first, then change the status.</value></data>
   <data name="DeferredDeliveryReturnedStock" xml:space="preserve"><value>Cannot reduce the delivered quantity of "{0}": an invoice return already put part of the delivered goods back in stock.</value></data>
+  <data name="AccountReferenceConflict" xml:space="preserve"><value>Account reference conflict: {0}.{1} points to account {2} while the stored code is {3}. Fix one of them; the conflict is not saved.</value></data>
+  <data name="AccountReferenceNotFound" xml:space="preserve"><value>Account reference {0}.{1} points to an account that does not exist in this company.</value></data>
+  <data name="AccountCodeChangeBlockedByIntegrity" xml:space="preserve"><value>Account code {0} cannot be changed before the account reference integrity check passes: {1} unresolved reference(s).</value></data>
+  <data name="AccountCodeChangeBlockedByReference" xml:space="preserve"><value>Account code {0} cannot be changed: {1} holds a code reference not linked to the account id. Run the integrity check first.</value></data>
+  <data name="AccountMoveIntoOwnSubtree" xml:space="preserve"><value>An account cannot be moved under itself or one of its descendants.</value></data>
+  <data name="AccountMoveCodeTaken" xml:space="preserve"><value>Code {0} is used by another account outside the moved accounts.</value></data>
+  <data name="AccountMoveIntegrityFailed" xml:space="preserve"><value>The account cannot be moved before the account reference integrity check passes ({0} unresolved reference(s)).</value></data>
+  <data name="AccountMoveNoChange" xml:space="preserve"><value>The account is already under this parent with this code.</value></data>
+  <data name="AccountMoveCodeInvalid" xml:space="preserve"><value>New code {0} is invalid: it must be digits starting with the new parent code {1}.</value></data>
 </root>

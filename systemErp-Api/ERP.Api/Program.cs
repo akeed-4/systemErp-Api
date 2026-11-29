@@ -153,7 +153,10 @@ if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
 {
     using var scope = app.Services.CreateScope();
     // المهاجرات مسجّلة على ErpDbContext: تُطبَّق على القاعدة المشتركة (والمستقلة تُطبَّق عند تجهيزها)
-    scope.ServiceProvider.GetRequiredService<ErpDbContext>().Catalog.Database.Migrate();
+    var catalog = scope.ServiceProvider.GetRequiredService<ErpDbContext>().Catalog;
+    // هجرات ترحيل البيانات (مراجع الحسابات بالمعرّف) قد تتجاوز المهلة الافتراضية على القواعد الكبيرة
+    catalog.Database.SetCommandTimeout(TimeSpan.FromMinutes(30));
+    catalog.Database.Migrate();
 }
 
 // مفاتيح التشفير في جدول DataProtectionKeys: تُنقل إليه مفاتيح المجلد القديم (DataProtection:KeysPath) قبل أول استخدام،

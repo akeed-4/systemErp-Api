@@ -124,9 +124,10 @@ public class FiscalPeriodService : IFiscalPeriodService
             var end = to.AddDays(1);
             var movements = await (from l in _db.Set<JournalEntryLine>().AsNoTracking()
                                    join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
+                                   join a in _db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
                                    where e.Date >= @from && e.Date < end
-                                   group l by new { l.AccountCode, l.CostCenterId } into g
-                                   select new { Code = g.Key.AccountCode, g.Key.CostCenterId, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) }).ToListAsync(token);
+                                   group l by new { a.Code, l.CostCenterId } into g
+                                   select new { g.Key.Code, g.Key.CostCenterId, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) }).ToListAsync(token);
             var types = await _db.Set<Account>().AsNoTracking()
                 .Where(a => a.Type == AccountCategory.Revenue || a.Type == AccountCategory.Expense).ToDictionaryAsync(a => a.Code, a => a.Type, token);
 
@@ -147,7 +148,7 @@ public class FiscalPeriodService : IFiscalPeriodService
             {
                 await DefaultAccounts.EnsureAsync(_db, token, DefaultAccounts.RetainedEarnings);
                 if (profit != 0)
-                    lines.Add(profit > 0 ? new PostingLine(DefaultAccounts.RetainedEarnings, 0, profit) : new PostingLine(DefaultAccounts.RetainedEarnings, -profit, 0));
+                    lines.Add(profit > 0 ? new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.RetainedEarnings), 0, profit) : new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.RetainedEarnings), -profit, 0));
 
                 // قيد الإقفال يؤرَّخ بآخر يوم في السنة: إن كانت السنة مقفلة يدوياً تُفتح لحظة ترحيله ضمن المعاملة نفسها
                 if (lockedBefore >= to) { tenant.BooksLockedThrough = to.AddDays(-1); await _db.SaveChangesAsync(token); }

@@ -1370,7 +1370,7 @@ public class TradeInvoiceEngine
 
     /// <summary>مجموع المدين والدائن لكل حساب في القيد (بلا الأبعاد).</summary>
     private async Task<Dictionary<string, (decimal Debit, decimal Credit)>> AccountTotalsAsync(Guid entryId, CancellationToken ct)
-        => (await _db.Set<JournalEntryLine>().AsNoTracking().Where(l => l.JournalEntryId == entryId)
+        => (await LedgerLines.Current(_db).Where(l => l.JournalEntryId == entryId)
                 .GroupBy(l => l.AccountCode).Select(g => new { g.Key, D = g.Sum(l => l.Debit), C = g.Sum(l => l.Credit) }).ToListAsync(ct))
             .ToDictionary(x => x.Key, x => (x.D, x.C));
 
@@ -2376,7 +2376,7 @@ public class TradeInvoiceEngine
                 // حساب الانحرافات المحدد في السياسة: للمعيارية، ولإيقاف تحديث التكلفة عند الشراء (الفرق كله فرق سعر)
                 varianceAccount = policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
                         && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
-                    ? policy.StandardCostVarianceAccountCode.Trim() : DefaultAccounts.PurchasePriceVariance;
+                    ? policy.StandardCostVarianceAccountCode.Trim() : SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance);
                 await DefaultAccounts.EnsureAsync(_db, ct, varianceAccount);
             }
         }
@@ -2405,7 +2405,7 @@ public class TradeInvoiceEngine
                 NetAmount = baseNet, VatAmount = baseVat, Payments = payments,
                 ExpenseAmount = expenseAmount, InventoryAmount = inventoryAmount, VarianceAccountCode = varianceAccount,
                 // «غير مستلمة» ومرتجعها: الأصناف على «بضاعة مشتراة لم تُستلم» لا على مخزون الموقع (ولا المشتريات في الجرد الدوري)
-                InventoryAccountCode = goodsNotReceived ? DefaultAccounts.GoodsNotReceived : invoice.InventoryAccountCode, WarehouseId = invoice.WarehouseId,
+                InventoryAccountCode = goodsNotReceived ? SystemAccounts.Code(_db, DefaultAccounts.GoodsNotReceived) : invoice.InventoryAccountCode, WarehouseId = invoice.WarehouseId,
                 CostCenterShares = PurchaseShares(invoice, fx, baseNet, expenseAmount, inventoryAmount, stockByCenter),
                 CostCenterByAccount = JournalCostCenterMap.Map(invoice.JournalCostCentersJson),
             }, ct);
@@ -2442,9 +2442,9 @@ public class TradeInvoiceEngine
         var siteCash = (await PostingAccounts.SiteAsync(_db, invoice.WarehouseId, ct)).Cash;
         if (invoice.PaymentSplits.Count > 0)
             return invoice.PaymentSplits.Where(s => s.Method != PaymentMethod.Credit)
-                .Select(s => new PaymentPosting(TreasuryResolver.Resolve(s.Method, methods, deposits, s.PaymentMethodCode, siteCash), s.Amount)).ToList();
+                .Select(s => new PaymentPosting(TreasuryResolver.Resolve(s.Method, methods, deposits, s.PaymentMethodCode, siteCash, SystemAccounts.Map(_db)), s.Amount)).ToList();
         if (invoice.PaymentMethod == PaymentMethod.Credit || invoice.GrandTotal <= 0) return new();
-        return new() { new PaymentPosting(TreasuryResolver.Resolve(invoice.PaymentMethod, methods, deposits, invoice.PaymentMethodCode, siteCash), invoice.GrandTotal) };
+        return new() { new PaymentPosting(TreasuryResolver.Resolve(invoice.PaymentMethod, methods, deposits, invoice.PaymentMethodCode, siteCash, SystemAccounts.Map(_db)), invoice.GrandTotal) };
     }
 
     /// <summary>صافي كل سطر بالعملة الأساسية؛ كسر التقريب على آخر سطر ليطابق صافي المستند.</summary>

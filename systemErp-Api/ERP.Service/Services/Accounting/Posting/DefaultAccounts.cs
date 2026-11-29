@@ -153,6 +153,19 @@ public static class DefaultAccounts
     public static bool IsGroup(string code) => GroupCodes.Contains(code);
 
     /// <summary>طبيعة الحساب: الأصول والمصروفات مدينة، عدا مجمع الإهلاك (حساب مقابل للأصل) فطبيعته دائنة.</summary>
+    /// <summary>
+    /// تصنيف القوائم لمجموعات الشجرة الافتراضية عند إنشائها فقط (docs/accountid-migration، المرحلة 5): الأصول غير المتداولة 12، الالتزامات
+    /// طويلة الأجل 22، تكلفة المبيعات 51، المصروفات التشغيلية 52. بعد الإنشاء يُقرأ التصنيف من الحساب (وأبنائه بالوراثة) لا من الرمز.
+    /// </summary>
+    public static AccountStatementSection? SectionOf(string? seedCode) => seedCode switch
+    {
+        "12" => AccountStatementSection.NonCurrentAsset,
+        "22" => AccountStatementSection.NonCurrentLiability,
+        "51" => AccountStatementSection.CostOfSales,
+        "52" => AccountStatementSection.OperatingExpense,
+        _ => null,
+    };
+
     public static bool IsDebitNature(string code, AccountCategory type)
         => code != AccumulatedDepreciation && type is AccountCategory.Asset or AccountCategory.Expense;
 
@@ -166,7 +179,12 @@ public static class DefaultAccounts
         foreach (var code in codes)
             for (var c = code; c != null && chart.ContainsKey(c); c = chart[c].Parent)
                 if (!needed.Contains(c)) needed.Add(c);
-        var existing = await db.Set<Account>().Where(a => needed.Contains(a.Code)).ToDictionaryAsync(a => a.Code, ct);
+        // حساب النظام المربوط بمعرّفه موجود ولو تغيّر رقمه (docs/accountid-migration): يُعرف برقمه الحالي لا الافتراضي
+        var bound = await SystemAccounts.MapAsync(db, ct);
+        var current = needed.ToDictionary(c => c, c => bound.GetValueOrDefault(c) ?? c);
+        var currentCodes = current.Values.ToList();
+        var byCurrent = await db.Set<Account>().Where(a => currentCodes.Contains(a.Code)).ToDictionaryAsync(a => a.Code, ct);
+        var existing = current.Where(x => byCurrent.ContainsKey(x.Value)).ToDictionary(x => x.Key, x => byCurrent[x.Value]);
         var missing = needed.Where(c => !existing.ContainsKey(c)).ToList();
         if (missing.Count == 0) return;
 
@@ -177,12 +195,15 @@ public static class DefaultAccounts
             var level = parent == null ? 1 : existing[parent].Level + 1; // الآباء أقصر كوداً فأُنشئوا/وُجدوا قبله
             var account = new Account
             {
-                Code = code, NameAr = ar, NameEn = en, Type = type, ParentCode = parent, Level = level,
-                IsDebitNature = IsDebitNature(code, type), IsSystem = true, IsGroup = IsGroup(code), Currency = currency,
+                Code = code, NameAr = ar, NameEn = en, Type = type, ParentCode = parent == null ? null : existing[parent].Code, Level = level,
+                IsDebitNature = IsDebitNature(code, type), IsSystem = true, IsGroup = IsGroup(code), Currency = currency, StatementSection = SectionOf(code),
             };
             db.Add(account);
+            // الحساب المُنشأ يُربط بمفتاحه الثابت فيبقى معروفاً بعد إعادة ترقيمه
+            if (!bound.ContainsKey(code)) db.Add(new AccountBinding { SemanticKey = SystemAccounts.KeyOf(code), AccountId = account.Id });
             existing[code] = account;
         }
         await db.SaveChangesAsync(ct);
+        SystemAccounts.Invalidate(db);
     }
 }

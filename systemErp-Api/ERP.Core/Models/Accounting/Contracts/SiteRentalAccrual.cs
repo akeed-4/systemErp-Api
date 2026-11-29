@@ -57,6 +57,8 @@ public class SiteRentalAccrualMovement : BaseEntity
     /// وحساب تكلفة المعدات المستأجرة لغيرها.
     /// </summary>
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل AccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? AccountId { get; set; }
     /// <summary>المستند الذي سبّب الحركة: التقرير، أو فاتورة المؤجر، أو الإقفال.</summary>
     public Guid? SourceDocumentId { get; set; }
     public string? Note { get; set; }

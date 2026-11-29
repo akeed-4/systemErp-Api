@@ -440,7 +440,7 @@ public class InventoryVoucherService : IInventoryVoucherService
                 // حساب الانحرافات كفاتورة الشراء: المحدد في السياسة للمعيارية ولإيقاف تحديث التكلفة، وإلا فروق أسعار المشتريات
                 var account = policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
                         && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
-                    ? policy.StandardCostVarianceAccountCode.Trim() : DefaultAccounts.PurchasePriceVariance;
+                    ? policy.StandardCostVarianceAccountCode.Trim() : SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance);
                 Add(account, v.CostCenterId, variance);
             }
         }
@@ -471,7 +471,7 @@ public class InventoryVoucherService : IInventoryVoucherService
         if (!chart.TryGetValue(code, out var account) || account.IsGroup || !account.IsActive) throw invalid;
         if (account.LinkedEntityType is LinkedEntityType.Customer or LinkedEntityType.Supplier) throw invalid;
         // سلسلة الآباء الفعلية (لا بداية الرمز): ما تحت المدينين أو الدائنين أو المخزون مرفوض
-        var blockedRoots = new HashSet<string> { DefaultAccounts.Receivables, DefaultAccounts.Payables, DefaultAccounts.InventoryGroup };
+        var blockedRoots = new HashSet<string> { SystemAccounts.Code(_db, DefaultAccounts.Receivables), SystemAccounts.Code(_db, DefaultAccounts.Payables), SystemAccounts.Code(_db, DefaultAccounts.InventoryGroup) };
         var seen = new HashSet<string>();
         for (var c = code; c != null && seen.Add(c); c = chart.TryGetValue(c, out var node) ? node.ParentCode : null)
             if (blockedRoots.Contains(c)) throw invalid;
@@ -504,12 +504,12 @@ public class InventoryVoucherService : IInventoryVoucherService
     /// </summary>
     private async Task<string> CounterAccountAsync(AccountingSettings s, string reason, Guid? site, CancellationToken ct) => reason switch
     {
-        InventoryVoucherReasons.Project => s.InventoryProjectIssueAccountCode ?? DefaultAccounts.ProjectMaterialsCost,
+        InventoryVoucherReasons.Project => s.InventoryProjectIssueAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.ProjectMaterialsCost),
         InventoryVoucherReasons.Shortage => (await s.VarianceAsync(_db, site, ct)).Shortage,
-        InventoryVoucherReasons.OpeningBalance => s.InventoryOpeningReceiptAccountCode ?? DefaultAccounts.OpeningBalanceEquity,
+        InventoryVoucherReasons.OpeningBalance => s.InventoryOpeningReceiptAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.OpeningBalanceEquity),
         InventoryVoucherReasons.Surplus => (await s.VarianceAsync(_db, site, ct)).Surplus,
-        InventoryVoucherReasons.OtherReceipt => s.InventoryReceiptAccountCode ?? DefaultAccounts.InventoryReceiptsWithoutInvoice,
-        _ => s.InventoryIssueAccountCode ?? DefaultAccounts.InventoryIssueExpense,
+        InventoryVoucherReasons.OtherReceipt => s.InventoryReceiptAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.InventoryReceiptsWithoutInvoice),
+        _ => s.InventoryIssueAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.InventoryIssueExpense),
     };
 
     private static decimal BaseQuantity(InventoryVoucherLine l) => l.Quantity * (l.UnitFactor > 0 ? l.UnitFactor : 1);

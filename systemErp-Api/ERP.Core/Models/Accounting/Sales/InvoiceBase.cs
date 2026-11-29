@@ -112,10 +112,18 @@ public abstract class InvoiceBase : BaseEntity, IScopedRecord, IPartyDocument
 
     // حسابات بديلة للترحيل (فارغة = الحسابات الافتراضية): مثال فاتورة سيارات تستخدم إيراد/تكلفة/مخزون السيارات.
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل RevenueAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string? InventoryAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل InventoryAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? InventoryAccountId { get; set; }
     public string? CogsAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل CogsAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CogsAccountId { get; set; }
     /// <summary>حساب التحصيل للدفعات غير الآجلة بدل حساب طريقة الدفع (مثل تحصيلات بوابة الدفع 1102).</summary>
     public string? SettlementAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل SettlementAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? SettlementAccountId { get; set; }
 
     public virtual ICollection<InvoicePaymentSplit> PaymentSplits { get; set; } = new List<InvoicePaymentSplit>();
 

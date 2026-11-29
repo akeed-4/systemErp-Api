@@ -22,7 +22,7 @@ internal static class ChargePosting
         => DefaultAccounts.EnsureAsync(db, ct, s.VehicleInventoryAccount, s.VehiclesInTransitAccount, s.CarSalesRevenueAccount, s.CarCogsAccount,
             s.AccruedChargesAccount, s.TammWalletAccount, s.CustomerRechargeAccount, s.AddOnRevenueAccount, s.AddOnCostAccount, s.VehicleExpenseAccount,
             s.CustomerDepositsAccount, s.PrepaidExpensesAccount, s.PurchaseCancellationLossAccount, s.SupplierClaimsAccount, s.ForfeitedDepositsAccount,
-            s.ImportCostsClearingAccount, DefaultAccounts.InputVat);
+            s.ImportCostsClearingAccount, SystemAccounts.Code(db, DefaultAccounts.InputVat));
 
     /// <summary>أسطر المدين لمصروف واحد. <paramref name="mark"/> يسجّل على كل حصة هل قُيِّدت على «في الطريق».</summary>
     private static async Task<List<PostingLine>> DebitsAsync(ErpDbContext db, AdditionalChargeLine line, ExpenseType? type, CarShowroomSettings s, bool mark, CancellationToken ct)

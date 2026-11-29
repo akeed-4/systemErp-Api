@@ -73,8 +73,8 @@ public class StockAdjustmentService : IStockAdjustmentService
             .Select(m => new { m.ItemId, m.JournalEntryId, m.CounterAccountCode }).FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException(Messages.StockMovementNotFound);
         var oldSigned = movement.JournalEntryId == null ? 0m
-            : await _db.Set<JournalEntryLine>().AsNoTracking()
-                .Where(l => l.JournalEntryId == movement.JournalEntryId && l.AccountCode != (movement.CounterAccountCode ?? DefaultAccounts.InventoryAdjustment))
+            : await ERP.Service.Services.Accounting.LedgerLines.Current(_db)
+                .Where(l => l.JournalEntryId == movement.JournalEntryId && l.AccountCode != (movement.CounterAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment)))
                 .SumAsync(l => l.Debit - l.Credit, ct);
         return (movement.ItemId, oldSigned);
     }

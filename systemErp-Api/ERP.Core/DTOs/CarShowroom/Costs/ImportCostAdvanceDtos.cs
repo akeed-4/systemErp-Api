@@ -46,6 +46,8 @@ public class ImportCostAdvanceDto
     public decimal InputVatAmount { get; set; }
     public string PaymentMethodCode { get; set; } = string.Empty;
     public string PaymentAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     public decimal SettledAmount { get; set; }
     public decimal SettledCost { get; set; }
     /// <summary>المتبقي للتسوية بعملة المستند (قبل الضريبة) وبالعملة الأساسية.</summary>

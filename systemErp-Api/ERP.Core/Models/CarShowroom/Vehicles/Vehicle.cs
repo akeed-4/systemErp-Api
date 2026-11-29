@@ -50,6 +50,8 @@ public class Vehicle : BaseEntity
     /// السيارة في مخزون موقع له حساباته الخاصة تُنقل تكلفتها إليه، وتعود للعام إن خرجت من المخزون بغير البيع.
     /// </summary>
     public string? SiteInventoryAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل SiteInventoryAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? SiteInventoryAccountId { get; set; }
     public decimal SiteBookedCost { get; set; }
     public decimal SellingPrice { get; set; }
     public decimal? VatAmount { get; set; }

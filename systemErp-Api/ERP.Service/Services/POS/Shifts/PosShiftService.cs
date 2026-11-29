@@ -113,7 +113,7 @@ public class PosShiftService : IPosShiftService
                 throw new ConflictException(string.Format(Messages.AmountExceedsExpectedCash, PosCashDrawer.ExpectedCash(shift)));
 
             var counter = string.IsNullOrWhiteSpace(r.CounterAccountCode)
-                ? (r.Type == PosCashMovementType.PaidOut ? DefaultAccounts.PettyCashExpenses : DefaultAccounts.DefaultBank)
+                ? (r.Type == PosCashMovementType.PaidOut ? SystemAccounts.Code(_db, DefaultAccounts.PettyCashExpenses) : SystemAccounts.Code(_db, DefaultAccounts.DefaultBank))
                 : r.CounterAccountCode.Trim();
             if (counter == DefaultAccounts.PettyCashExpenses) await DefaultAccounts.EnsureAsync(_db, token, counter);
             var cash = string.IsNullOrWhiteSpace(r.CashAccountCode) ? await PosCashDrawer.CashAccountAsync(_db, token, shift.WarehouseId) : r.CashAccountCode.Trim();

@@ -46,6 +46,8 @@ public class PurchaseExpenseType : BaseEntity
     public bool CapitalizeToItemCost { get; set; } = true;
     /// <summary>حساب مصروف النوع إن لم يدخل التكلفة؛ فارغ = مصاريف شحن ونقل المشتريات (531).</summary>
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل ExpenseAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public bool IsSystem { get; set; }
     public bool IsActive { get; set; } = true;
 }
@@ -62,6 +64,8 @@ public class PurchaseLandedCost : BaseEntity
     public Guid? SupplierId { get; set; }
     public string? SupplierName { get; set; }
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل PaymentAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? PaymentAccountId { get; set; }
     public string? SupplierInvoiceNumber { get; set; }
     public string CurrencyCode { get; set; } = "SAR";
     public decimal ExchangeRate { get; set; } = 1;
@@ -83,6 +87,8 @@ public class PurchaseLandedCost : BaseEntity
     /// <summary>الباقي: حصة ما بيع (تكلفة المبيعات) أو ما لا تمتصه طريقة التكلفة (فرق السعر).</summary>
     public decimal ExpensedAmount { get; set; }
     public string? ExpensedAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل ExpensedAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? ExpensedAccountId { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public string? ApprovedBy { get; set; }
     public Guid? JournalEntryId { get; set; }
@@ -139,6 +145,8 @@ public class PurchaseLandedCostLine : BaseEntity
     public decimal ExpenseAmount { get; set; }
     /// <summary>حساب المصروف للسطر غير الداخل في التكلفة (يُثبَّت عند الحفظ فيُعكس الإلغاء على الحساب نفسه).</summary>
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل ExpenseAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public PurchaseCostAllocationMethod AllocationMethod { get; set; }
 
     public virtual PurchaseLandedCost Voucher { get; set; } = null!;

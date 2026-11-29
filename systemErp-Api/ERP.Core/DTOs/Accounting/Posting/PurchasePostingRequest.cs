@@ -17,8 +17,12 @@ public class PurchasePostingRequest
 
     /// <summary>حساب المورد (ذمم دائنة). فارغ = الحساب الافتراضي 211.</summary>
     public string? PartyAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? PartyAccountId { get; set; }
     /// <summary>حساب المخزون/المشتريات المدين. فارغ = مخزون البضاعة 1141.</summary>
     public string? InventoryAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? InventoryAccountId { get; set; }
     /// <summary>موقع المستند: حساب مخزونه (إن حُدِّد) بعد الحساب اليدوي أعلاه وقبل حساب الإعدادات. فارغ = الافتراضي.</summary>
     public Guid? WarehouseId { get; set; }
 
@@ -27,6 +31,8 @@ public class PurchasePostingRequest
     /// <summary>الجزء غير المخزني (خدمات ومصروفات): يُحمَّل على حساب مصروف لا على المخزون.</summary>
     public decimal ExpenseAmount { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? ExpenseAccountId { get; set; }
     /// <summary>
     /// قيمة المخزون الفعلية إن اختلفت عن صافي الأصناف (مرتجع مشتريات يخرج بالتكلفة الحالية لا بسعر الشراء)؛
     /// الفرق يُرحَّل إلى حساب فروق أسعار المشتريات. فارغ = صافي المستند ناقص الخدمات.
@@ -34,6 +40,8 @@ public class PurchasePostingRequest
     public decimal? InventoryAmount { get; set; }
     /// <summary>حساب فرق السعر (المخزون الدفتري − صافي الأصناف). فارغ = فروق أسعار المشتريات 514؛ وبالتكلفة المعيارية حساب فروقها من السياسة.</summary>
     public string? VarianceAccountCode { get; set; }
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? VarianceAccountId { get; set; }
     public decimal VatAmount { get; set; }
     public List<PaymentPosting> Payments { get; set; } = new();
     /// <summary>مركز المستند كله حين لا يُرسل توزيع على المراكز.</summary>

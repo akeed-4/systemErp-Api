@@ -33,8 +33,8 @@ internal static class OpeningBalances
             Date = SaudiTime.Today, Description = $"رصيد افتتاحي - {partyName}",
             SourceType = SourceType, SourceId = partyId, SourceNumber = accountCode,
             Lines = debitParty
-                ? new() { new(accountCode, value, 0), new(DefaultAccounts.OpeningBalanceEquity, 0, value) }
-                : new() { new(DefaultAccounts.OpeningBalanceEquity, value, 0), new(accountCode, 0, value) },
+                ? new() { new(accountCode, value, 0), new(SystemAccounts.Code(db, DefaultAccounts.OpeningBalanceEquity), 0, value) }
+                : new() { new(SystemAccounts.Code(db, DefaultAccounts.OpeningBalanceEquity), value, 0), new(accountCode, 0, value) },
         }, ct);
         setEntry(posted.JournalEntryId);
     }

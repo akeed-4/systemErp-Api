@@ -92,7 +92,10 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
         {
             var defaults = new[] { DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense };
             await DefaultAccounts.EnsureAsync(Db, ct, defaults);
-            var ids = await Db.Set<Account>().Where(a => defaults.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+            // حسابات النظام برموزها الحالية (المربوطة بمعرّفها)، مفهرسة برمزها الافتراضي
+            var current = await SystemAccounts.CodesAsync(Db, ct, defaults);
+            var byCode = await Db.Set<Account>().Where(a => current.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+            var ids = defaults.Zip(current).ToDictionary(x => x.First, x => byCode[x.Second]);
             if (dto.AssetAccountId == Guid.Empty) dto.AssetAccountId = ids[DefaultAccounts.FixedAssets];
             if (dto.AccumulatedDepreciationAccountId == Guid.Empty) dto.AccumulatedDepreciationAccountId = ids[DefaultAccounts.AccumulatedDepreciation];
             if (noExpenseAccount) dto.DepreciationExpenseAccountId = ids[DefaultAccounts.DepreciationExpense];
@@ -143,17 +146,17 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     /// </remarks>
     private async Task CreateDedicatedAccountsAsync(FixedAsset e, CancellationToken ct)
     {
-        if (_dedicateAccumulated && await _accounts.CanHoldSubAccountsAsync(DefaultAccounts.AccumulatedDepreciation, ct))
+        if (_dedicateAccumulated && await _accounts.CanHoldSubAccountsAsync(SystemAccounts.Code(Db, DefaultAccounts.AccumulatedDepreciation), ct))
         {
             var (nameAr, nameEn) = AccumulatedNames(e);
             e.AccumulatedDepreciationAccountId = (await _accounts.CreateLinkedChildAccountAsync(
-                DefaultAccounts.AccumulatedDepreciation, LinkedEntityType.FixedAsset, e.Id, nameAr, nameEn, ct)).Id;
+                SystemAccounts.Code(Db, DefaultAccounts.AccumulatedDepreciation), LinkedEntityType.FixedAsset, e.Id, nameAr, nameEn, ct)).Id;
         }
-        if (_dedicateExpense && await _accounts.CanHoldSubAccountsAsync(DefaultAccounts.DepreciationExpense, ct))
+        if (_dedicateExpense && await _accounts.CanHoldSubAccountsAsync(SystemAccounts.Code(Db, DefaultAccounts.DepreciationExpense), ct))
         {
             var (nameAr, nameEn) = ExpenseNames(e);
             e.DepreciationExpenseAccountId = (await _accounts.CreateLinkedChildAccountAsync(
-                DefaultAccounts.DepreciationExpense, LinkedEntityType.FixedAsset, e.Id, nameAr, nameEn, ct)).Id;
+                SystemAccounts.Code(Db, DefaultAccounts.DepreciationExpense), LinkedEntityType.FixedAsset, e.Id, nameAr, nameEn, ct)).Id;
         }
     }
 
@@ -192,9 +195,10 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     {
         var dedicated = await DedicatedAccountsQuery(e.Id).ToListAsync(ct);
         var codes = dedicated.Select(a => a.Code).ToList();
+        var ids = dedicated.Select(a => a.Id).ToList();
         if (e.DisposedAt != null || e.AcquisitionJournalEntryId != null
             || await Db.Set<FixedAssetDepreciation>().AnyAsync(d => d.FixedAssetId == e.Id, ct)
-            || (codes.Count > 0 && await Db.Set<JournalEntryLine>().AnyAsync(l => codes.Contains(l.AccountCode), ct)))
+            || (codes.Count > 0 && await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId != null && ids.Contains(l.AccountId.Value), ct)))
             throw new ConflictException(Messages.CannotDeleteFixedAssetWithEntries);
         if (codes.Count > 0 && await Db.Set<Account>().AnyAsync(a => a.ParentCode != null && codes.Contains(a.ParentCode), ct))
             throw new ConflictException(Messages.CannotDeleteAccountWithChildren);

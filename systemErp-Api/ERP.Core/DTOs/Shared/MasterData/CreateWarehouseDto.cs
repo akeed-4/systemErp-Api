@@ -20,4 +20,6 @@ public partial class CreateWarehouseDto
     /// "" = يعود لحساب المخزون في الإعدادات.
     /// </summary>
     public string? InventoryAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (InventoryAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? InventoryAccountId { get; set; }
 }

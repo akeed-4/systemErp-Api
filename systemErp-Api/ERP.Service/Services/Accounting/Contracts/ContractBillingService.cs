@@ -81,7 +81,7 @@ public class ContractBillingService : IContractBillingService
                 var note = $"إعادة تصنيف دفعة مقدمة {invoice.InvoiceNumber} - عقد {c.ContractNumber}";
                 journal = (await PostAsync(c, day, note, invoice.InvoiceNumber, "contract_advance", c.Id,
                     new PostingLine(advanceAccount, amount, 0, note, c.CostCenterId),
-                    new PostingLine(DefaultAccounts.PurchasedServices, 0, amount, note, c.CostCenterId), token)).JournalEntryId;
+                    new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices), 0, amount, note, c.CostCenterId), token)).JournalEntryId;
             }
 
             _db.Add(new ContractInvoice
@@ -156,7 +156,7 @@ public class ContractBillingService : IContractBillingService
             if (advanceAccount != null)
             {
                 var note = $"استرداد دفعة مقدمة - {cert.CertificateNumber} - عقد {c.ContractNumber}";
-                var other = supplier ? DefaultAccounts.PurchasedServices
+                var other = supplier ? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices)
                     : string.IsNullOrWhiteSpace(c.RevenueAccountCode) ? settings.SalesRevenue() : c.RevenueAccountCode;
                 // العميل: من الدفعات المستلمة إلى الإيراد؛ المورد: من الدفعات المدفوعة إلى الخدمات المشتراة
                 var lines = supplier
@@ -209,7 +209,7 @@ public class ContractBillingService : IContractBillingService
         var day = InvoiceDay(date ?? cert.CertificateDate);
 
         var note = $"تسوية مستخلص {cert.CertificateNumber} باسترداد الدفعة المقدمة (بلا فاتورة ضريبية) - عقد {c.ContractNumber}";
-        var other = supplier ? DefaultAccounts.PurchasedServices
+        var other = supplier ? SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices)
             : string.IsNullOrWhiteSpace(c.RevenueAccountCode) ? settings.SalesRevenue() : c.RevenueAccountCode;
         var lines = supplier
             ? new[] { new PostingLine(other, cert.AdvanceRecovery, 0, note, c.CostCenterId), new PostingLine(advanceAccount, 0, cert.AdvanceRecovery, note, c.CostCenterId) }

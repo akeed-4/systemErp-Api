@@ -22,7 +22,8 @@ public sealed class AccountKeyResolver : IAccountKeyResolver
     public async Task<string?> ResolveAsync(string semanticKey, CancellationToken ct = default)
     {
         var def = AccountSemanticKeys.Of(AccountSemanticKeys.Normalize(semanticKey));
-        if (def.Store == AccountSemanticKeys.ReservedStore) return def.DefaultCode;
+        // المحجوز: حساب النظام المربوط بمعرّفه برمزه الحالي (docs/accountid-migration)
+        if (def.Store == AccountSemanticKeys.ReservedStore) return def.DefaultCode == null ? null : await SystemAccounts.CodeAsync(_db, def.DefaultCode, ct);
 
         var tenantId = _db.CurrentTenantId;
         if (!Cache.TryGetValue(tenantId, out var entry) || DateTime.UtcNow - entry.LoadedAt > Ttl)

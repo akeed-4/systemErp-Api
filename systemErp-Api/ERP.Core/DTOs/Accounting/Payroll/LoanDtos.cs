@@ -11,6 +11,8 @@ public class CreateEmployeeLoanDto
     public string? Reason { get; set; }
     /// <summary>حساب الصرف؛ فارغ = الصندوق.</summary>
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     /// <summary>طريقة الدفع المختارة (جدول طرق الدفع): حسابها المرتبط يُقدَّم على PaymentAccountCode.</summary>
     public string? PaymentMethodCode { get; set; }
 }
@@ -48,6 +50,8 @@ public class EmployeeLoanDto
     public string Status { get; set; } = string.Empty;
     public string? Reason { get; set; }
     public string PaymentAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     /// <summary>تُملأ عند قراءة سلفة واحدة.</summary>
     public List<EmployeeLoanRepaymentDto> Repayments { get; set; } = new();

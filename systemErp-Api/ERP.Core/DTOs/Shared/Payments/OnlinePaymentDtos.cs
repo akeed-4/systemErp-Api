@@ -70,6 +70,8 @@ public class PaymentGatewaySettingsDto
     public bool HasHmacSecret { get; set; }
     public string IntegrationIds { get; set; } = string.Empty;
     public string SettlementAccountCode { get; set; } = "1102";
+    /// <summary>المرجع الثابت للحساب (SettlementAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? SettlementAccountId { get; set; }
     /// <summary>رابط الإشعارات الذي يُضبط في لوحة Paymob.</summary>
     public string WebhookUrl { get; set; } = string.Empty;
 }
@@ -84,4 +86,6 @@ public class UpdatePaymentGatewaySettingsDto
     public string? HmacSecret { get; set; }
     public string IntegrationIds { get; set; } = string.Empty;
     public string SettlementAccountCode { get; set; } = "1102";
+    /// <summary>المرجع الثابت للحساب (SettlementAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? SettlementAccountId { get; set; }
 }

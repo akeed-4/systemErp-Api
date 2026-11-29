@@ -83,6 +83,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ParentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ParentCode")
                         .HasColumnType("nvarchar(max)");
 
@@ -91,6 +94,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<string>("StatementSection")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -108,6 +114,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "ParentAccountId");
 
                     b.ToTable("Account");
                 });
@@ -145,6 +153,117 @@ namespace ERP.Service.Data.Migrations
                     b.ToTable("AccountBinding");
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Accounting.AccountMoveLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AccountsRenumbered")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MovedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("NewCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("NewParentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OldCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("OldParentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
+
+                    b.ToTable("AccountMoveLog");
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Accounting.AccountRefMigrationIssue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountCode")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CodeColumn")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IdColumn")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("RowId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TableName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "TableName");
+
+                    b.ToTable("AccountRefMigrationIssue");
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Accounting.AccountingSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -157,32 +276,59 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CogsAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CogsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("ConstructionSeparateApprover")
                         .HasColumnType("bit");
 
                     b.Property<string>("ContractAdvancesPaidAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ContractAdvancesPaidAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ContractAdvancesReceivedAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ContractAdvancesReceivedAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContractCostOfRevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ContractCostOfRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ContractOtherDeductionsAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ContractOtherDeductionsAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContractPenaltiesExpenseAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ContractPenaltiesExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ContractPenaltiesIncomeAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ContractPenaltiesIncomeAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContractRetentionPayableAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ContractRetentionPayableAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ContractRetentionReceivableAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ContractRetentionReceivableAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -190,14 +336,26 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("EndingInventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("EndingInventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("InputVatAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("InputVatAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("InventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("InventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("InventoryIssueAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("InventoryIssueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("InventoryMethod")
                         .IsRequired()
@@ -209,17 +367,32 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("InventoryOpeningReceiptAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("InventoryOpeningReceiptAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("InventoryProjectIssueAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("InventoryProjectIssueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("InventoryReceiptAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("InventoryReceiptAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("InventoryShortageAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("InventoryShortageAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("InventorySurplusAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("InventorySurplusAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("ItemPricesIncludeVat")
                         .HasColumnType("bit");
@@ -227,11 +400,20 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("OpeningInventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("OpeningInventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("OutputExciseAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("OutputExciseAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("OutputVatAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("OutputVatAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PreviousInventoryMethod")
                         .HasColumnType("nvarchar(max)");
@@ -239,23 +421,44 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ProjectAbsorbedCostAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ProjectAbsorbedCostAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ProjectAccruedRentalAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ProjectAccruedRentalAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ProjectEquipmentCostAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ProjectEquipmentCostAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ProjectGoodsReceivedNotInvoicedAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ProjectGoodsReceivedNotInvoicedAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ProjectLaborCostAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ProjectLaborCostAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ProjectMaterialsWipAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ProjectMaterialsWipAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ProjectRentedEquipmentCostAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ProjectRentedEquipmentCostAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int?>("PurchaseReturnPeriodDays")
                         .HasColumnType("int");
@@ -263,17 +466,32 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("PurchaseReturnsAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PurchaseReturnsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("PurchasesAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("PurchasesAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("RentalCompensationIncomeAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("RentalCompensationIncomeAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("RentalDepositsLiabilityAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("RentalDepositsLiabilityAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("RentalRevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("RentalRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int?>("SalesReturnPeriodDays")
                         .HasColumnType("int");
@@ -281,20 +499,38 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("SalesReturnsAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("SalesReturnsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("SalesRevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SalesRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("TailoringAbsorbedLaborAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("TailoringAbsorbedLaborAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("TailoringAdvancesReceivedAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("TailoringAdvancesReceivedAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("TailoringCostOfRevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("TailoringCostOfRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("TailoringWipAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("TailoringWipAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -305,19 +541,117 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("WorkshopAbsorbedLaborAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("WorkshopAbsorbedLaborAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("WorkshopCostOfRevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("WorkshopCostOfRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("WorkshopWarrantyExpenseAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("WorkshopWarrantyExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("WorkshopWipAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("WorkshopWipAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "CogsAccountId");
+
+                    b.HasIndex("TenantId", "ContractAdvancesPaidAccountId");
+
+                    b.HasIndex("TenantId", "ContractAdvancesReceivedAccountId");
+
+                    b.HasIndex("TenantId", "ContractCostOfRevenueAccountId");
+
+                    b.HasIndex("TenantId", "ContractOtherDeductionsAccountId");
+
+                    b.HasIndex("TenantId", "ContractPenaltiesExpenseAccountId");
+
+                    b.HasIndex("TenantId", "ContractPenaltiesIncomeAccountId");
+
+                    b.HasIndex("TenantId", "ContractRetentionPayableAccountId");
+
+                    b.HasIndex("TenantId", "ContractRetentionReceivableAccountId");
+
+                    b.HasIndex("TenantId", "EndingInventoryAccountId");
+
+                    b.HasIndex("TenantId", "InputVatAccountId");
+
+                    b.HasIndex("TenantId", "InventoryAccountId");
+
+                    b.HasIndex("TenantId", "InventoryIssueAccountId");
+
+                    b.HasIndex("TenantId", "InventoryOpeningReceiptAccountId");
+
+                    b.HasIndex("TenantId", "InventoryProjectIssueAccountId");
+
+                    b.HasIndex("TenantId", "InventoryReceiptAccountId");
+
+                    b.HasIndex("TenantId", "InventoryShortageAccountId");
+
+                    b.HasIndex("TenantId", "InventorySurplusAccountId");
+
+                    b.HasIndex("TenantId", "OpeningInventoryAccountId");
+
+                    b.HasIndex("TenantId", "OutputExciseAccountId");
+
+                    b.HasIndex("TenantId", "OutputVatAccountId");
+
+                    b.HasIndex("TenantId", "ProjectAbsorbedCostAccountId");
+
+                    b.HasIndex("TenantId", "ProjectAccruedRentalAccountId");
+
+                    b.HasIndex("TenantId", "ProjectEquipmentCostAccountId");
+
+                    b.HasIndex("TenantId", "ProjectGoodsReceivedNotInvoicedAccountId");
+
+                    b.HasIndex("TenantId", "ProjectLaborCostAccountId");
+
+                    b.HasIndex("TenantId", "ProjectMaterialsWipAccountId");
+
+                    b.HasIndex("TenantId", "ProjectRentedEquipmentCostAccountId");
+
+                    b.HasIndex("TenantId", "PurchaseReturnsAccountId");
+
+                    b.HasIndex("TenantId", "PurchasesAccountId");
+
+                    b.HasIndex("TenantId", "RentalCompensationIncomeAccountId");
+
+                    b.HasIndex("TenantId", "RentalDepositsLiabilityAccountId");
+
+                    b.HasIndex("TenantId", "RentalRevenueAccountId");
+
+                    b.HasIndex("TenantId", "SalesReturnsAccountId");
+
+                    b.HasIndex("TenantId", "SalesRevenueAccountId");
+
+                    b.HasIndex("TenantId", "TailoringAbsorbedLaborAccountId");
+
+                    b.HasIndex("TenantId", "TailoringAdvancesReceivedAccountId");
+
+                    b.HasIndex("TenantId", "TailoringCostOfRevenueAccountId");
+
+                    b.HasIndex("TenantId", "TailoringWipAccountId");
+
+                    b.HasIndex("TenantId", "WorkshopAbsorbedLaborAccountId");
+
+                    b.HasIndex("TenantId", "WorkshopCostOfRevenueAccountId");
+
+                    b.HasIndex("TenantId", "WorkshopWarrantyExpenseAccountId");
+
+                    b.HasIndex("TenantId", "WorkshopWipAccountId");
 
                     b.ToTable("AccountingSettings");
                 });
@@ -699,6 +1033,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AccountName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -744,6 +1081,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.ToTable("BankReconciliation");
                 });
@@ -1083,6 +1422,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ReceivableAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ReceivableAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ReferenceNumber")
                         .HasColumnType("nvarchar(max)");
 
@@ -1113,6 +1455,9 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("RevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("RevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("ReviewRound")
                         .HasColumnType("int");
@@ -1234,6 +1579,10 @@ namespace ERP.Service.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantId", "FeasibilityStatus");
+
+                    b.HasIndex("TenantId", "ReceivableAccountId");
+
+                    b.HasIndex("TenantId", "RevenueAccountId");
 
                     b.HasIndex("TenantId", "TenderStatus");
 
@@ -4462,6 +4811,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reason")
                         .HasColumnType("nvarchar(max)");
 
@@ -4483,6 +4835,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "LoanNumber")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "PaymentAccountId");
 
                     b.ToTable("EmployeeLoan");
                 });
@@ -5047,6 +5401,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<Guid?>("CreditAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
@@ -5056,6 +5413,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ExpenseAccountCode")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid?>("ExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Hours")
                         .HasPrecision(18, 4)
@@ -5097,6 +5457,10 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("TenantId", "CreditAccountId");
+
+                    b.HasIndex("TenantId", "ExpenseAccountId");
+
                     b.HasIndex("TenantId", "EquipmentId", "Date");
 
                     b.ToTable("EquipmentLog");
@@ -5135,6 +5499,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<Guid?>("CreditAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -5150,6 +5517,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ExpenseAccountCode")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid?>("ExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("ExternalCost")
                         .HasPrecision(18, 4)
@@ -5225,6 +5595,10 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("TenantId", "CreditAccountId");
+
+                    b.HasIndex("TenantId", "ExpenseAccountId");
 
                     b.HasIndex("TenantId", "OrderNumber")
                         .IsUnique();
@@ -5724,6 +6098,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CogsAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CogsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("CostCenterId")
                         .HasColumnType("uniqueidentifier");
 
@@ -5762,6 +6139,9 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("InventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("InventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("InvoiceDiscount")
                         .HasPrecision(18, 4)
@@ -5892,6 +6272,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("RevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("RevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("SellerEmployeeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -5903,6 +6286,9 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("SettlementAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SettlementAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -5982,11 +6368,19 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.HasIndex("TenantId", "CogsAccountId");
+
+                    b.HasIndex("TenantId", "InventoryAccountId");
+
                     b.HasIndex("TenantId", "InvoiceNumber")
                         .IsUnique();
 
                     b.HasIndex("TenantId", "OriginalInvoiceId")
                         .HasFilter("[OriginalInvoiceId] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "RevenueAccountId");
+
+                    b.HasIndex("TenantId", "SettlementAccountId");
 
                     b.ToTable((string)null);
 
@@ -6074,6 +6468,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("RevenueAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("RevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -6152,6 +6549,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("TenantId", "RevenueAccountId");
 
                     b.ToTable((string)null);
 
@@ -6514,6 +6913,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AccountName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -6554,6 +6956,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("JournalEntryId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.HasIndex("TenantId", "CostCenterId");
 
@@ -7413,6 +7817,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<Guid?>("DebitAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("DeliveryNoteId")
                         .HasColumnType("uniqueidentifier");
 
@@ -7480,6 +7887,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("ContractId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "DebitAccountId");
 
                     b.HasIndex("TenantId", "DeliveryNoteId");
 
@@ -8352,6 +8761,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ExpenseAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -8388,6 +8800,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "ExpenseAccountId");
 
                     b.ToTable("PurchaseExpenseType");
                 });
@@ -8438,6 +8852,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ExpensedAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ExpensedAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("ExpensedAmount")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -8462,6 +8879,9 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("PaymentAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -8499,6 +8919,10 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("SupplierId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "ExpensedAccountId");
+
+                    b.HasIndex("TenantId", "PaymentAccountId");
 
                     b.HasIndex("TenantId", "VoucherNumber")
                         .IsUnique();
@@ -8648,6 +9072,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ExpenseAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("ExpenseAmount")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -8690,6 +9117,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("VoucherId");
+
+                    b.HasIndex("TenantId", "ExpenseAccountId");
 
                     b.ToTable("PurchaseLandedCostLine");
                 });
@@ -9712,6 +10141,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<Guid?>("RevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -9724,6 +10156,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "RevenueAccountId");
 
                     b.ToTable("RentalChargeType");
                 });
@@ -11179,6 +11613,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("AccrualId")
                         .HasColumnType("uniqueidentifier");
 
@@ -11230,6 +11667,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("AccrualId", "Revision")
                         .IsUnique()
                         .HasFilter("[Kind] IN (N'accrual', N'adjustment')");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.HasIndex("TenantId", "SupplierId", "CostCenterId");
 
@@ -13175,6 +13614,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PartyAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("PartyName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -13200,6 +13642,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("TreasuryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -13223,6 +13668,10 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("JournalEntryId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "PartyAccountId");
+
+                    b.HasIndex("TenantId", "TreasuryAccountId");
 
                     b.HasIndex("TenantId", "VoucherNumber")
                         .IsUnique();
@@ -13530,6 +13979,12 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<Guid?>("AssignedTechnicianId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BayId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("CancelReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -13618,6 +14073,12 @@ namespace ERP.Service.Data.Migrations
                     b.Property<Guid?>("PauseReasonId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("PlannedEndAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PlannedStartAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PlateSnapshot")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
@@ -13669,19 +14130,11 @@ namespace ERP.Service.Data.Migrations
                     b.Property<Guid?>("WarrantyId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid?>("AssignedTechnicianId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("BayId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime?>("PlannedEndAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("PlannedStartAt")
-                        .HasColumnType("datetime2");
-
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedTechnicianId");
+
+                    b.HasIndex("BayId");
 
                     b.HasIndex("CustomerId");
 
@@ -13705,10 +14158,6 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("TenantId", "Status");
 
                     b.HasIndex("TenantId", "VehicleId");
-
-                    b.HasIndex("AssignedTechnicianId");
-
-                    b.HasIndex("BayId");
 
                     b.ToTable("WorkOrder");
                 });
@@ -15008,19 +15457,13 @@ namespace ERP.Service.Data.Migrations
                     b.Property<int>("DefaultWarrantyMonths")
                         .HasColumnType("int");
 
+                    b.Property<int?>("FollowUpCallDays")
+                        .HasColumnType("int");
+
                     b.Property<bool>("RequireReceptionInspection")
                         .HasColumnType("bit");
 
                     b.Property<int>("ReservationHoldDays")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("FollowUpCallDays")
                         .HasColumnType("int");
 
                     b.Property<int?>("ServiceReminderKm")
@@ -15028,6 +15471,12 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<int?>("ServiceReminderMonths")
                         .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
@@ -15511,6 +15960,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("PaymentAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ReplacesLineId")
                         .HasColumnType("uniqueidentifier");
 
@@ -15567,6 +16019,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("SupplierId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "PaymentAccountId");
 
                     b.HasIndex("TenantId", "TammOperationId")
                         .IsUnique()
@@ -16401,21 +16855,36 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccruedChargesAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AddOnCostAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("AddOnCostAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AddOnRevenueAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AddOnRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("CarCogsAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CarCogsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("CarSalesRevenueAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("CarSalesRevenueAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -16424,9 +16893,15 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CustomerDepositsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("CustomerRechargeAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("CustomerRechargeAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("DepositCancellationPolicy")
                         .IsRequired()
@@ -16436,9 +16911,15 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ForfeitedDepositsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ImportCostsClearingAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ImportCostsClearingAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("MarginBasis")
                         .IsRequired()
@@ -16448,9 +16929,15 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PrepaidExpensesAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("PurchaseCancellationLossAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("PurchaseCancellationLossAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("RefundCustomerChargesOnReturn")
                         .HasColumnType("bit");
@@ -16470,9 +16957,15 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("SupplierClaimsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("TammWalletAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("TammWalletAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -16484,18 +16977,59 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("VehicleExpenseAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("VehicleInventoryAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("VehicleInventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("VehiclesInTransitAccount")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("VehiclesInTransitAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "AccruedChargesAccountId");
+
+                    b.HasIndex("TenantId", "AddOnCostAccountId");
+
+                    b.HasIndex("TenantId", "AddOnRevenueAccountId");
+
+                    b.HasIndex("TenantId", "CarCogsAccountId");
+
+                    b.HasIndex("TenantId", "CarSalesRevenueAccountId");
+
+                    b.HasIndex("TenantId", "CustomerDepositsAccountId");
+
+                    b.HasIndex("TenantId", "CustomerRechargeAccountId");
+
+                    b.HasIndex("TenantId", "ForfeitedDepositsAccountId");
+
+                    b.HasIndex("TenantId", "ImportCostsClearingAccountId");
+
+                    b.HasIndex("TenantId", "PrepaidExpensesAccountId");
+
+                    b.HasIndex("TenantId", "PurchaseCancellationLossAccountId");
+
+                    b.HasIndex("TenantId", "SupplierClaimsAccountId");
+
+                    b.HasIndex("TenantId", "TammWalletAccountId");
+
+                    b.HasIndex("TenantId", "VehicleExpenseAccountId");
+
+                    b.HasIndex("TenantId", "VehicleInventoryAccountId");
+
+                    b.HasIndex("TenantId", "VehiclesInTransitAccountId");
 
                     b.ToTable("CarShowroomSettings");
                 });
@@ -16794,6 +17328,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("AccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -16859,6 +17396,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
@@ -16932,6 +17471,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("PaymentMethodCode")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -16986,6 +17528,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "Number")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "PaymentAccountId");
 
                     b.ToTable("ImportCostAdvance");
                 });
@@ -17252,6 +17796,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("PaymentAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("datetime2");
 
@@ -17286,6 +17833,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "Number")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "PaymentAccountId");
 
                     b.ToTable("PrepaidExpense");
                 });
@@ -17450,6 +17999,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("TreasuryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("TreasuryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -17460,6 +18012,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "TreasuryAccountId");
 
                     b.ToTable("TammWalletTransaction");
                 });
@@ -17603,6 +18157,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("SiteInventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("SiteInventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -17686,6 +18243,8 @@ namespace ERP.Service.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantId", "PurchaseInvoiceId");
+
+                    b.HasIndex("TenantId", "SiteInventoryAccountId");
 
                     b.ToTable("Vehicle");
                 });
@@ -18051,6 +18610,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CashAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ClientReference")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -18058,6 +18620,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CounterAccountCode")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("CounterAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -18094,9 +18659,13 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("TenantId", "CashAccountId");
+
                     b.HasIndex("TenantId", "ClientReference")
                         .IsUnique()
                         .HasFilter("[ClientReference] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CounterAccountId");
 
                     b.ToTable("PosCashMovement");
                 });
@@ -19587,6 +20156,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("AccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AccountNumber")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -19689,6 +20261,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
@@ -20109,6 +20683,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("StandardCostVarianceAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -20118,6 +20695,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "StandardCostVarianceAccountId");
 
                     b.ToTable("CostingPolicy");
                 });
@@ -20253,6 +20832,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AdditionalNo")
                         .HasColumnType("nvarchar(max)");
 
@@ -20353,6 +20935,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
@@ -20955,6 +21539,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<Guid?>("CounterAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -21041,6 +21628,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("TenantId", "CounterAccountId");
+
                     b.HasIndex("TenantId", "VoucherNumber")
                         .IsUnique();
 
@@ -21074,6 +21663,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CounterAccountCode")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("CounterAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -21163,6 +21755,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("VoucherId");
+
+                    b.HasIndex("TenantId", "CounterAccountId");
 
                     b.HasIndex("TenantId", "ItemId");
 
@@ -21712,6 +22306,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("SettlementAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -21721,6 +22318,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "SettlementAccountId");
 
                     b.ToTable("PaymentGatewaySettings");
                 });
@@ -21749,6 +22348,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("LinkedAccountCode")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("LinkedAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("LinkedAccountName")
                         .IsRequired()
@@ -21788,6 +22390,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "LinkedAccountId");
 
                     b.ToTable("PaymentMethodItem");
                 });
@@ -22589,6 +23193,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ComponentProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -22635,6 +23242,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.ToTable("ProductComponent");
                 });
@@ -22803,6 +23412,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ComponentProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -22862,6 +23474,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("ProductionOrderId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.ToTable("ProductionOrderLine");
                 });
@@ -23090,6 +23704,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CounterAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CounterAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -23163,6 +23780,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("TenantId", "CounterAccountId");
 
                     b.HasIndex("TenantId", "SourceId")
                         .HasFilter("[SourceId] IS NOT NULL");
@@ -23446,6 +24065,9 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AdditionalNo")
                         .HasColumnType("nvarchar(max)");
 
@@ -23552,6 +24174,8 @@ namespace ERP.Service.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
@@ -24139,6 +24763,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CashAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CashAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -24146,14 +24773,23 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("CogsAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CogsAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("EndingInventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("EndingInventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("InventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("InventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsDefault")
                         .HasColumnType("bit");
@@ -24176,14 +24812,23 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("OpeningInventoryAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("OpeningInventoryAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Phone")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("SalesAccountCode")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("SalesAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ShortageAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ShortageAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -24191,6 +24836,9 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("SurplusAccountCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SurplusAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -24204,8 +24852,24 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("TenantId", "CashAccountId");
+
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "CogsAccountId");
+
+                    b.HasIndex("TenantId", "EndingInventoryAccountId");
+
+                    b.HasIndex("TenantId", "InventoryAccountId");
+
+                    b.HasIndex("TenantId", "OpeningInventoryAccountId");
+
+                    b.HasIndex("TenantId", "SalesAccountId");
+
+                    b.HasIndex("TenantId", "ShortageAccountId");
+
+                    b.HasIndex("TenantId", "SurplusAccountId");
 
                     b.ToTable("Warehouse");
                 });
@@ -24647,6 +25311,276 @@ namespace ERP.Service.Data.Migrations
                     b.ToTable("SalesReturnItem");
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Accounting.Account", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ParentAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Accounting.AccountingSettings", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CogsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractAdvancesPaidAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractAdvancesReceivedAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractCostOfRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractOtherDeductionsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractPenaltiesExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractPenaltiesIncomeAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractRetentionPayableAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContractRetentionReceivableAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EndingInventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InputVatAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryIssueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryOpeningReceiptAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryProjectIssueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryReceiptAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryShortageAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventorySurplusAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OpeningInventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OutputExciseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OutputVatAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectAbsorbedCostAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectAccruedRentalAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectEquipmentCostAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectGoodsReceivedNotInvoicedAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectLaborCostAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectMaterialsWipAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProjectRentedEquipmentCostAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PurchaseReturnsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PurchasesAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RentalCompensationIncomeAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RentalDepositsLiabilityAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RentalRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SalesReturnsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SalesRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TailoringAbsorbedLaborAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TailoringAdvancesReceivedAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TailoringCostOfRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TailoringWipAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkshopAbsorbedLaborAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkshopCostOfRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkshopWarrantyExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkshopWipAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Accounting.Agreement", b =>
                 {
                     b.HasOne("ERP.Core.Models.Shared.Customer", null)
@@ -24719,6 +25653,15 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Accounting.BankReconciliation", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Accounting.ChartTemplateAccount", b =>
                 {
                     b.HasOne("ERP.Core.Models.Accounting.ChartTemplate", null)
@@ -24748,6 +25691,18 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Shared.Supplier", null)
                         .WithMany()
                         .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ReceivableAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -25190,6 +26145,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.EmployeeLoanRepayment", b =>
@@ -25300,6 +26261,18 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("EquipmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CreditAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.EquipmentMaintenanceOrder", b =>
@@ -25313,6 +26286,18 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Shared.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CreditAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -25459,6 +26444,30 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CogsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SettlementAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.InvoiceItemBase", b =>
@@ -25476,6 +26485,12 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Shared.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -25544,6 +26559,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("JournalEntry");
                 });
@@ -25679,6 +26700,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DebitAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.ProjectMaterialIssueLine", b =>
@@ -25777,11 +26804,32 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Accounting.PurchaseExpenseType", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Accounting.PurchaseLandedCost", b =>
                 {
                     b.HasOne("ERP.Core.Models.Shared.Supplier", null)
                         .WithMany()
                         .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ExpensedAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -25826,6 +26874,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("VoucherId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Voucher");
                 });
@@ -26023,6 +27077,15 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Accounting.RentalContractLine", null)
                         .WithMany()
                         .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Accounting.RentalChargeType", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -26341,6 +27404,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("AccrualId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.SiteReportItemAttachment", b =>
@@ -26763,6 +27832,18 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PartyAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TreasuryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.VoucherAllocation", b =>
@@ -26825,6 +27906,16 @@ namespace ERP.Service.Data.Migrations
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.WorkOrder", b =>
                 {
+                    b.HasOne("ERP.Core.Models.Accounting.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedTechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.WorkshopBay", null)
+                        .WithMany()
+                        .HasForeignKey("BayId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Core.Models.Shared.Customer", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -26862,16 +27953,6 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WarrantyId")
                         .OnDelete(DeleteBehavior.Restrict);
-                    b.HasOne("ERP.Core.Models.Accounting.Employee", null)
-                        .WithMany()
-                        .HasForeignKey("AssignedTechnicianId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("ERP.Core.Models.Accounting.WorkshopBay", null)
-                        .WithMany()
-                        .HasForeignKey("BayId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.WorkOrderDamageMark", b =>
@@ -27105,29 +28186,6 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopReception", b =>
-                {
-                    b.HasOne("ERP.Core.Models.Shared.Customer", null)
-                        .WithMany()
-                        .HasForeignKey("CustomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("ERP.Core.Models.Shared.Warehouse", null)
-                        .WithMany()
-                        .HasForeignKey("WarehouseId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopServiceDefinition", b =>
-                {
-                    b.HasOne("ERP.Core.Models.Shared.Product", null)
-                        .WithMany()
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopAppointment", b =>
                 {
                     b.HasOne("ERP.Core.Models.Accounting.WorkshopBay", null)
@@ -27155,7 +28213,6 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WorkOrderId")
                         .OnDelete(DeleteBehavior.Restrict);
-
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopBay", b =>
@@ -27164,7 +28221,6 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict);
-
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopFollowUp", b =>
@@ -27190,7 +28246,29 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WorkOrderId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
 
+            modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopReception", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Shared.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Shared.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopServiceDefinition", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Shared.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.WorkshopSettings", b =>
@@ -27273,6 +28351,12 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Shared.Supplier", null)
                         .WithMany()
                         .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -27368,6 +28452,105 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.CarShowroom.CarShowroomSettings", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccruedChargesAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AddOnCostAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AddOnRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CarCogsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CarSalesRevenueAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerDepositsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerRechargeAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ForfeitedDepositsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ImportCostsClearingAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PrepaidExpensesAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PurchaseCancellationLossAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SupplierClaimsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TammWalletAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VehicleExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VehicleInventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VehiclesInTransitAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.CarShowroom.CarTrim", b =>
                 {
                     b.HasOne("ERP.Core.Models.CarShowroom.CarModel", null)
@@ -27384,6 +28567,15 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("TrimId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.CarShowroom.ExpenseType", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.CarShowroom.ImportCostAdvance", b =>
@@ -27403,6 +28595,12 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Shared.Supplier", null)
                         .WithMany()
                         .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -27470,6 +28668,12 @@ namespace ERP.Service.Data.Migrations
                         .WithMany()
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.CarShowroom.PrepaidExpenseAmortization", b =>
@@ -27488,6 +28692,15 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.CarShowroom.Vehicle", null)
                         .WithMany()
                         .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.CarShowroom.TammWalletTransaction", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TreasuryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -27526,6 +28739,12 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.CarShowroom.CarYearModel", null)
                         .WithMany()
                         .HasForeignKey("YearId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SiteInventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.OwnsOne("ERP.Core.Models.CarShowroom.VehiclePdiChecklist", "PdiChecklist", b1 =>
@@ -27624,6 +28843,18 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("ShiftId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CashAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CounterAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.POS.PosHeldCart", b =>
@@ -27821,6 +29052,15 @@ namespace ERP.Service.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Shared.BankEntity", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Shared.BatchStock", b =>
                 {
                     b.HasOne("ERP.Core.Models.Shared.ItemBatch", null)
@@ -27840,6 +29080,24 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Shared.CostingPolicy", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "StandardCostVarianceAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Shared.Customer", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Shared.CustomerDeliveryLocation", b =>
@@ -27880,6 +29138,15 @@ namespace ERP.Service.Data.Migrations
                     b.Navigation("InventoryCount");
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Shared.InventoryVoucher", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CounterAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Shared.InventoryVoucherLine", b =>
                 {
                     b.HasOne("ERP.Core.Models.Shared.Product", null)
@@ -27893,6 +29160,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("VoucherId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CounterAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Voucher");
                 });
@@ -27923,6 +29196,24 @@ namespace ERP.Service.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Shared.PaymentGatewaySettings", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SettlementAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Shared.PaymentMethodItem", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "LinkedAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Shared.ProductComponent", b =>
                 {
                     b.HasOne("ERP.Core.Models.Shared.Product", null)
@@ -27935,6 +29226,12 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Shared.ProductUnit", b =>
@@ -27970,6 +29267,12 @@ namespace ERP.Service.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Order");
                 });
 
@@ -27995,6 +29298,12 @@ namespace ERP.Service.Data.Migrations
                     b.HasOne("ERP.Core.Models.Shared.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CounterAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -28041,6 +29350,15 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("StockTransferId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Shared.Supplier", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Shared.SupportTicket", b =>
@@ -28221,6 +29539,54 @@ namespace ERP.Service.Data.Migrations
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CashAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CogsAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EndingInventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OpeningInventoryAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SalesAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ShortageAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP.Core.Models.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SurplusAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Shared.WarehouseStock", b =>

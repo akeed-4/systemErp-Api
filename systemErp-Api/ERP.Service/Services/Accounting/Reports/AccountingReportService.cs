@@ -12,7 +12,8 @@ public class AccountingReportService : IAccountingReportService
     private readonly ErpDbContext _db;
     public AccountingReportService(ErpDbContext db) => _db = db;
 
-    private IQueryable<JournalEntryLine> Lines => _db.Set<JournalEntryLine>().AsNoTracking();
+    /// <summary>سطور القيود برمز الحساب الحالي (الربط بالمعرّف؛ رمز السطر لقطة تاريخية).</summary>
+    private IQueryable<JournalEntryLine> Lines => LedgerLines.Current(_db);
     private IQueryable<JournalEntry> Entries => _db.Set<JournalEntry>().AsNoTracking();
     private IQueryable<Account> Accounts => _db.Set<Account>().AsNoTracking();
 
@@ -197,7 +198,8 @@ public class AccountingReportService : IAccountingReportService
     }
 
     /// <summary>الحسابات الطرفية (لا أبناء لها): أرصدتها وحدها تُجمع حتى لا يُحسب الرصيد مرتين.</summary>
-    private IQueryable<Account> Leaves() => Accounts.Where(a => !Accounts.Any(c => c.ParentCode == a.Code));
+    /// <summary>حسابات الحركة: لا أبناء لها في الشجرة الفعلية (ParentAccountId).</summary>
+    private IQueryable<Account> Leaves() => Accounts.Where(a => !Accounts.Any(c => c.ParentAccountId == a.Id));
 
     public async Task<FinancialSummaryDto> GetFinancialSummaryAsync(CancellationToken ct = default)
     {
@@ -228,18 +230,35 @@ public class AccountingReportService : IAccountingReportService
         string outputVatCode = posting.OutputVat(), inputVatCode = posting.InputVat();
         // النقدية بسلسلة الآباء (الصناديق والبنوك وفروعهما)، لا ببداية الرمز
         var cash = (await TreasuryAccounts.LoadAsync(_db, ct)).CashCodes();
-        var under = await Leaves().GroupBy(a => 1).Select(g => new
+        // التصنيف والانتماء بالشجرة الفعلية والتصنيف المستقل، لا ببداية الرمز (docs/accountid-migration، المرحلة 5)
+        var chart = await Accounts.ToListAsync(ct);
+        var sections = AccountSections.Resolve(chart);
+        var byId = chart.ToDictionary(a => a.Id);
+        var byCode = chart.ToDictionary(a => a.Code);
+        var parentIds = chart.Where(a => a.ParentAccountId != null).Select(a => a.ParentAccountId!.Value).ToHashSet();
+        Guid? IdOf(string code) => byCode.TryGetValue(code, out var a) ? a.Id : null;
+        bool Within(Account a, Guid? root)
         {
-            Opex = g.Sum(a => a.Code.StartsWith("52") ? a.Balance : 0m),
-            OutputVat = g.Sum(a => a.Code.StartsWith(outputVatCode) ? a.Balance : 0m),
-            InputVat = g.Sum(a => a.Code.StartsWith(inputVatCode) ? a.Balance : 0m),
-            Banks = g.Sum(a => cash.Contains(a.Code) ? a.Balance : 0m), // الصناديق والبنوك
-            Receivables = g.Sum(a => a.Code.StartsWith(DefaultAccounts.Receivables) ? a.Balance : 0m),
-            Payables = g.Sum(a => a.Code.StartsWith(DefaultAccounts.Payables) ? a.Balance : 0m),
-        }).FirstOrDefaultAsync(ct);
+            var seen = new HashSet<Guid>();
+            for (var c = a; root != null && c != null && seen.Add(c.Id); c = c.ParentAccountId is { } p ? byId.GetValueOrDefault(p) : null)
+                if (c.Id == root) return true;
+            return false;
+        }
+        Guid? outputVatId = IdOf(outputVatCode), inputVatId = IdOf(inputVatCode);
+        Guid? receivablesId = IdOf(SystemAccounts.Code(_db, DefaultAccounts.Receivables)), payablesId = IdOf(SystemAccounts.Code(_db, DefaultAccounts.Payables));
+        var leaves = chart.Where(a => !parentIds.Contains(a.Id)).ToList();
+        var under = new
+        {
+            Opex = leaves.Where(a => sections[a.Id] == AccountStatementSection.OperatingExpense).Sum(a => a.Balance),
+            OutputVat = leaves.Where(a => Within(a, outputVatId)).Sum(a => a.Balance),
+            InputVat = leaves.Where(a => Within(a, inputVatId)).Sum(a => a.Balance),
+            Banks = leaves.Where(a => cash.Contains(a.Code)).Sum(a => a.Balance), // الصناديق والبنوك
+            Receivables = leaves.Where(a => Within(a, receivablesId)).Sum(a => a.Balance),
+            Payables = leaves.Where(a => Within(a, payablesId)).Sum(a => a.Balance),
+        };
 
-        var opex = under?.Opex ?? 0;
-        var outputVat = under?.OutputVat ?? 0; var inputVat = under?.InputVat ?? 0;
+        var opex = under.Opex;
+        var outputVat = under.OutputVat; var inputVat = under.InputVat;
         var inventory = await _db.Set<Product>().AsNoTracking().SumAsync(p => p.CurrentStock * p.AverageCost, ct);
 
         return new FinancialStatsDto
@@ -536,7 +555,7 @@ public class AccountingReportService : IAccountingReportService
             _ => entries,
         };
         return await EntityLoader.LoadRowsAsync(
-            from l in _db.Set<JournalEntryLine>().AsNoTracking()
+            from l in Lines
             join e in entries on l.JournalEntryId equals e.Id
             join c in CostCenters on l.CostCenterId equals (Guid?)c.Id into center
             from c in center.DefaultIfEmpty()

@@ -60,12 +60,12 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         {
             if (!isGroup && await Db.Set<Account>().AnyAsync(a => a.ParentCode == existing.Code, ct))
                 throw new ConflictException(Messages.AccountWithChildrenMustBeGroup);
-            if (isGroup && !existing.IsGroup && await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountCode == existing.Code, ct))
+            if (isGroup && !existing.IsGroup && await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId == existing.Id, ct))
                 throw new ConflictException(Messages.AccountWithEntriesCannotBeGroup);
         }
 
         if (existing != null && existing.Code != dto.Code
-            && await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountCode == existing.Code, ct))
+            && await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId == existing.Id, ct))
             throw new ConflictException(Messages.CannotChangeCodeOfAccountWithEntries);
         // حساب عميل/مورد/بنك: تغيير رمزه أو أبيه يغيّر هوية الارتباط، فيُسمح به بلا تاريخ فقط وداخل مجموعة الكيان
         if (existing != null && (existing.Code != dto.Code || existing.ParentCode != dto.ParentCode)
@@ -189,6 +189,8 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         var original = Db.Entry(entity).OriginalValues;
         entity.Balance = original.GetValue<decimal>(nameof(Account.Balance));
         entity.IsSystem = original.GetValue<bool>(nameof(Account.IsSystem));
+        // التصنيف غير المرسَل يبقى كما هو (لا يمسحه نموذج لا يعرضه)
+        if (dto.StatementSection == null) entity.StatementSection = original.GetValue<AccountStatementSection?>(nameof(Account.StatementSection));
         entity.LinkedEntityType = original.GetValue<LinkedEntityType?>(nameof(Account.LinkedEntityType));
         entity.LinkedEntityId = original.GetValue<Guid?>(nameof(Account.LinkedEntityId));
         // رمز حساب الكيان تغيّر (بعد التحقق في ValidateAsync): يتبعه رمز الحساب على الكيان فلا ينقطع الارتباط
@@ -255,7 +257,7 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         if (entity.IsSystem) throw new ConflictException(Messages.CannotDeleteSystemAccount);
         if (await Db.Set<Account>().AnyAsync(a => a.ParentCode == entity.Code, ct))
             throw new ConflictException(Messages.CannotDeleteAccountWithChildren);
-        if (await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountCode == entity.Code, ct))
+        if (await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId == entity.Id, ct))
             throw new ConflictException(Messages.CannotDeleteAccountWithEntries);
         if (entity.LinkedEntityType is LinkedEntityType.FixedAsset)
             throw new ConflictException(Messages.AccountLinkedToFixedAsset);
@@ -339,11 +341,11 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
 
         var groupCode = type switch
         {
-            LinkedEntityType.Customer => DefaultAccounts.Receivables,
-            LinkedEntityType.Supplier => DefaultAccounts.Payables,
+            LinkedEntityType.Customer => SystemAccounts.Code(Db, DefaultAccounts.Receivables),
+            LinkedEntityType.Supplier => SystemAccounts.Code(Db, DefaultAccounts.Payables),
             // البنوك (110)، أو 111 قبل فصلها أو مع تعارض الرمز 110 (TreasuryAccounts)
             LinkedEntityType.Bank => await TreasuryAccounts.BanksGroupAsync(Db, ct),
-            LinkedEntityType.Warehouse => DefaultAccounts.InventoryGroup,
+            LinkedEntityType.Warehouse => SystemAccounts.Code(Db, DefaultAccounts.InventoryGroup),
             _ => throw new ValidationFailedException(Messages.EntityTypeNotSupportedForAutoAccount),
         };
         var group = await Db.Set<Account>().FirstOrDefaultAsync(a => a.Code == groupCode, ct)
@@ -408,7 +410,7 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         var id = await Db.Set<Account>().Where(a => a.Code == code).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
         if (id == null) return false;
         if (await Db.Set<Account>().AnyAsync(a => a.ParentCode == code, ct)) return true; // تجميعي أصلاً
-        if (await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountCode == code, ct)) return false;
+        if (await Db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId == id, ct)) return false;
         if (await Db.Set<FixedAsset>().AnyAsync(a => a.AssetAccountId == id || a.AccumulatedDepreciationAccountId == id || a.DepreciationExpenseAccountId == id, ct))
             return false;
         if (await Db.Set<PaymentMethodItem>().AnyAsync(p => p.LinkedAccountCode == code, ct)) return false;

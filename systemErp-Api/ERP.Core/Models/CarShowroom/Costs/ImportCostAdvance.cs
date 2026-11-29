@@ -44,6 +44,8 @@ public class ImportCostAdvance : BaseEntity
     /// <summary>طريقة الدفع (جدول طرق الدفع)، وحسابها المرتبط الذي يُقيَّد دائناً.</summary>
     public string PaymentMethodCode { get; set; } = string.Empty;
     public string PaymentAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل PaymentAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? PaymentAccountId { get; set; }
 
     /// <summary>المسوّى بعملة المستند (قبل الضريبة) وبالعملة الأساسية (من التكلفة)، من السندات المعتمدة.</summary>
     public decimal SettledAmount { get; set; }

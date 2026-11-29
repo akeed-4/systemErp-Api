@@ -2,20 +2,19 @@ namespace ERP.Service.Services.Accounting;
 
 /// <summary>
 /// قاعدة واحدة لمجموعة تكلفة المبيعات (قائمة الدخل، أداء مراكز التكلفة، إعدادات الجرد الدوري وتهيئة حساباته):
-/// حساب مصروف رقمه تحت 51 (كما صُنِّف دائماً)، أو داخل المجموعة الأب لحساب تكلفة البضاعة المباعة الفعّال (شجرة بترقيم آخر).
+/// حساب مصروف مصنَّف تكلفة مبيعات (صراحةً أو بأبيه، كان: تحت 51)، أو داخل المجموعة الأب لحساب تكلفة البضاعة المباعة الفعّال (شجرة بترقيم آخر).
 /// وحسابات الجرد الدوري المحددة في الإعدادات تُعرض في تكلفة المبيعات أياً كان نوعها التاريخي (لا تظهر إيراداً ولا مصروفاً تشغيلياً).
 /// </summary>
 internal static class CostOfSales
 {
-    public const string DefaultGroup = "51";
-
     /// <summary>أب حساب تكلفة البضاعة المباعة الفعّال، أو null إن لم يوجد في الشجرة.</summary>
     public static string? Group(AccountingSettings s, Func<string, string?> parentOf) => parentOf(s.Cogs());
 
-    public static bool Contains(string code, AccountCategory type, Func<string, string?> parentOf, string? group)
+    /// <param name="sectionOf">التصنيف الصريح للرمز (Account.StatementSection)؛ المصنَّف «تكلفة مبيعات» بنفسه أو بأبيه منها (لا ببداية الرمز).</param>
+    public static bool Contains(string code, AccountCategory type, Func<string, string?> parentOf, string? group, Func<string, AccountStatementSection?> sectionOf)
     {
         if (type != AccountCategory.Expense) return false;
-        if (code.StartsWith(DefaultGroup, StringComparison.Ordinal)) return true;
+        if (AccountSections.Resolve(code, type, sectionOf, parentOf) == AccountStatementSection.CostOfSales) return true;
         if (group == null) return false;
         for (var c = parentOf(code); c != null; c = parentOf(c))
             if (c == group) return true;

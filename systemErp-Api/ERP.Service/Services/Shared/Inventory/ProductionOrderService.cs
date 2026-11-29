@@ -328,13 +328,13 @@ public class ProductionOrderService : IProductionOrderService
         Add(productAccount, productValue, $"منتج تام {order.ProductName}");
         Add(materialsAccount, -order.MaterialsCost, "مواد أولية مصروفة للتصنيع");
         foreach (var group in order.Lines.Where(l => l.Kind != ProductionLineKinds.Material && l.TotalCost != 0)
-                     .GroupBy(l => l.AccountCode ?? DefaultAccounts.AppliedManufacturingCosts))
+                     .GroupBy(l => l.AccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.AppliedManufacturingCosts)))
             Add(group.Key, -group.Sum(l => l.TotalCost), string.Join("، ", group.Select(l => l.Name).Distinct()));
         var difference = lines.Sum(l => l.Debit - l.Credit);
         if (difference != 0)
         {
             var configured = await _db.Set<CostingPolicy>().AsNoTracking().Select(p => p.StandardCostVarianceAccountCode).FirstOrDefaultAsync(ct);
-            Add(string.IsNullOrWhiteSpace(configured) ? DefaultAccounts.InventoryAdjustment : configured.Trim(), -difference, "فرق تكلفة التصنيع");
+            Add(string.IsNullOrWhiteSpace(configured) ? SystemAccounts.Code(_db, DefaultAccounts.InventoryAdjustment) : configured.Trim(), -difference, "فرق تكلفة التصنيع");
         }
         if (lines.Count == 0) return null;
         await DefaultAccounts.EnsureAsync(_db, ct, lines.Select(l => l.AccountCode).Distinct().ToArray());

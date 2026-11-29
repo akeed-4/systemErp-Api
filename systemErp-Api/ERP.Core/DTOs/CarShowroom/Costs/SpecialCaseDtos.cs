@@ -66,6 +66,8 @@ public class CreatePrepaidExpenseDto
     public Guid? SupplierId { get; set; }
     /// <summary>حساب الدفع (بنك/صندوق/رصيد تم) إن لم يكن لمورد.</summary>
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     /// <summary>طريقة الدفع المختارة (جدول طرق الدفع): حسابها المرتبط يُقدَّم على PaymentAccountCode.</summary>
     public string? PaymentMethodCode { get; set; }
 }
@@ -94,6 +96,8 @@ public class PrepaidExpenseDto
     public decimal RemainingAmount => TotalAmount - AmortizedAmount;
     public Guid? SupplierId { get; set; }
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     public PrepaidExpenseStatus Status { get; set; }
     public Guid? JournalEntryId { get; set; }
     public List<PrepaidExpenseAmortizationDto> Amortizations { get; set; } = new();

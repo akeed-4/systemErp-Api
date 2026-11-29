@@ -44,6 +44,8 @@ public class AdditionalChargeLine : BaseEntity
 
     /// <summary>حساب الدفع (بنك/صندوق) لمصروف دُفع نقداً بلا مورد. فارغ بلا مورد = يُقيَّد على حساب المستحقات.</summary>
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل PaymentAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? PaymentAccountId { get; set; }
     public Guid? SupplierId { get; set; }
     public string? SupplierName { get; set; }
     public string? SupplierInvoiceNumber { get; set; }

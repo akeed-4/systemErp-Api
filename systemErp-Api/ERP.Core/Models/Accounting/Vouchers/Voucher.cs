@@ -22,7 +22,11 @@ public class Voucher : BaseEntity, IScopedRecord
     
     public string PartyName { get; set; } = string.Empty;
     public string PartyAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل PartyAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? PartyAccountId { get; set; }
     public string TreasuryAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل TreasuryAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? TreasuryAccountId { get; set; }
     
     public string PaymentMethod { get; set; } = "cash";
     /// <summary>رمز طريقة الدفع المختارة (جدول طرق الدفع)؛ حساب الخزينة ونوع الدفع منها. فارغ = سند قديم بحسابه المرسل.</summary>

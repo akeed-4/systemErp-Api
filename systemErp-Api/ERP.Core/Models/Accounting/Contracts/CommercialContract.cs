@@ -80,7 +80,11 @@ public class CommercialContract : BaseEntity, IScopedRecord, IPartyDocument
     public decimal RemainingBalance { get; set; }
 
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل RevenueAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string? ReceivableAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل ReceivableAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? ReceivableAccountId { get; set; }
     public string? Notes { get; set; }
     /// <summary>بيانات المشروع (عقود المقاولات).</summary>
     public string? ProjectName { get; set; }

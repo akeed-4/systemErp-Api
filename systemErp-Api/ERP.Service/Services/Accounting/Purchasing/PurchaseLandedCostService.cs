@@ -238,7 +238,7 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
             if (!type.CapitalizeToItemCost)
             {
                 (line.ExpenseAmount, line.CostAmount) = (line.CostAmount, 0);
-                line.ExpenseAccountCode = type.ExpenseAccountCode ?? DefaultAccounts.PurchaseFreightExpense;
+                line.ExpenseAccountCode = type.ExpenseAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.PurchaseFreightExpense);
             }
             if (line.CostAmount > 0)
             {
@@ -482,7 +482,7 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
 
         var cost = sign * v.BaseCostTotal;
         decimal inventory = 0, expensed = 0;
-        var expensedAccount = effect.Method is CostingMethod.Standard or CostingMethod.LastPurchase ? DefaultAccounts.PurchasePriceVariance : accounts.Cogs();
+        var expensedAccount = effect.Method is CostingMethod.Standard or CostingMethod.LastPurchase ? SystemAccounts.Code(_db, DefaultAccounts.PurchasePriceVariance) : accounts.Cogs();
         if (accounts.IsPeriodic(date))
         {
             // الدوري: لا يُمس حساب المخزون داخل الفترة، والتكلفة المحمَّلة مشتريات تظهر في بضاعة آخر المدة
@@ -502,7 +502,7 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
         }
         // أنواع لا تدخل التكلفة: كل سطر على حساب مصروفه، في القيد نفسه (الجرد الدوري أيضاً: مصروف الفترة لا مشتريات)
         foreach (var line in v.Lines.Where(l => l.ExpenseAmount != 0))
-            Add(line.ExpenseAccountCode ?? DefaultAccounts.PurchaseFreightExpense, sign * line.ExpenseAmount);
+            Add(line.ExpenseAccountCode ?? SystemAccounts.Code(_db, DefaultAccounts.PurchaseFreightExpense), sign * line.ExpenseAmount);
         if (v.BaseInputVat > 0) Add(accounts.InputVat(), sign * v.BaseInputVat);
         var payable = v.Lines.Sum(l => l.BaseAmount + l.BaseVatAmount);
         var payee = v.Payee switch
@@ -511,7 +511,7 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
             PurchaseCostPayee.PaymentAccount => v.PaymentAccountCode,
             _ => null,
         };
-        Add(string.IsNullOrWhiteSpace(payee) ? DefaultAccounts.AccruedLandedCosts : payee, -sign * payable);
+        Add(string.IsNullOrWhiteSpace(payee) ? SystemAccounts.Code(_db, DefaultAccounts.AccruedLandedCosts) : payee, -sign * payable);
 
         var lines = amounts.Where(a => a.Value != 0)
             .Select(a => a.Value > 0 ? new PostingLine(a.Key, a.Value, 0) : new PostingLine(a.Key, 0, -a.Value)).ToList();

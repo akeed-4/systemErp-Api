@@ -10,21 +10,53 @@ public class CarShowroomSettingsDto
     public DepositCancellationPolicy DepositCancellationPolicy { get; set; } = DepositCancellationPolicy.Refund;
     public bool RefundCustomerChargesOnReturn { get; set; }
     public string? VehicleInventoryAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (VehicleInventoryAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? VehicleInventoryAccountId { get; set; }
     public string? VehiclesInTransitAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (VehiclesInTransitAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? VehiclesInTransitAccountId { get; set; }
     public string? CarSalesRevenueAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (CarSalesRevenueAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CarSalesRevenueAccountId { get; set; }
     public string? CarCogsAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (CarCogsAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CarCogsAccountId { get; set; }
     public string? AccruedChargesAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (AccruedChargesAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccruedChargesAccountId { get; set; }
     public string? TammWalletAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (TammWalletAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? TammWalletAccountId { get; set; }
     public string? CustomerRechargeAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (CustomerRechargeAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CustomerRechargeAccountId { get; set; }
     public string? AddOnRevenueAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (AddOnRevenueAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AddOnRevenueAccountId { get; set; }
     public string? AddOnCostAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (AddOnCostAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AddOnCostAccountId { get; set; }
     public string? VehicleExpenseAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (VehicleExpenseAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? VehicleExpenseAccountId { get; set; }
     public string? CustomerDepositsAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (CustomerDepositsAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CustomerDepositsAccountId { get; set; }
     public string? PrepaidExpensesAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (PrepaidExpensesAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PrepaidExpensesAccountId { get; set; }
     public string? PurchaseCancellationLossAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (PurchaseCancellationLossAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PurchaseCancellationLossAccountId { get; set; }
     public string? SupplierClaimsAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (SupplierClaimsAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? SupplierClaimsAccountId { get; set; }
     public string? ForfeitedDepositsAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (ForfeitedDepositsAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ForfeitedDepositsAccountId { get; set; }
     public string? ImportCostsClearingAccount { get; set; }
+    /// <summary>المرجع الثابت للحساب (ImportCostsClearingAccount رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ImportCostsClearingAccountId { get; set; }
 }
 
 public class TammWalletTopUpDto
@@ -56,6 +88,8 @@ public class TammWalletTransactionDto
     public TammWalletTransactionType Type { get; set; }
     public decimal Amount { get; set; }
     public string? TreasuryAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (TreasuryAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? TreasuryAccountId { get; set; }
     public Guid? TammOperationId { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }

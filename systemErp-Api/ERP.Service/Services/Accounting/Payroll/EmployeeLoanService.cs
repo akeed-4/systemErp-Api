@@ -48,7 +48,7 @@ public class EmployeeLoanService : IEmployeeLoanService
             if (employee.Status != EmployeeStatuses.Active) throw new ValidationFailedException(Messages.LoanEmployeeNotActive);
 
             r.PaymentAccountCode = await PaymentMethodRules.AccountForAsync(_db, r.PaymentMethodCode, r.PaymentAccountCode, token);
-            var paymentAccount = string.IsNullOrWhiteSpace(r.PaymentAccountCode) ? DefaultAccounts.Cash : r.PaymentAccountCode.Trim();
+            var paymentAccount = string.IsNullOrWhiteSpace(r.PaymentAccountCode) ? SystemAccounts.Code(_db, DefaultAccounts.Cash) : r.PaymentAccountCode.Trim();
             await DefaultAccounts.EnsureAsync(_db, token, DefaultAccounts.EmployeeLoans);
             if (!await _db.Set<Account>().AnyAsync(a => a.Code == paymentAccount, token))
                 throw new ValidationFailedException(Messages.LoanPaymentAccountNotFound);
@@ -68,7 +68,7 @@ public class EmployeeLoanService : IEmployeeLoanService
             var posted = await _posting.PostAsync(new GenericPostingRequest
             {
                 Date = loan.Date, Description = note, SourceType = SourceType, SourceId = loan.Id, SourceNumber = loan.LoanNumber,
-                Lines = new() { new(DefaultAccounts.EmployeeLoans, loan.Amount, 0, note), new(paymentAccount, 0, loan.Amount, note) },
+                Lines = new() { new(SystemAccounts.Code(_db, DefaultAccounts.EmployeeLoans), loan.Amount, 0, note), new(paymentAccount, 0, loan.Amount, note) },
             }, token);
             loan.JournalEntryId = posted.JournalEntryId;
             await _db.SaveChangesAsync(token);

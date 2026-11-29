@@ -28,6 +28,8 @@ public class ExpenseType : BaseEntity
     public bool ShowToCustomer { get; set; }
     /// <summary>الحساب المحاسبي المرتبط (كود من شجرة الحسابات)؛ فارغ = حساب الإعدادات الافتراضي.</summary>
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل AccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? AccountId { get; set; }
     /// <summary>نوع مزروع من النظام: يُعدَّل ويُعطَّل ولا يُحذف.</summary>
     public bool IsSystem { get; set; }
     public bool IsActive { get; set; } = true;

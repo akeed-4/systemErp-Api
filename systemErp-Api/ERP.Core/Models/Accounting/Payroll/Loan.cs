@@ -21,6 +21,8 @@ public class EmployeeLoan : BaseEntity
     public string? Reason { get; set; }
     /// <summary>حساب الصرف (صندوق أو بنك) الذي خرجت منه السلفة.</summary>
     public string PaymentAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل PaymentAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? PaymentAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
 }
 

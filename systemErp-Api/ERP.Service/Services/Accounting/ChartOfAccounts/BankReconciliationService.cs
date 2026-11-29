@@ -35,19 +35,19 @@ public class BankReconciliationService : IBankReconciliationService
     }
 
     /// <summary>حركات الحساب المرحّلة حتى تاريخ الكشف (شاملاً اليوم).</summary>
-    private IQueryable<JournalEntryLine> LinesThrough(string accountCode, DateTime statementDate)
+    private IQueryable<JournalEntryLine> LinesThrough(Guid accountId, DateTime statementDate)
     {
         var end = statementDate.Date.AddDays(1);
         return from l in _db.Set<JournalEntryLine>()
                join e in _db.Set<JournalEntry>() on l.JournalEntryId equals e.Id
-               where l.AccountCode == accountCode && e.Date < end && e.Status == JournalEntryStatus.Posted
+               where l.AccountId == accountId && e.Date < end && e.Status == JournalEntryStatus.Posted
                select l;
     }
 
     public async Task<BankReconciliationWorksheetDto> GetWorksheetAsync(string accountCode, DateTime statementDate, CancellationToken ct = default)
     {
         var account = await BankAccountAsync(accountCode, ct);
-        var lines = LinesThrough(account.Code, statementDate).AsNoTracking();
+        var lines = LinesThrough(account.Id, statementDate).AsNoTracking();
         var open = await (from l in lines.Where(l => l.BankReconciliationId == null)
                           join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
                           orderby e.Date, e.EntryNumber
@@ -75,7 +75,7 @@ public class BankReconciliationService : IBankReconciliationService
                 .OrderByDescending(b => b.StatementDate).Select(b => (DateTime?)b.StatementDate).FirstOrDefaultAsync(token);
             if (last.HasValue && date <= last.Value) throw new ConflictException(string.Format(Messages.StatementDateNotAfterLast, last.Value.ToString("yyyy-MM-dd")));
 
-            var all = await LinesThrough(account.Code, date).ToListAsync(token);
+            var all = await LinesThrough(account.Id, date).ToListAsync(token);
             var selectedIds = r.LineIds.ToHashSet();
             var selected = all.Where(l => l.BankReconciliationId == null && selectedIds.Contains(l.Id)).ToList();
             if (selected.Count != selectedIds.Count) throw new ValidationFailedException(Messages.ReconciliationLinesInvalid);

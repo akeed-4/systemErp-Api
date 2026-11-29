@@ -44,7 +44,11 @@ public partial class CreateCommercialContractDto
     public decimal TotalCollected { get; set; }
     public decimal RemainingBalance { get; set; }
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (RevenueAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string? ReceivableAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ReceivableAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ReceivableAccountId { get; set; }
     public string? Notes { get; set; }
     public string? ProjectName { get; set; }
     public string? ProjectNameEn { get; set; }

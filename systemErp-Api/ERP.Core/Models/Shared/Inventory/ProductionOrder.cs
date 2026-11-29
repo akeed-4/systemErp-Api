@@ -61,6 +61,8 @@ public class ProductionOrderLine : BaseEntity
     public decimal TotalCost { get; set; }
     /// <summary>الحساب الدائن للخدمة والمصروف المحمَّل (الفارغ = تكاليف التصنيع المحمّلة).</summary>
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل AccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? AccountId { get; set; }
     public int SortOrder { get; set; }
 
     public virtual ProductionOrder Order { get; set; } = null!;

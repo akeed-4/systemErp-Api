@@ -9,7 +9,36 @@ namespace ERP.Api.Controllers.Accounting;
 public class AccountsController : CrudController<AccountDto, CreateAccountDto, UpdateAccountDto>
 {
     private readonly IAccountService _accounts;
-    public AccountsController(IAccountService accounts) : base(accounts) => _accounts = accounts;
+    private readonly IAccountReferenceIntegrityService _integrity;
+    private readonly IAccountMoveService _moves;
+    public AccountsController(IAccountService accounts, IAccountReferenceIntegrityService integrity, IAccountMoveService moves) : base(accounts)
+    {
+        _accounts = accounts;
+        _integrity = integrity;
+        _moves = moves;
+    }
+
+    /// <summary>معاينة نقل الحساب إلى أب جديد: الرموز الجديدة له ولأبنائه وما يمنع النقل. لا يغيّر شيئاً.</summary>
+    [HttpPost("{id:guid}/move/preview"), RequireScreen("accounts", ScreenAction.Edit)]
+    public async Task<IActionResult> PreviewMove(Guid id, [FromBody] AccountMoveRequest request, CancellationToken ct)
+        => Success(await _moves.PreviewAsync(id, request, ct));
+
+    /// <summary>ينقل الحساب إلى أب جديد ويعيد ترقيمه هو وأبنائه؛ الأرصدة والقيود والتاريخ كما هي.</summary>
+    [HttpPost("{id:guid}/move"), RequireScreen("accounts", ScreenAction.Edit)]
+    public async Task<IActionResult> Move(Guid id, [FromBody] AccountMoveRequest request, CancellationToken ct)
+        => Success(await _moves.MoveAsync(id, request, ct));
+
+    /// <summary>سجل نقل الحسابات (لحساب أو للكل).</summary>
+    [HttpGet("move-history")]
+    public async Task<IActionResult> MoveHistory([FromQuery] Guid? accountId, CancellationToken ct) => Success(await _moves.HistoryAsync(accountId, ct));
+
+    /// <summary>آخر نتيجة لفحص سلامة مراجع الحسابات (الرمز ↔ المعرّف).</summary>
+    [HttpGet("reference-integrity")]
+    public async Task<IActionResult> ReferenceIntegrity(CancellationToken ct) => Success(await _integrity.GetAsync(ct));
+
+    /// <summary>يشغّل فحص السلامة: يربط المراجع بالرمز بحسابات المنشأة ويعيد قائمة ما لم يُحل. لا يغيّر رصيداً ولا ينشئ قيداً.</summary>
+    [HttpPost("reference-integrity/run"), RequireScreen("accounts", ScreenAction.Edit)]
+    public async Task<IActionResult> RunReferenceIntegrity(CancellationToken ct) => Success(await _integrity.RunAsync(ct));
 
     [HttpGet("tree")]
     public async Task<IActionResult> Tree(CancellationToken ct) => Success(await _accounts.GetTreeAsync(ct));

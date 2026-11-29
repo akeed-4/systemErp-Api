@@ -167,7 +167,7 @@ public class WorkOrderBillingService : IWorkOrderBillingService
                 if (externalTotal > 0)
                 {
                     await DefaultAccounts.EnsureAsync(_db, token, DefaultAccounts.PurchasedServices);
-                    lines.Add(new PostingLine(DefaultAccounts.PurchasedServices, 0, externalTotal, costNote));
+                    lines.Add(new PostingLine(SystemAccounts.Code(_db, DefaultAccounts.PurchasedServices), 0, externalTotal, costNote));
                 }
                 o.CostJournalEntryId = (await _posting.PostAsync(new GenericPostingRequest
                 {

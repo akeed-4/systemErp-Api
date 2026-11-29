@@ -58,9 +58,12 @@ internal static class ChartProvisioner
                     var role = def.Role!;
                     var code = role.Get(settings);
                     if (code != null) return code;
-                    return role.Default != null && byCode.ContainsKey(role.Default) ? role.Default : null;
+                    // الافتراضي برمزه الحالي (حساب النظام المربوط بمعرّفه)
+                    var fallback = role.Default == null ? null : settings.SystemCode(role.Default);
+                    return fallback != null && byCode.ContainsKey(fallback) ? fallback : null;
                 case AccountSemanticKeys.ReservedStore:
-                    return def.DefaultCode != null && byCode.ContainsKey(def.DefaultCode) ? def.DefaultCode : null;
+                    var reserved = def.DefaultCode == null ? null : settings.SystemCode(def.DefaultCode);
+                    return reserved != null && byCode.ContainsKey(reserved) ? reserved : null;
                 default:
                     return bindingByKey.TryGetValue(key, out var b) && byId.TryGetValue(b.AccountId, out var acc) ? acc.Code : null;
             }
@@ -74,8 +77,10 @@ internal static class ChartProvisioner
 
         // حساب قائم فرعي عليه قيود لا يصير رئيسياً (المحرك يرفض الترحيل على حساب له فروع): ما تحته مشكلة
         var parentsWithEntries = composed.ExistingParentsToGroup.Count == 0 ? new HashSet<string>()
-            : (await db.Set<JournalEntryLine>().AsNoTracking().Where(l => composed.ExistingParentsToGroup.Contains(l.AccountCode))
-                .Select(l => l.AccountCode).Distinct().ToListAsync(ct)).ToHashSet();
+            : (await (from l in db.Set<JournalEntryLine>().AsNoTracking()
+                      join a in db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
+                      where composed.ExistingParentsToGroup.Contains(a.Code)
+                      select a.Code).Distinct().ToListAsync(ct)).ToHashSet();
 
         var currency = request.Currency
             ?? await db.Set<Currency>().Where(c => c.IsBaseCurrency).Select(c => c.Code).FirstOrDefaultAsync(ct) ?? "SAR";
@@ -134,6 +139,7 @@ internal static class ChartProvisioner
                 IsSystem = ReservedAccountCodes.IsReserved(row.Code),
                 IsGroup = row.IsGroup || DefaultAccounts.IsGroup(row.Code),
                 Currency = currency,
+                StatementSection = DefaultAccounts.SectionOf(row.Code),
             };
             newAccounts.Add(account);
             item.Status = ChartSetupItemStatus.Created;
@@ -148,7 +154,7 @@ internal static class ChartProvisioner
             {
                 case AccountSemanticKeys.SettingStore:
                     var role = def.Role!;
-                    if (role.Get(settings) != null || role.Default == code) return false; // الافتراضي يبقى فارغاً كما في كل المنشآت
+                    if (role.Get(settings) != null || (role.Default != null && settings.SystemCode(role.Default) == code)) return false; // الافتراضي يبقى فارغاً كما في كل المنشآت
                     if (!role.Types.Contains(byCode.TryGetValue(code, out var e) ? e.Type : created!.Type)) return false;
                     role.Set(settings, code); // على النسخة غير المتتبَّعة: مفتاح آخر في التشغيل نفسه يرى الدور محجوزاً
                     settingAssignments.Add((role, code));
@@ -195,6 +201,8 @@ internal static class ChartProvisioner
         log.CompletedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
+        // حسابات النظام المنشأة من القوالب تُربط بمعرّفها فتُعرف به في الترحيل وبعد أي نقل أو إعادة ترقيم
+        if (await SystemAccounts.BindMissingAsync(db, ct) > 0) await db.SaveChangesAsync(ct);
         AccountKeyResolver.Invalidate(db.CurrentTenantId);
         return report;
     }

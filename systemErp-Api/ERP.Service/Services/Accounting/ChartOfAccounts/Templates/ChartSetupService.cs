@@ -94,7 +94,10 @@ public class ChartSetupService : IChartSetupService
         if (candidates.Count == 0) return new List<ChartSetupItemDto>();
 
         var codes = candidates.Keys.ToList();
-        var withEntries = (await _db.Set<JournalEntryLine>().AsNoTracking().Where(l => codes.Contains(l.AccountCode)).Select(l => l.AccountCode).Distinct().ToListAsync(ct)).ToHashSet();
+        var withEntries = (await (from l in _db.Set<JournalEntryLine>().AsNoTracking()
+                                  join a in _db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
+                                  where codes.Contains(a.Code)
+                                  select a.Code).Distinct().ToListAsync(ct)).ToHashSet();
         var linkedToMethods = (await _db.Set<PaymentMethodItem>().AsNoTracking().Where(p => codes.Contains(p.LinkedAccountCode)).Select(p => p.LinkedAccountCode).Distinct().ToListAsync(ct)).ToHashSet();
         var parents = accounts.Select(a => a.ParentCode).OfType<string>().ToHashSet();
 

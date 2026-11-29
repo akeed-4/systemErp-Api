@@ -50,6 +50,8 @@ public class RentalChargeType : BaseEntity
     public string? NameEn { get; set; }
     public string Kind { get; set; } = RentalChargeKinds.Other;
     public string? RevenueAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل RevenueAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? RevenueAccountId { get; set; }
     public string DefaultTaxTreatment { get; set; } = RentalTaxTreatments.Standard;
     public bool RequiresClassification { get; set; }
     public bool IsActive { get; set; } = true;

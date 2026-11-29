@@ -22,6 +22,8 @@ public partial class StockMovementDto
     public Guid? SourceId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public string? CounterAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CounterAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CounterAccountId { get; set; }
     /// <summary>
     /// تغيّر القيمة الدفترية للصنف بهذه الحركة (موجب للإضافة، سالب للصرف) = قيمته بعدها − قبلها، والقيمة = الرصيد × التكلفة مقرّبة لهللة.
     /// يُرحَّل هذا المبلغ نفسه فيبقى حساب المخزون مساوياً لقيمة الأصناف بلا فروق تقريب. محفوظ على الحركة (StockMovement.ValueChange).

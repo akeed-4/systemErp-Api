@@ -13,8 +13,6 @@ public class FinancialStatementService : IFinancialStatementService
 {
     private const string YearClosingSource = "year_closing";
     private const string ReversalSource = "reversal";
-    private const string NonCurrentAssetsGroup = "12";
-    private const string LongTermLiabilitiesGroup = "22";
 
     private readonly ErpDbContext _db;
     public FinancialStatementService(ErpDbContext db) => _db = db;
@@ -41,7 +39,7 @@ public class FinancialStatementService : IFinancialStatementService
         var start = @from;
         var moduleScope = ReportModuleScope.Normalize(module);
         var entries = _db.Set<JournalEntry>().AsNoTracking();
-        return from l in _db.Set<JournalEntryLine>().AsNoTracking()
+        return from l in LedgerLines.Current(_db)
                 join e in ReportModuleScope.Entries(entries, moduleScope) on l.JournalEntryId equals e.Id
                 where e.Date < end && (start == null || e.Date >= start)
                       && (!excludeYearClosing || (e.SourceType != YearClosingSource
@@ -123,7 +121,7 @@ public class FinancialStatementService : IFinancialStatementService
             ? CostOfSales.PeriodicAccounts(settings) : new HashSet<string>();
         // أول المدة وآخرها للمواقع: في تكلفة المبيعات دائماً (لا يحددها نوع أبيها)
         periodic.UnionWith(await CostOfSales.SitePeriodicAccountsAsync(_db, ct));
-        return a => periodic.Contains(a.Code) || CostOfSales.Contains(a.Code, a.Type, ParentOf, group);
+        return a => periodic.Contains(a.Code) || CostOfSales.Contains(a.Code, a.Type, ParentOf, group, c => accounts.TryGetValue(c, out var x) ? x.StatementSection : null);
     }
 
     // ---------------- أداء مراكز التكلفة ----------------
@@ -178,7 +176,9 @@ public class FinancialStatementService : IFinancialStatementService
         var accounts = await AccountsAsync(ct);
         var current = await NetByAccountAsync(null, date, excludeYearClosing: false, module, ct);
         var previous = compareAsOf.HasValue ? await NetByAccountAsync(null, compareAsOf.Value, excludeYearClosing: false, module, ct) : null;
-        static bool IsNonCurrent(Account a) => a.Code.StartsWith(NonCurrentAssetsGroup, StringComparison.Ordinal);
+        // التصنيف المستقل عن الرمز (الصريح أو الموروث من الأب)
+        var sections = AccountSections.Resolve(accounts.Values);
+        bool IsNonCurrent(Account a) => sections[a.Id] == AccountStatementSection.NonCurrentAsset;
 
         var position = new FinancialPositionDto
         {
@@ -210,9 +210,10 @@ public class FinancialStatementService : IFinancialStatementService
         var current = await CashCounterpartsAsync(from.Date, to, module, ct);
         var previous = compare ? await CashCounterpartsAsync(compareFrom!.Value.Date, compareTo!.Value, module, ct) : null;
 
-        static bool IsInvesting(Account a) => a.Type == AccountCategory.Asset && a.Code.StartsWith(NonCurrentAssetsGroup, StringComparison.Ordinal);
-        static bool IsFinancing(Account a) => a.Type == AccountCategory.Equity
-            || (a.Type == AccountCategory.Liability && a.Code.StartsWith(LongTermLiabilitiesGroup, StringComparison.Ordinal));
+        // الاستثمار: الأصول غير المتداولة؛ التمويل: حقوق الملكية والالتزامات غير المتداولة (بالتصنيف لا بالرمز)
+        var sections = AccountSections.Resolve(accounts.Values);
+        bool IsInvesting(Account a) => sections[a.Id] == AccountStatementSection.NonCurrentAsset;
+        bool IsFinancing(Account a) => a.Type == AccountCategory.Equity || sections[a.Id] == AccountStatementSection.NonCurrentLiability;
 
         var flow = new CashFlowDto
         {
@@ -240,7 +241,7 @@ public class FinancialStatementService : IFinancialStatementService
     {
         var end = to.Date.AddDays(1);
         var moduleScope = ReportModuleScope.Normalize(module);
-        var lines = _db.Set<JournalEntryLine>().AsNoTracking();
+        var lines = LedgerLines.Current(_db);
         // النقدية بسلسلة الآباء (الصناديق والبنوك وفروعهما)، لا ببداية الرمز
         var cash = (await TreasuryAccounts.LoadAsync(_db, ct)).CashCodes();
         var cashEntryIds = from l in lines

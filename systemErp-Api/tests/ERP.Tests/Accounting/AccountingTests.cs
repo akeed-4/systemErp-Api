@@ -60,7 +60,7 @@ public class AccountingTests : TestBase
     public async Task Journal_entries_can_be_edited_reversed_and_reversed_ones_are_locked()
     {
         var api = await NewTenantAsync();
-        await api.Post("/accounts", new { code = "311", nameAr = "رأس المال", nameEn = "Cap", type = "equity", parentCode = "3", isDebitNature = false });
+        await api.Post("/accounts", new { code = "311", nameAr = "رأس مال الشركاء", nameEn = "Partners capital", type = "equity", parentCode = "3", isDebitNature = false });
         object Lines(decimal amount) => new { description = "قيد", lines = new[] { new { accountCode = "1111", debit = amount, credit = 0m }, new { accountCode = "311", debit = 0m, credit = amount } } };
         var je = await api.Post("/journalentries", Lines(1000));
         var id = je.Data!["id"].S();

@@ -29,6 +29,8 @@ public class BankReconciliationWorksheetDto
 public class CreateBankReconciliationDto
 {
     public string AccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (AccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccountId { get; set; }
     public DateTime StatementDate { get; set; }
     public decimal StatementBalance { get; set; }
     /// <summary>الحركات التي ظهرت في كشف البنك.</summary>
@@ -41,6 +43,8 @@ public class BankReconciliationDto
     public Guid Id { get; set; }
     public DateTime CreatedAt { get; set; }
     public string AccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (AccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccountId { get; set; }
     public string AccountName { get; set; } = string.Empty;
     public DateTime StatementDate { get; set; }
     public decimal StatementBalance { get; set; }

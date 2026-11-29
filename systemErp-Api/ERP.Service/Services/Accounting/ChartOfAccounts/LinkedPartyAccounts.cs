@@ -62,8 +62,8 @@ internal static class LinkedPartyAccounts
     /// </summary>
     public static async Task<string> GroupOfAsync(ErpDbContext db, LinkedEntityType type, CancellationToken ct) => type switch
     {
-        LinkedEntityType.Customer => DefaultAccounts.Receivables,
-        LinkedEntityType.Supplier => DefaultAccounts.Payables,
+        LinkedEntityType.Customer => SystemAccounts.Code(db, DefaultAccounts.Receivables),
+        LinkedEntityType.Supplier => SystemAccounts.Code(db, DefaultAccounts.Payables),
         LinkedEntityType.Bank => await TreasuryAccounts.BanksGroupAsync(db, ct),
         _ => throw new ValidationFailedException(Messages.EntityTypeNotSupportedForAutoAccount),
     };
@@ -123,7 +123,7 @@ internal static class LinkedPartyAccounts
     /// </summary>
     public static async Task EnsureAccountFreeAsync(ErpDbContext db, Account account, Party? owner, string entriesMessage, CancellationToken ct)
     {
-        if (await db.Set<JournalEntryLine>().AnyAsync(l => l.AccountCode == account.Code, ct)) throw new ConflictException(entriesMessage);
+        if (await db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId == account.Id, ct)) throw new ConflictException(entriesMessage);
         if (await db.Set<Account>().AnyAsync(a => a.ParentCode == account.Code, ct)) throw new ConflictException(Messages.CannotDeleteAccountWithChildren);
         var users = await CodeReferencesAsync(db, account, owner, ct);
         if (users.Count > 0) throw new ConflictException(string.Format(Messages.LinkedAccountInUse, account.Code, string.Join("، ", users)));

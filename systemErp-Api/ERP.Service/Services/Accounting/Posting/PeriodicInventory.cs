@@ -109,12 +109,12 @@ internal static class PeriodicInventory
         var sources = new[] { PeriodEndSource, PeriodOpeningSource, MethodOpeningSource, LegacyReclassSource };
         var historic = await (from l in db.Set<JournalEntryLine>().AsNoTracking()
                               join e in db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
-                              join a in db.Set<Account>().AsNoTracking() on l.AccountCode equals a.Code
+                              join a in db.Set<Account>().AsNoTracking() on l.AccountId equals a.Id
                               where e.SourceType != null && sources.Contains(e.SourceType) && a.Type == AccountCategory.Asset
-                              select l.AccountCode).Distinct().ToListAsync(ct);
+                              select a.Code).Distinct().ToListAsync(ct);
         var accounts = (await PostingAccounts.WarehouseInventoryAccountsAsync(db, ct)).Append(s.Inventory()).Concat(historic).Distinct().ToList();
         var end = date.Date.AddDays(1);
-        return await (from l in db.Set<JournalEntryLine>().AsNoTracking()
+        return await (from l in LedgerLines.Current(db)
                       join e in db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
                       where accounts.Contains(l.AccountCode) && e.Date < end
                       group l by l.AccountCode into g

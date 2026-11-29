@@ -16,6 +16,8 @@ public class InventoryVoucherDto
     public string Reason { get; set; } = "internal_use";
     /// <summary>الحساب المستخدم في القيد (بعد الترحيل). يظهر لمن يملك عرض دليل الحسابات فقط، وإلا فارغ.</summary>
     public string? CounterAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CounterAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CounterAccountId { get; set; }
     public string? CounterAccountName { get; set; }
     public Guid? CostCenterId { get; set; }
     public string? Reference { get; set; }
@@ -51,6 +53,8 @@ public class InventoryVoucherLineDto
     public Guid? CostCenterId { get; set; }
     /// <summary>الحساب المقابل لقيد السطر (لمن يملك عرض دليل الحسابات).</summary>
     public string? CounterAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CounterAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CounterAccountId { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }
     public decimal AllocatedDiscount { get; set; }
@@ -80,6 +84,8 @@ public class SaveInventoryVoucherDto
     /// (فرعي فعّال، لا ذمم ولا مخزون ولا حساب مقفل)، ويُثبَّت على أسطر المستند عند الترحيل.
     /// </summary>
     public string? CounterAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CounterAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CounterAccountId { get; set; }
     public Guid? CostCenterId { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }

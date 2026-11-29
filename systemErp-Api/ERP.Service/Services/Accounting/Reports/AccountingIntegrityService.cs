@@ -45,22 +45,22 @@ public class AccountingIntegrityService : IAccountingIntegrityService
             return result;
         }, ct);
 
-    /// <summary>صافي المدين (مدين - دائن) لكل حساب من سطور كل القيود المرحّلة؛ المعكوس وعكسه معاً أثرهما صفر.</summary>
-    private Task<Dictionary<string, decimal>> LedgerNetDebitsAsync(CancellationToken ct)
+    /// <summary>صافي المدين (مدين - دائن) لكل حساب بمعرّفه من سطور كل القيود المرحّلة؛ المعكوس وعكسه معاً أثرهما صفر.</summary>
+    private Task<Dictionary<Guid, decimal>> LedgerNetDebitsAsync(CancellationToken ct)
         => (from l in _db.Set<JournalEntryLine>().AsNoTracking()
             join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
-            where e.Status != JournalEntryStatus.Draft
-            group l by l.AccountCode into g
-            select new { Code = g.Key, Net = g.Sum(x => x.Debit - x.Credit) })
-            .ToDictionaryAsync(x => x.Code, x => x.Net, ct);
+            where e.Status != JournalEntryStatus.Draft && l.AccountId != null
+            group l by l.AccountId!.Value into g
+            select new { Id = g.Key, Net = g.Sum(x => x.Debit - x.Credit) })
+            .ToDictionaryAsync(x => x.Id, x => x.Net, ct);
 
-    private static decimal NaturalBalance(Account a, Dictionary<string, decimal> netDebits)
+    private static decimal NaturalBalance(Account a, Dictionary<Guid, decimal> netDebits)
     {
-        var net = netDebits.GetValueOrDefault(a.Code);
+        var net = netDebits.GetValueOrDefault(a.Id);
         return a.IsDebitNature ? net : -net;
     }
 
-    private static BalanceIntegrityDto Compare(List<Account> accounts, Dictionary<string, decimal> netDebits)
+    private static BalanceIntegrityDto Compare(List<Account> accounts, Dictionary<Guid, decimal> netDebits)
     {
         var rows = accounts
             .Select(a => new { a, Ledger = NaturalBalance(a, netDebits) })
@@ -91,7 +91,7 @@ public class AccountingIntegrityService : IAccountingIntegrityService
         var custom = await _db.Set<InvoiceBase>().AsNoTracking()
             .Where(i => i.InventoryAccountCode != null && i.InventoryAccountCode != "")
             .Select(i => i.InventoryAccountCode!).Distinct().ToListAsync(ct);
-        var itemAccounts = Subtree(accounts, DefaultAccounts.Inventory)
+        var itemAccounts = Subtree(accounts, SystemAccounts.Code(_db, DefaultAccounts.Inventory))
             .Union(Subtree(accounts, (await PostingAccounts.SettingsAsync(_db, ct)).Inventory()))
             .Union((await PostingAccounts.WarehouseInventoryAccountsAsync(_db, ct)).SelectMany(c => Subtree(accounts, c)))
             .Union(custom.SelectMany(c => Subtree(accounts, c)))
@@ -117,7 +117,7 @@ public class AccountingIntegrityService : IAccountingIntegrityService
     }
 
     private static InventoryReconciliationRowDto Row(string key, string ar, string en, decimal subledger, List<string> codes,
-        List<Account> accounts, Dictionary<string, decimal> netDebits)
+        List<Account> accounts, Dictionary<Guid, decimal> netDebits)
     {
         var byCode = accounts.ToDictionary(a => a.Code);
         var leaves = codes.Where(c => byCode.ContainsKey(c)).ToList();

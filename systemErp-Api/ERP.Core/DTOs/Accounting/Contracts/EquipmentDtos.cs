@@ -173,7 +173,11 @@ public class EquipmentLogDto
     public string? Notes { get; set; }
     public bool ChargeToProject { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public string? CreditAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CreditAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CreditAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public bool Posted { get; set; }
     public string? CreatedBy { get; set; }
@@ -195,8 +199,12 @@ public class SaveEquipmentLogDto
     public bool? ChargeToProject { get; set; }
     /// <summary>فارغ = حساب تكلفة معدات المشاريع من الإعدادات.</summary>
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     /// <summary>حساب السداد (صندوق/بنك/مورد). فارغ = بلا قيد (المصروف مقيَّد من مستنده).</summary>
     public string? CreditAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CreditAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CreditAccountId { get; set; }
 }
 
 public class EquipmentMaintenancePartDto
@@ -243,7 +251,11 @@ public class EquipmentMaintenanceOrderDto
     public string? ProjectName { get; set; }
     public bool ChargeToProject { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public string? CreditAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CreditAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CreditAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public string? CompletedBy { get; set; }
     public string? CancelReason { get; set; }
@@ -267,8 +279,12 @@ public class SaveEquipmentMaintenanceOrderDto
     public decimal DowntimeHours { get; set; }
     public bool ChargeToProject { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (ExpenseAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? ExpenseAccountId { get; set; }
     /// <summary>الحساب الدائن لتكلفة العمالة والورشة الخارجية. فارغ = لا تُقيَّد (من فاتورتها).</summary>
     public string? CreditAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (CreditAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? CreditAccountId { get; set; }
     public List<EquipmentMaintenancePartDto> Parts { get; set; } = new();
 }
 

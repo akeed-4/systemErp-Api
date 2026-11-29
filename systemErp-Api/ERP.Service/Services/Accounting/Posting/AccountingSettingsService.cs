@@ -193,11 +193,11 @@ public class AccountingSettingsService : IAccountingSettingsService
         var errors = new List<string>();
         if (s.InventoryMethod != InventorySystem.Periodic) return errors;
 
-        var chart = await _db.Set<Account>().AsNoTracking().Select(a => new { a.Code, a.ParentCode, a.Type }).ToDictionaryAsync(a => a.Code, ct);
+        var chart = await _db.Set<Account>().AsNoTracking().Select(a => new { a.Code, a.ParentCode, a.Type, a.StatementSection }).ToDictionaryAsync(a => a.Code, ct);
         string? ParentOf(string code) => chart.TryGetValue(code, out var a) ? a.ParentCode : null;
         var group = CostOfSales.Group(s, ParentOf);
         foreach (var role in PostingAccounts.Roles.Where(r => ContractAccountsSetup.PeriodicRoleKeys.Contains(r.Key)))
-            if (role.Get(s) is { } code && chart.TryGetValue(code, out var account) && !CostOfSales.Contains(code, account.Type, ParentOf, group))
+            if (role.Get(s) is { } code && chart.TryGetValue(code, out var account) && !CostOfSales.Contains(code, account.Type, ParentOf, group, c => chart.TryGetValue(c, out var x) ? x.StatementSection : null))
                 errors.Add(string.Format(Messages.AccountSettingNotCostOfSales, role.Label, code));
 
         string Label(string key) => PostingAccounts.Roles.First(r => r.Key == key).Label;
@@ -225,7 +225,7 @@ public class AccountingSettingsService : IAccountingSettingsService
         {
             var old = role.Effective(before);
             if (old == null || old == role.Effective(after)) continue;
-            if (await _db.Set<JournalEntryLine>().AnyAsync(l => l.AccountCode == old, ct))
+            if (await LedgerLines.OfCode(_db, old).AnyAsync(ct))
                 throw new ConflictException(string.Format(Messages.AccountSettingHasMovements, role.Label, old));
         }
     }
@@ -271,9 +271,9 @@ public class AccountingSettingsService : IAccountingSettingsService
         if (await _db.Set<StockMovement>().AnyAsync(m => m.Date >= since, ct)) return true;
         var codes = PostingAccounts.Roles.Where(r => InventoryRoles.Contains(r.Key))
             .SelectMany(r => new[] { r.Effective(before), r.Effective(after) }).OfType<string>().Distinct().ToList();
-        return await (from l in _db.Set<JournalEntryLine>()
+        return await (from l in LedgerLines.OfCodes(_db, codes)
                       join e in _db.Set<JournalEntry>() on l.JournalEntryId equals e.Id
-                      where e.Date >= since && codes.Contains(l.AccountCode)
+                      where e.Date >= since
                       select l.Id).AnyAsync(ct);
     }
 

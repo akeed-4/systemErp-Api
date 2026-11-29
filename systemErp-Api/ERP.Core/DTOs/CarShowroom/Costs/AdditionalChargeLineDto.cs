@@ -30,6 +30,8 @@ public partial class AdditionalChargeLineDto
     public ChargeSource Source { get; set; }
     public ChargeAllocationMethod AllocationMethod { get; set; }
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (PaymentAccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? PaymentAccountId { get; set; }
     public Guid? SupplierId { get; set; }
     public string? SupplierName { get; set; }
     public string? SupplierInvoiceNumber { get; set; }

@@ -326,6 +326,17 @@ Angular → Controller (ERP.Api) → Contract (ERP.Core) → Service (ERP.Servic
 - `Vehicle` كيان مستقل عن `Product`؛ مسارات المعرض ليست مرادفاً لفواتير الأصناف العامة.
 - منع تكرار تعريف الكيانات مصدره الوحيد `Services/Shared/Common/DuplicateEntityValidator.cs` (لا فحص أسماء في الخدمات): `CrudService` يستدعيه عند كل إنشاء وتعديل، و`AccountService` حين يكتب اسماً أدخله المستخدم على كيان آخر (إنشاء الطرف من الحساب، ونقل اسم الحساب لكيانه). الاسم العربي والإنجليزي كلٌّ وحده (الفارغ لا يُفحص) بعد قص المسافات وتوحيدها وإزالة التطويل والتشكيل والحالة، بلا توحيد للهمزات والتاء. النطاق المنشأة، والحساب داخل أبيه، والمركز داخل أبيه، والبنك بعملته، والموظف برقم هويته لا اسمه؛ الموقوف محسوب، والتعديل الذي لا يغيّر القيمة المطبَّعة أو النطاق لا يُفحص (التكرار القديم لا يمنع تعديل بقية الحقول). الأسماء المولَّدة آلياً (مركز تكلفة المشروع، طريقة دفع الصندوق، حسابات المواقع والأطراف والتأسيس) لا تمر به. كيان جديد = سطر في `Rules`. حصر التكرار القائم: `docs/sql/duplicate-entities-report.sql` (قراءة فقط). الاختبارات `DuplicateEntityTests`.
 
+## الحساب بمعرّفه الثابت (AccountId)
+
+التفاصيل والحالة في `docs/accountid-migration/` (PLAN، STATUS، INVENTORY).
+
+- `Account.Id` مرجع كل علاقة محاسبية، والرمز للعرض والترقيم ويتغير. كل حقل رمز حساب على كيان له `XAccountId` بعلاقة مركبة `(TenantId, XAccountId)` ومسجّل في `Data/AccountReferences.cs` (اختبار يفرض ذلك). `Data/AccountReferenceSync.cs` يكمّل الطرف الناقص عند الحفظ ويرفض التعارض.
+- سطر القيد يحفظ `AccountId` مع لقطة الرمز والاسم وقت الترحيل. التقارير والفحوص تقرأ `LedgerLines.Current` (الرمز الحالي بالمعرّف)، لا `JournalEntryLine.AccountCode` من الجدول.
+- `PostingLine` يقبل `AccountId` أو الرمز، والمحرك يحل ويخزن الاثنين.
+- ثابت `DefaultAccounts.X` رمز افتراضي ومفتاح فقط. في التشغيل: `SystemAccounts.Code/CodeAsync` أو `settings.SystemCode(...)`، فالحساب المربوط بمفتاح `System.{رمز}` في `AccountBinding` يتبع نقله وإعادة ترقيمه.
+- التصنيف في القوائم `Account.StatementSection` (صريح أو موروث، `AccountSections`)، لا بداية الرمز.
+- فحص السلامة `accounts/reference-integrity[/run]` شرط لتغيير رمز حساب ولنقله (`accounts/{id}/move[/preview]`، `AccountMoveLog`).
+
 ## وثائق تفصيلية
 
 - `docs/ARCHITECTURE.md`: قرارات المعمارية والعزل والترحيل والتقارير.

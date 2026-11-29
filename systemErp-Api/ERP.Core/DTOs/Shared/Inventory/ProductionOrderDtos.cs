@@ -44,6 +44,8 @@ public class ProductionOrderLineDto
     public decimal UnitCost { get; set; }
     public decimal TotalCost { get; set; }
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (AccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccountId { get; set; }
     public int SortOrder { get; set; }
     /// <summary>للقراءة: رصيد المادة الحالي في موقع الصرف (للمسودة).</summary>
     public decimal? Available { get; set; }

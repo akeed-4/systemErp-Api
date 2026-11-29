@@ -296,7 +296,7 @@ public class OnlinePaymentService : IOnlinePaymentService
         if (!string.IsNullOrWhiteSpace(r.SecretKey)) s.SecretKeyEncrypted = _secrets.Protect(r.SecretKey.Trim());
         if (!string.IsNullOrWhiteSpace(r.HmacSecret)) s.HmacSecretEncrypted = _secrets.Protect(r.HmacSecret.Trim());
         s.IntegrationIds = string.Join(",", ids);
-        s.SettlementAccountCode = string.IsNullOrWhiteSpace(r.SettlementAccountCode) ? DefaultAccounts.PaymentGatewayReceivable : r.SettlementAccountCode.Trim();
+        s.SettlementAccountCode = string.IsNullOrWhiteSpace(r.SettlementAccountCode) ? SystemAccounts.Code(_db, DefaultAccounts.PaymentGatewayReceivable) : r.SettlementAccountCode.Trim();
         if (r.IsEnabled && (string.IsNullOrEmpty(s.PublicKey) || string.IsNullOrEmpty(s.SecretKeyEncrypted) || string.IsNullOrEmpty(s.HmacSecretEncrypted) || ids.Count == 0))
             throw new ValidationFailedException(Messages.PaymobActivationRequirements);
         s.IsEnabled = r.IsEnabled;
@@ -338,7 +338,7 @@ public class OnlinePaymentService : IOnlinePaymentService
     internal static async Task<string> SettlementAccountAsync(ErpDbContext db, CancellationToken ct)
     {
         var code = await db.Set<PaymentGatewaySettings>().AsNoTracking().Select(s => s.SettlementAccountCode).FirstOrDefaultAsync(ct)
-            ?? DefaultAccounts.PaymentGatewayReceivable;
+            ?? SystemAccounts.Code(db, DefaultAccounts.PaymentGatewayReceivable);
         if (code == DefaultAccounts.PaymentGatewayReceivable) await DefaultAccounts.EnsureAsync(db, ct, code);
         return code;
     }

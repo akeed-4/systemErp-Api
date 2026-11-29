@@ -193,7 +193,11 @@ public class EquipmentLog : BaseEntity
     /// <summary>يُحمَّل على مركز المشروع (وإلا فعلى مركز المعدة).</summary>
     public bool ChargeToProject { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل ExpenseAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public string? CreditAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل CreditAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CreditAccountId { get; set; }
     public Guid? CostCenterId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public string? CreatedBy { get; set; }
@@ -245,7 +249,11 @@ public class EquipmentMaintenanceOrder : BaseEntity
     public Guid? ContractId { get; set; }
     public bool ChargeToProject { get; set; }
     public string? ExpenseAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل ExpenseAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? ExpenseAccountId { get; set; }
     public string? CreditAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل CreditAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CreditAccountId { get; set; }
     public Guid? CostCenterId { get; set; }
     public Guid? JournalEntryId { get; set; }
     /// <summary>حالة المعدة قبل بدء الصيانة (تعود إليها عند الإكمال أو الإلغاء).</summary>

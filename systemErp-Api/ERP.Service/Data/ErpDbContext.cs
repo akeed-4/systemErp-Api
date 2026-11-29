@@ -744,6 +744,23 @@ public class ErpDbContext : DbContext
             e.Property(p => p.AppliedModules).HasMaxLength(500).IsRequired();
             e.Property(p => p.LastError).HasMaxLength(1000);
         });
+        modelBuilder.Entity<AccountMoveLog>(e =>
+        {
+            e.Property(l => l.OldCode).HasMaxLength(64).IsRequired();
+            e.Property(l => l.NewCode).HasMaxLength(64).IsRequired();
+            e.Property(l => l.MovedBy).HasMaxLength(256).IsRequired();
+            e.Property(l => l.Reason).HasMaxLength(500);
+            e.HasIndex(l => new { l.TenantId, l.AccountId });
+        });
+        modelBuilder.Entity<AccountRefMigrationIssue>(e =>
+        {
+            e.Property(i => i.TableName).HasMaxLength(128).IsRequired();
+            e.Property(i => i.CodeColumn).HasMaxLength(128).IsRequired();
+            e.Property(i => i.IdColumn).HasMaxLength(128).IsRequired();
+            e.Property(i => i.AccountCode).HasMaxLength(200).IsRequired();
+            e.Property(i => i.Reason).HasMaxLength(32).IsRequired();
+            e.HasIndex(i => new { i.TenantId, i.TableName });
+        });
         modelBuilder.Entity<AccountBinding>(e =>
         {
             e.Property(b => b.SemanticKey).HasMaxLength(100).IsRequired();
@@ -2107,6 +2124,17 @@ public class ErpDbContext : DbContext
         foreach (var (dep, fk, principal) in References)
             modelBuilder.Entity(dep).HasOne(principal).WithMany().HasForeignKey(fk).OnDelete(DeleteBehavior.Restrict);
 
+        // مراجع الحسابات بالمعرّف الثابت (docs/accountid-migration): علاقة مركبة (TenantId, XAccountId) ← Account(TenantId, Id)
+        // فلا يُربط سجل بحساب منشأة أخرى. الحقل nullable أثناء الانتقال؛ الرمز القديم باقٍ للعرض.
+        modelBuilder.Entity<Account>().HasAlternateKey(nameof(BaseEntity.TenantId), nameof(BaseEntity.Id));
+        foreach (var reference in AccountReferences.All)
+            foreach (var type in modelBuilder.Model.GetEntityTypes()
+                         .Where(t => !t.IsOwned() && t.BaseType == null && reference.Entity.IsAssignableFrom(t.ClrType)).ToList())
+                modelBuilder.Entity(type.ClrType).HasOne(typeof(Account)).WithMany()
+                    .HasForeignKey(nameof(BaseEntity.TenantId), reference.IdProperty)
+                    .HasPrincipalKey(nameof(BaseEntity.TenantId), nameof(BaseEntity.Id))
+                    .OnDelete(DeleteBehavior.Restrict);
+
         foreach (var (entity, prop) in UniquePerTenant)
             modelBuilder.Entity(entity).HasIndex(nameof(BaseEntity.TenantId), prop).IsUnique();
 
@@ -2546,6 +2574,7 @@ public class ErpDbContext : DbContext
         GuardResourceCostHistory();
         StampWarehouses();
         StampEntities();
+        if (!PreserveStamps) await AccountReferenceSync.ApplyAsync(this, cancellationToken);
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         _resourceCostFromHistory.Clear();
         return saved;
@@ -2558,6 +2587,7 @@ public class ErpDbContext : DbContext
         GuardResourceCostHistory();
         StampWarehouses();
         StampEntities();
+        if (!PreserveStamps) AccountReferenceSync.ApplyAsync(this, CancellationToken.None).GetAwaiter().GetResult();
         var saved = base.SaveChanges(acceptAllChangesOnSuccess);
         _resourceCostFromHistory.Clear();
         return saved;

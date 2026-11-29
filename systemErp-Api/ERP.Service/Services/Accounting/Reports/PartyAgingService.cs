@@ -39,7 +39,7 @@ public class PartyAgingService : IPartyAgingService
         var unallocated = vouchers.GroupBy(v => v.PartyAccountCode).ToDictionary(g => g.Key, g => g.Sum(v => v.Free));
 
         // رصيد حساب كل طرف في الدفاتر بالتاريخ نفسه: مرجع المطابقة (يكشف الأرصدة الافتتاحية والقيود اليدوية)
-        var ledger = (await (from l in _db.Set<JournalEntryLine>().AsNoTracking()
+        var ledger = (await (from l in LedgerLines.Current(_db)
                              join e in _db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals e.Id
                              where e.Date < end && accountCodes.Contains(l.AccountCode)
                              group l by l.AccountCode into g

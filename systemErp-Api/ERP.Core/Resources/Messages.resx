@@ -2617,4 +2617,13 @@
   <data name="InvoiceDeliveryDeferredKitLines" xml:space="preserve"><value>الأصناف المجمّعة أو المركّبة تُصرف مع الفاتورة: اختر «مسلّمة» أو افصلها في فاتورة أخرى.</value></data>
   <data name="InvoiceDeliveryModeHasReturns" xml:space="preserve"><value>لا يمكن تغيير حالة التسليم/الاستلام لفاتورة عليها مرتجعات مرحّلة: حركة المخزون في المرتجعات بُنيت على الحالة الحالية. احذف المرتجعات أولاً ثم غيّر الحالة.</value></data>
   <data name="DeferredDeliveryReturnedStock" xml:space="preserve"><value>لا يمكن تقليل المسلَّم من «{0}»: مرتجع الفاتورة أعاد للمخزون جزءاً مما سُلّم.</value></data>
+  <data name="AccountReferenceConflict" xml:space="preserve"><value>تعارض في مرجع الحساب: {0}.{1} يشير إلى الحساب {2} بينما الرمز المحفوظ {3}. صحّح أحدهما ولا يُحفظ التعارض.</value></data>
+  <data name="AccountReferenceNotFound" xml:space="preserve"><value>مرجع الحساب {0}.{1} يشير إلى حساب غير موجود في المنشأة.</value></data>
+  <data name="AccountCodeChangeBlockedByIntegrity" xml:space="preserve"><value>لا يمكن تغيير رمز الحساب {0} قبل اجتياز فحص سلامة مراجع الحسابات: يوجد {1} مرجعاً غير محلول.</value></data>
+  <data name="AccountCodeChangeBlockedByReference" xml:space="preserve"><value>لا يمكن تغيير رمز الحساب {0}: يوجد مرجع بالرمز في {1} غير مربوط بمعرّف الحساب. شغّل فحص السلامة أولاً.</value></data>
+  <data name="AccountMoveIntoOwnSubtree" xml:space="preserve"><value>لا يمكن نقل الحساب تحت نفسه أو تحت أحد أبنائه.</value></data>
+  <data name="AccountMoveCodeTaken" xml:space="preserve"><value>الرمز {0} مستخدم لحساب آخر خارج الحسابات المنقولة.</value></data>
+  <data name="AccountMoveIntegrityFailed" xml:space="preserve"><value>لا يمكن نقل الحساب قبل اجتياز فحص سلامة مراجع الحسابات ({0} مرجعاً غير محلول).</value></data>
+  <data name="AccountMoveNoChange" xml:space="preserve"><value>الحساب تحت هذا الأب وبهذا الرمز فعلاً.</value></data>
+  <data name="AccountMoveCodeInvalid" xml:space="preserve"><value>الرمز الجديد {0} غير صالح: يجب أن يكون أرقاماً ويبدأ برمز الأب الجديد {1}.</value></data>
 </root>

@@ -124,7 +124,8 @@ public class WarehouseService : CrudService<Warehouse, WarehouseDto, CreateWareh
         // الحركات المالية: قيود على حسابات الموقع الخاصة (المخزون، تكلفة الإيراد، المبيعات، الصندوق...)
         var accounts = await Db.Set<Account>().Where(a => a.LinkedEntityType == LinkedEntityType.Warehouse && a.LinkedEntityId == e.Id).ToListAsync(ct);
         var codes = accounts.Select(a => a.Code).ToList();
-        if (codes.Count > 0 && await Db.Set<JournalEntryLine>().AnyAsync(l => codes.Contains(l.AccountCode), ct))
+        var ids = accounts.Select(a => (Guid?)a.Id).ToList();
+        if (ids.Count > 0 && await Db.Set<JournalEntryLine>().AnyAsync(l => ids.Contains(l.AccountId), ct))
             throw new ConflictException(Messages.WarehouseHasFinancialMovements);
 
         // المستندات والإعدادات المشيرة إليه

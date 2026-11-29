@@ -113,7 +113,7 @@ internal static class InventoryValuation
         var changed = byAccount.Where(a => a.Value != 0).ToList();
         if (changed.Count == 0) return null;
         var configured = await db.Set<CostingPolicy>().AsNoTracking().Select(p => p.StandardCostVarianceAccountCode).FirstOrDefaultAsync(ct);
-        var counter = string.IsNullOrWhiteSpace(configured) ? DefaultAccounts.InventoryAdjustment : configured.Trim();
+        var counter = string.IsNullOrWhiteSpace(configured) ? SystemAccounts.Code(db, DefaultAccounts.InventoryAdjustment) : configured.Trim();
         await DefaultAccounts.EnsureAsync(db, ct, changed.Select(a => a.Key).Append(counter).ToArray());
 
         var lines = changed.Select(a => a.Value > 0 ? new PostingLine(a.Key, a.Value, 0, description) : new PostingLine(a.Key, 0, -a.Value, description)).ToList();

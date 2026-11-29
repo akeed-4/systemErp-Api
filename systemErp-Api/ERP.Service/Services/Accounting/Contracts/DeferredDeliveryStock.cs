@@ -203,7 +203,7 @@ internal static class DeferredDeliveryStock
             var stock = periodic ? clearing : DocumentPricing.Round(g.Sum(v => v.Inventory));
             var account = periodic ? settings.Purchases() : invoice.InventoryAccountCode ?? await settings.InventoryAsync(db, g.Key.Site, ct);
             Add(account, g.Key.Center, stock);
-            Add(DefaultAccounts.GoodsNotReceived, g.Key.Center, -clearing);
+            Add(SystemAccounts.Code(db, DefaultAccounts.GoodsNotReceived), g.Key.Center, -clearing);
             if (clearing != stock)
             {
                 if (variance == null)
@@ -211,7 +211,7 @@ internal static class DeferredDeliveryStock
                     var policy = await db.Set<CostingPolicy>().AsNoTracking().FirstOrDefaultAsync(ct);
                     variance = policy is { Method: CostingMethod.Standard } or { RecalculateOnNewPurchase: false }
                             && !string.IsNullOrWhiteSpace(policy.StandardCostVarianceAccountCode)
-                        ? policy.StandardCostVarianceAccountCode.Trim() : DefaultAccounts.PurchasePriceVariance;
+                        ? policy.StandardCostVarianceAccountCode.Trim() : SystemAccounts.Code(db, DefaultAccounts.PurchasePriceVariance);
                 }
                 Add(variance, g.Key.Center, clearing - stock);
             }

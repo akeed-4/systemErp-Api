@@ -19,6 +19,8 @@ public class TammWalletTransaction : BaseEntity
     /// <summary>موجب = يزيد رصيد المحفظة، سالب = ينقصه. صفر لسجل المطابقة.</summary>
     public decimal Amount { get; set; }
     public string? TreasuryAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل TreasuryAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? TreasuryAccountId { get; set; }
     public Guid? TammOperationId { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }

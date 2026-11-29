@@ -36,6 +36,8 @@ internal static class ContractAccountsSetup
         public bool IsNew { get; init; }
         /// <summary>حساب نظام: يميّز مجموعة البنوك 110 عن حساب أنشأه المستخدم بالرمز نفسه (TreasuryAccounts).</summary>
         public bool IsSystem { get; init; }
+        /// <summary>التصنيف الصريح في القوائم (Account.StatementSection).</summary>
+        public AccountStatementSection? Section { get; init; }
     }
 
     /// <summary>
@@ -46,12 +48,12 @@ internal static class ContractAccountsSetup
     private sealed record Spec(string Role, AccountCategory Type, string NameAr, string NameEn,
         Func<AccountingSettings, string?[]> Anchors, string[] Aliases, bool Optional = false, bool CostOfSalesOnly = false);
 
-    private static string?[] LiabilityAnchors(AccountingSettings s) => new[] { s.OutputVat(), DefaultAccounts.Payables };
-    private static string?[] AssetAnchors(AccountingSettings s) => new[] { s.InputVat(), DefaultAccounts.Receivables };
+    private static string?[] LiabilityAnchors(AccountingSettings s) => new[] { s.OutputVat(), s.SystemCode(DefaultAccounts.Payables) };
+    private static string?[] AssetAnchors(AccountingSettings s) => new[] { s.InputVat(), s.SystemCode(DefaultAccounts.Receivables) };
     private static string?[] RevenueAnchors(AccountingSettings s)
-        => new[] { DefaultAccounts.AssetDisposalGain, DefaultAccounts.CashOverage, DefaultAccounts.ForfeitedDeposits, s.SalesRevenue() };
+        => new[] { s.SystemCode(DefaultAccounts.AssetDisposalGain), s.SystemCode(DefaultAccounts.CashOverage), s.SystemCode(DefaultAccounts.ForfeitedDeposits), s.SalesRevenue() };
     private static string?[] ExpenseAnchors(AccountingSettings s)
-        => new[] { DefaultAccounts.PurchasedServices, DefaultAccounts.PettyCashExpenses, s.Cogs() };
+        => new[] { s.SystemCode(DefaultAccounts.PurchasedServices), s.SystemCode(DefaultAccounts.PettyCashExpenses), s.Cogs() };
 
     /// <summary>بالترتيب: العميل ثم المورد لكل نوع، فتأخذ الأرقام المتتالية الترتيب نفسه في كل منشأة.</summary>
     private static readonly Spec[] ContractSpecs =
@@ -109,7 +111,7 @@ internal static class ContractAccountsSetup
     };
 
     /// <summary>الجرد الدوري: المشتريات وأول المدة وآخرها بجوار حسابات تكلفة المبيعات (مجموعة حساب تكلفة البضاعة المباعة).</summary>
-    private static string?[] CostOfSalesAnchors(AccountingSettings s) => new[] { s.Cogs(), DefaultAccounts.InventoryAdjustment };
+    private static string?[] CostOfSalesAnchors(AccountingSettings s) => new[] { s.Cogs(), s.SystemCode(DefaultAccounts.InventoryAdjustment) };
 
     private static readonly Spec[] PeriodicSpecs =
     {
@@ -290,7 +292,7 @@ internal static class ContractAccountsSetup
     private static async Task<ContractAccountsSetupDto> RunAsync(ErpDbContext db, Spec[] specs, AccountingSettings settings, bool preview, CancellationToken ct)
     {
         var chart = await db.Set<Account>().AsNoTracking()
-            .Select(a => new Node { Code = a.Code, NameAr = a.NameAr, NameEn = a.NameEn, Type = a.Type, ParentCode = a.ParentCode, Level = a.Level, Linked = a.LinkedEntityType, IsSystem = a.IsSystem })
+            .Select(a => new Node { Code = a.Code, NameAr = a.NameAr, NameEn = a.NameEn, Type = a.Type, ParentCode = a.ParentCode, Level = a.Level, Linked = a.LinkedEntityType, IsSystem = a.IsSystem, Section = a.StatementSection })
             .ToListAsync(ct);
         var showroom = await AccountRoleRules.ShowroomAccountsAsync(db, ct);
 
@@ -358,8 +360,9 @@ internal static class ContractAccountsSetup
         var parents = chart.Select(n => n.ParentCode).OfType<string>().ToHashSet();
         string? ParentOf(string code) => byCode.TryGetValue(code, out var n) ? n.ParentCode : null;
         var costOfSalesGroup = CostOfSales.Group(settings, ParentOf);
-        bool InCostOfSales(Node a) => CostOfSales.Contains(a.Code, a.Type, ParentOf, costOfSalesGroup);
-        var treasuryRoots = TreasuryAccounts.Roots(c => byCode.TryGetValue(c, out var n) ? n.IsSystem : null);
+        bool InCostOfSales(Node a) => CostOfSales.Contains(a.Code, a.Type, ParentOf, costOfSalesGroup, c => byCode.TryGetValue(c, out var n) ? n.Section : null);
+        var treasuryRoots = TreasuryAccounts.Roots(c => byCode.TryGetValue(c, out var n) ? n.IsSystem : null,
+            settings.SystemCode(DefaultAccounts.CashBoxes), settings.SystemCode(DefaultAccounts.Banks));
 
         foreach (var spec in specs)
         {

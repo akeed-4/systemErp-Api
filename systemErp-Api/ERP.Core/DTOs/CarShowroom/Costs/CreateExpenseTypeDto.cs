@@ -16,5 +16,7 @@ public partial class CreateExpenseTypeDto
     public decimal? DefaultAmount { get; set; }
     public bool ShowToCustomer { get; set; }
     public string? AccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (AccountCode رمز للعرض). فارغ = يُحل من الرمز.</summary>
+    public Guid? AccountId { get; set; }
     public bool IsActive { get; set; } = true;
 }

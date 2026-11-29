@@ -47,13 +47,13 @@ public class EndOfServiceService : IEndOfServiceService
                 DefaultAccounts.SalariesPayable, DefaultAccounts.EmployeeLoans);
             var note = $"تصفية نهاية خدمة {settlement.SettlementNumber} للموظف {settlement.EmployeeName}";
             var lines = new List<PostingLine>();
-            if (settlement.Award > 0) lines.Add(new(DefaultAccounts.EndOfServiceExpense, settlement.Award, 0, note, employee.CostCenterId));
+            if (settlement.Award > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.EndOfServiceExpense), settlement.Award, 0, note, employee.CostCenterId));
             // بدل الإجازات والمستحقات الأخرى ناقص الخصومات: مصروف رواتب (أو استرداد منه إن كان سالباً)
             var salaries = settlement.LeavePayout + settlement.OtherAdditions - settlement.OtherDeductions;
-            if (salaries > 0) lines.Add(new(DefaultAccounts.SalariesExpense, salaries, 0, note, employee.CostCenterId));
-            else if (salaries < 0) lines.Add(new(DefaultAccounts.SalariesExpense, 0, -salaries, note, employee.CostCenterId));
-            if (settlement.LoanDeduction > 0) lines.Add(new(DefaultAccounts.EmployeeLoans, 0, settlement.LoanDeduction, note));
-            if (settlement.Net > 0) lines.Add(new(DefaultAccounts.SalariesPayable, 0, settlement.Net, note));
+            if (salaries > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SalariesExpense), salaries, 0, note, employee.CostCenterId));
+            else if (salaries < 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SalariesExpense), 0, -salaries, note, employee.CostCenterId));
+            if (settlement.LoanDeduction > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.EmployeeLoans), 0, settlement.LoanDeduction, note));
+            if (settlement.Net > 0) lines.Add(new(SystemAccounts.Code(_db, DefaultAccounts.SalariesPayable), 0, settlement.Net, note));
             if (lines.Count > 0)
             {
                 var posted = await _posting.PostAsync(new GenericPostingRequest

@@ -13,17 +13,26 @@ internal static class TreasuryAccounts
     public sealed record ChartRow(string Code, string? ParentCode, bool IsSystem);
 
     /// <summary>جذور النقدية من الدليل: <paramref name="isSystemOf"/> يُرجع null للحساب غير الموجود.</summary>
-    public static IReadOnlyList<string> Roots(Func<string, bool?> isSystemOf)
+    /// <param name="cashBoxes">الرمز الحالي لمجموعة الصناديق (حساب النظام المربوط بمعرّفه).</param>
+    /// <param name="banks">الرمز الحالي لمجموعة البنوك.</param>
+    public static IReadOnlyList<string> Roots(Func<string, bool?> isSystemOf, string cashBoxes = DefaultAccounts.CashBoxes, string banks = DefaultAccounts.Banks)
     {
         var roots = new List<string>(2);
-        if (isSystemOf(DefaultAccounts.CashBoxes) != null) roots.Add(DefaultAccounts.CashBoxes);
-        if (isSystemOf(DefaultAccounts.Banks) == true) roots.Add(DefaultAccounts.Banks);
+        if (isSystemOf(cashBoxes) != null) roots.Add(cashBoxes);
+        if (isSystemOf(banks) == true) roots.Add(banks);
         return roots;
     }
 
+    /// <summary>جذور النقدية بالرموز الحالية لمجموعتي الصناديق والبنوك (docs/accountid-migration).</summary>
+    public static IReadOnlyList<string> Roots(ErpDbContext db, Func<string, bool?> isSystemOf)
+        => Roots(isSystemOf, SystemAccounts.Code(db, DefaultAccounts.CashBoxes), SystemAccounts.Code(db, DefaultAccounts.Banks));
+
     /// <summary>مجموعة البنوك: 110، أو 111 إن كان الرمز 110 لحساب أنشأه المستخدم.</summary>
     public static async Task<string> BanksGroupAsync(ErpDbContext db, CancellationToken ct)
-        => await db.Set<Account>().AnyAsync(a => a.Code == DefaultAccounts.Banks && a.IsSystem, ct) ? DefaultAccounts.Banks : DefaultAccounts.CashBoxes;
+    {
+        var (banks, cashBoxes) = (await SystemAccounts.CodeAsync(db, DefaultAccounts.Banks, ct), await SystemAccounts.CodeAsync(db, DefaultAccounts.CashBoxes, ct));
+        return await db.Set<Account>().AnyAsync(a => a.Code == banks && a.IsSystem, ct) ? banks : cashBoxes;
+    }
 
     // ---------- ترقيم البنوك والصناديق ----------
     //
@@ -36,12 +45,15 @@ internal static class TreasuryAccounts
     public static string CounterKey(string group) => $"treasury_code:{group}";
 
     /// <summary>هل الأب مجموعة نقدية تُرقَّم فروعها المباشرة آلياً: الصناديق 111، أو البنوك 110 إن كانت حساب نظام (<see cref="Roots"/>).</summary>
-    public static async Task<bool> IsNumberedGroupAsync(ErpDbContext db, string? parentCode, CancellationToken ct) => parentCode switch
+    public static async Task<bool> IsNumberedGroupAsync(ErpDbContext db, string? parentCode, CancellationToken ct)
     {
-        DefaultAccounts.CashBoxes => db.Set<Account>().Local.Any(a => a.Code == parentCode) || await db.Set<Account>().AnyAsync(a => a.Code == parentCode, ct),
-        DefaultAccounts.Banks => db.Set<Account>().Local.Any(a => a.Code == parentCode && a.IsSystem) || await db.Set<Account>().AnyAsync(a => a.Code == parentCode && a.IsSystem, ct),
-        _ => false,
-    };
+        if (parentCode == null) return false;
+        if (parentCode == await SystemAccounts.CodeAsync(db, DefaultAccounts.CashBoxes, ct))
+            return db.Set<Account>().Local.Any(a => a.Code == parentCode) || await db.Set<Account>().AnyAsync(a => a.Code == parentCode, ct);
+        if (parentCode == await SystemAccounts.CodeAsync(db, DefaultAccounts.Banks, ct))
+            return db.Set<Account>().Local.Any(a => a.Code == parentCode && a.IsSystem) || await db.Set<Account>().AnyAsync(a => a.Code == parentCode && a.IsSystem, ct);
+        return false;
+    }
 
     /// <summary>تسلسل الرمز تحت المجموعة: المجموعة ثم رقم موجب بلا صفر بادئ (1103 ← 3، 11010 ← 10)، وإلا null.</summary>
     public static long? SequenceOf(string code, string group)
@@ -106,7 +118,8 @@ internal static class TreasuryAccounts
         => await db.Set<NumberSequence>().AsNoTracking().Where(s => s.Key == key).Select(s => (long?)s.LastValue).FirstOrDefaultAsync(ct) ?? 0;
 
     public static async Task<Snapshot> LoadAsync(ErpDbContext db, CancellationToken ct)
-        => new(await db.Set<Account>().AsNoTracking().Select(a => new ChartRow(a.Code, a.ParentCode, a.IsSystem)).ToListAsync(ct));
+        => new(await db.Set<Account>().AsNoTracking().Select(a => new ChartRow(a.Code, a.ParentCode, a.IsSystem)).ToListAsync(ct),
+            await SystemAccounts.CodeAsync(db, DefaultAccounts.CashBoxes, ct), await SystemAccounts.CodeAsync(db, DefaultAccounts.Banks, ct));
 
     /// <summary>صورة الدليل لتصنيف النقدية.</summary>
     public sealed class Snapshot
@@ -115,11 +128,11 @@ internal static class TreasuryAccounts
         private readonly HashSet<string> _parents;
         private readonly HashSet<string> _descendants = new(StringComparer.Ordinal);
 
-        public Snapshot(IEnumerable<ChartRow> rows)
+        public Snapshot(IEnumerable<ChartRow> rows, string cashBoxes = DefaultAccounts.CashBoxes, string banks = DefaultAccounts.Banks)
         {
             _byCode = rows.GroupBy(r => r.Code, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             _parents = _byCode.Values.Select(r => r.ParentCode).OfType<string>().ToHashSet(StringComparer.Ordinal);
-            Roots = TreasuryAccounts.Roots(c => _byCode.TryGetValue(c, out var r) ? r.IsSystem : null);
+            Roots = TreasuryAccounts.Roots(c => _byCode.TryGetValue(c, out var r) ? r.IsSystem : null, cashBoxes, banks);
             foreach (var code in _byCode.Keys)
                 if (!Roots.Contains(code) && HasRootAncestor(code)) _descendants.Add(code);
         }

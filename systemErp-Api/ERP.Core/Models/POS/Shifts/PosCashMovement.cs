@@ -9,8 +9,12 @@ public class PosCashMovement : BaseEntity
     public string Reason { get; set; } = string.Empty;
     /// <summary>الحساب المقابل للصندوق (صرف: مصروف نثري افتراضياً؛ إيداع: البنك افتراضياً).</summary>
     public string CounterAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل CounterAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CounterAccountId { get; set; }
     /// <summary>حساب النقدية الذي خرج منه/دخل إليه المبلغ (الصندوق افتراضياً).</summary>
     public string CashAccountCode { get; set; } = string.Empty;
+    /// <summary>المرجع الثابت للحساب (يحل محل CashAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? CashAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public string CreatedByName { get; set; } = string.Empty;
     /// <summary>معرّف العملية من الجهاز: إعادة إرسال الحركة نفسها (أوف لاين أو بعد مهلة) لا تُسجّلها مرتين.</summary>

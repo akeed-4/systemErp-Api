@@ -19,7 +19,7 @@ public class CostingService : ICostingService
         var policy = await _db.Set<CostingPolicy>().FirstOrDefaultAsync(ct);
         if (policy == null)
         {
-            policy = new CostingPolicy { StandardCostVarianceAccountCode = Accounting.DefaultAccounts.InventoryAdjustment };
+            policy = new CostingPolicy { StandardCostVarianceAccountCode = await Accounting.SystemAccounts.CodeAsync(_db, Accounting.DefaultAccounts.InventoryAdjustment, ct) };
             _db.Add(policy);
             await _db.SaveChangesAsync(ct);
         }

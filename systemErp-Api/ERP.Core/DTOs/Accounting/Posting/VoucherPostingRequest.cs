@@ -12,6 +12,8 @@ public class VoucherPostingRequest
     public string VoucherNumber { get; set; } = string.Empty;
     public VoucherType Type { get; set; }
     public string PartyAccountCode { get; set; } = string.Empty;
+    /// <summary>المعرّف الثابت للحساب أعلاه (المرجع؛ الرمز للعرض).</summary>
+    public Guid? PartyAccountId { get; set; }
     /// <summary>حسابات الخزينة المستلم/المصروف عبرها (مجموعها = المبلغ).</summary>
     public List<PaymentPosting> Treasury { get; set; } = new();
     /// <summary>الضريبة المتضمَّنة في المبلغ: مدخلات لسند الصرف ومخرجات لسند القبض؛ الطرف يُقيَّد بالصافي.</summary>

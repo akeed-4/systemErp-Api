@@ -151,10 +151,10 @@ public class BooksIntegrityTests : TestBase
             .Select(n => int.Parse(new string(n.Where(char.IsDigit).ToArray()), CultureInfo.InvariantCulture)).ToList();
         Assert.Equal(new[] { numbers[0], numbers[0] + 1, numbers[0] + 2 }, numbers);
 
-        // حذف الأصل المعكوس يمسحه مع قيده العكسي (بلا قيد جديد)، والميزان متوازن والرصيد صفر
+        // حذف الأصل المعكوس يمسحه مع قيده العكسي (بلا قيد جديد)، والميزان متوازن ويبقى أثر القيد التالي وحده
         Assert.True((await api.Delete($"/journalentries/{id}")).Status is 200 or 204);
         Assert.Equal(404, (await api.Get($"/journalentries/{reversal["id"].S()}")).Status);
-        Assert.Equal(0m, await BalanceAsync(api, "1111"));
+        Assert.Equal(5m, await BalanceAsync(api, "1111")); // يبقى القيد التالي (5) وحده
         var (d, c) = Totals(await api.Get("/reports/TrialBalance")); Assert.Equal(d, c);
     }
 

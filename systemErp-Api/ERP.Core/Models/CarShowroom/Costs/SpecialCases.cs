@@ -44,6 +44,8 @@ public class PrepaidExpense : BaseEntity
     public decimal AmortizedAmount { get; set; }
     public Guid? SupplierId { get; set; }
     public string? PaymentAccountCode { get; set; }
+    /// <summary>المرجع الثابت للحساب (يحل محل PaymentAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? PaymentAccountId { get; set; }
     public PrepaidExpenseStatus Status { get; set; } = PrepaidExpenseStatus.Active;
     public Guid? JournalEntryId { get; set; }
 

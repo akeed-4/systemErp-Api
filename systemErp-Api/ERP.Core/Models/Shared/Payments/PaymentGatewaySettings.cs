@@ -16,4 +16,6 @@ public class PaymentGatewaySettings : BaseEntity
     public string IntegrationIds { get; set; } = string.Empty;
     /// <summary>حساب تحصيلات بوابة الدفع حتى تسوية Paymob للبنك.</summary>
     public string SettlementAccountCode { get; set; } = "1102";
+    /// <summary>المرجع الثابت للحساب (يحل محل SettlementAccountCode كمفتاح ربط؛ الرمز للعرض).</summary>
+    public Guid? SettlementAccountId { get; set; }
 }

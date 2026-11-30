@@ -23914,6 +23914,18 @@ namespace ERP.Service.Data.Migrations
                             NameEn = "Tailoring & Garments",
                             Number = 9,
                             SortOrder = 9
+                        },
+                        new
+                        {
+                            Key = "projects",
+                            DescriptionAr = "إدارة المشاريع والبنود والمستخلصات والدفعات والفواتير والتحصيلات ضمن مساحة مستقلة.",
+                            DescriptionEn = "Manage projects, items, certificates, advances, invoices and collections in a dedicated workspace.",
+                            Icon = "work",
+                            IsActive = true,
+                            NameAr = "إدارة المشاريع",
+                            NameEn = "Project Management",
+                            Number = 10,
+                            SortOrder = 10
                         });
                 });
 

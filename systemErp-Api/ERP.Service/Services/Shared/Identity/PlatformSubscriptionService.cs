@@ -46,14 +46,28 @@ public class PlatformSubscriptionService : IPlatformSubscriptionService
 
     // ---------- العرض ----------
 
-    public Task<List<PlatformModuleDto>> ListModulesAsync(CancellationToken ct = default)
-        => Catalog.Set<PlatformModuleDefinition>().AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.SortOrder)
+    public async Task<List<PlatformModuleDto>> ListModulesAsync(CancellationToken ct = default)
+    {
+        var modules = await Catalog.Set<PlatformModuleDefinition>().AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.SortOrder)
             .Select(m => new PlatformModuleDto
             {
                 Number = m.Number, Key = m.Key, NameAr = m.NameAr, NameEn = m.NameEn,
                 DescriptionAr = m.DescriptionAr, DescriptionEn = m.DescriptionEn,
                 Icon = m.Icon, SortOrder = m.SortOrder, IsActive = m.IsActive,
             }).ToListAsync(ct);
+        // Keep the new standalone module available on existing platform databases without requiring a catalog migration.
+        if (modules.All(m => m.Key != PlatformModules.Projects))
+        {
+            var project = PlatformModules.Catalog.Single(m => m.Key == PlatformModules.Projects);
+            modules.Add(new PlatformModuleDto
+            {
+                Number = project.Number, Key = project.Key, NameAr = project.NameAr, NameEn = project.NameEn,
+                DescriptionAr = project.DescriptionAr, DescriptionEn = project.DescriptionEn,
+                Icon = project.Icon, SortOrder = project.SortOrder, IsActive = project.IsActive,
+            });
+        }
+        return modules.OrderBy(m => m.SortOrder).ToList();
+    }
 
     /// <summary>أحدث اشتراك لكل منشأة (بعد تجاوز مرشّح المنشأة).</summary>
     private async Task<Dictionary<Guid, Subscription>> LatestPerTenantAsync(CancellationToken ct)

@@ -2527,7 +2527,7 @@
   <data name="TailoringOrderDiscountForbidden" xml:space="preserve"><value>تعديل السعر أو الخصم يتطلب صلاحية «خصم يدوي».</value></data>
   <data name="TailoringOrderDiscountTooHigh" xml:space="preserve"><value>الخصم أكبر من قيمة السطر.</value></data>
   <data name="TailoringOrderMeasurementRequired" xml:space="preserve"><value>التشكيلة {0} ({1}) بلا قياس؛ اختر ملف قياس مسجّلاً.</value></data>
-  <data name="TailoringOrderServiceItemRequired" xml:space="preserve"><value>نوع اللباس «{0}» بلا صنف خدمي؛ اربطه به في إعدادات الخياطة قبل التأكيد.</value></data>
+  <data name="TailoringOrderServiceItemRequired" xml:space="preserve"><value>التشكيلة «{0}» بلا صنف خدمي؛ اختر الصنف من سطر أمر التفصيل قبل التأكيد.</value></data>
   <data name="TailoringOrderHasAdvance" xml:space="preserve"><value>للأمر دفعة مقدمة قائمة؛ ألغها أولاً.</value></data>
   <data name="TailoringOrderNoAdvance" xml:space="preserve"><value>لا دفعة مقدمة على الأمر.</value></data>
   <data name="TailoringOrderProductionStarted" xml:space="preserve"><value>بدأ إنتاج قطع من الأمر.</value></data>

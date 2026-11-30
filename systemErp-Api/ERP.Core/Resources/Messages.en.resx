@@ -2519,7 +2519,7 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="TailoringOrderDiscountForbidden" xml:space="preserve"><value>Changing the price or giving a discount requires the manual discount permission.</value></data>
   <data name="TailoringOrderDiscountTooHigh" xml:space="preserve"><value>The discount exceeds the line amount.</value></data>
   <data name="TailoringOrderMeasurementRequired" xml:space="preserve"><value>Configuration {0} ({1}) has no measurement; choose a measured profile.</value></data>
-  <data name="TailoringOrderServiceItemRequired" xml:space="preserve"><value>Garment type "{0}" has no service item; link one in tailoring settings before confirming.</value></data>
+  <data name="TailoringOrderServiceItemRequired" xml:space="preserve"><value>Configuration "{0}" has no service item; choose one on the tailoring order line before confirming.</value></data>
   <data name="TailoringOrderHasAdvance" xml:space="preserve"><value>The order has an active advance payment; cancel it first.</value></data>
   <data name="TailoringOrderNoAdvance" xml:space="preserve"><value>The order has no advance payment.</value></data>
   <data name="TailoringOrderProductionStarted" xml:space="preserve"><value>Production has started on pieces of this order.</value></data>

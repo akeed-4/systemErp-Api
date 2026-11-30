@@ -6,6 +6,8 @@ public class SaveTailoringOrderLineDto
 {
     public Guid? Id { get; set; }
     public Guid GarmentTypeId { get; set; }
+    /// <summary>الصنف الخدمي لهذه التشكيلة في الأمر؛ إن غاب يستخدم ربط نوع اللباس القديم كافتراضي.</summary>
+    public Guid? ServiceProductId { get; set; }
     /// <summary>ملف القياس (لقطة نسخته الحالية تُحفظ على السطر)؛ إلزامي عند التأكيد.</summary>
     public Guid? MeasurementProfileId { get; set; }
     public string? WearerName { get; set; }
@@ -54,6 +56,9 @@ public class TailoringOrderLineDto
     public int SortOrder { get; set; }
     public Guid GarmentTypeId { get; set; }
     public string GarmentTypeName { get; set; } = string.Empty;
+    public Guid? ServiceProductId { get; set; }
+    public string? ServiceProductName { get; set; }
+    public string? ServiceProductNameEn { get; set; }
     public Guid? MeasurementProfileId { get; set; }
     public Guid? MeasurementVersionId { get; set; }
     public int? MeasurementVersionNo { get; set; }

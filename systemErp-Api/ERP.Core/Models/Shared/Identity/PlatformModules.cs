@@ -18,6 +18,7 @@ public static class PlatformModules
     public const string Pos = "pos";
     /// <summary>الموارد البشرية: ملفات الموظفين والإجازات والسلف والحضور ومسير الرواتب ونهاية الخدمة. تُباع كوحدة مستقلة.</summary>
     public const string Hr = "hr";
+    public const string Projects = "projects";
     /// <summary>
     /// إرسال المستندات عبر WhatsApp Business من رقم المنشأة (ربط رسمي عبر Meta). إضافة تُمنح صراحةً كالموارد البشرية، لكنها
     /// ليست وحدة دفاتر: لا قيود ولا سندات ولا تقارير لها، فلا تدخل في <see cref="All"/> ولا يصح اشتراك بها وحدها.
@@ -57,6 +58,7 @@ public static class PlatformModules
         new() { Number = 7, Key = Workshop, NameAr = "ورش السيارات", NameEn = "Automotive Workshop", DescriptionAr = "مركبات العملاء والاستقبال وأوامر العمل والتقديرات والفنيين وقطع الغيار والجودة والضمان.", DescriptionEn = "Customer vehicles, reception, work orders, estimates, technicians, spare parts, quality and warranty.", Icon = "car_repair", SortOrder = 7 },
         new() { Number = 8, Key = EquipmentRental, NameAr = "تأجير المعدات", NameEn = "Equipment Rental", DescriptionAr = "تسعير المعدات وتوفرها وحجوزاتها وعقود التأجير والتسليم والاستلام والفوترة الدورية والتأمينات.", DescriptionEn = "Equipment pricing, availability, bookings, rental contracts, handovers, periodic billing and deposits.", Icon = "front_loader", SortOrder = 8 },
         new() { Number = 9, Key = Tailoring, NameAr = "الخياطة والتفصيل", NameEn = "Tailoring & Garments", DescriptionAr = "قياسات العملاء وتصاميم الملابس وأوامر التفصيل ومراحل الإنتاج والبروفات والأقمشة وأجور الخياطين والتسليم.", DescriptionEn = "Customer measurements, garment designs, tailoring orders, production stages, fittings, fabrics, tailor labor and delivery.", Icon = "checkroom", SortOrder = 9 },
+        new() { Number = 10, Key = Projects, NameAr = "إدارة المشاريع", NameEn = "Project Management", DescriptionAr = "إدارة المشاريع والبنود والمستخلصات والدفعات والفواتير والتحصيلات ضمن مساحة مستقلة.", DescriptionEn = "Manage projects, items, certificates, advances, invoices and collections in a dedicated workspace.", Icon = "work", SortOrder = 10 },
     };
 
     /// <summary>الإضافات: تُرخَّص مع وحدة دفاتر ولا تحمل قيوداً ولا تقارير.</summary>
@@ -70,7 +72,7 @@ public static class PlatformModules
     public static readonly string[] All = Catalog.Select(module => module.Key).Except(AddOns).ToArray();
     /// <summary>كل ما يحمله الاشتراك: وحدات الدفاتر والإضافات.</summary>
     public static readonly string[] Licensable = Catalog.Select(module => module.Key).ToArray();
-    public const string AllCsv = Accounting + "," + CarShowroom + "," + Pos + "," + Hr;
+    public const string AllCsv = Accounting + "," + CarShowroom + "," + Pos + "," + Hr + "," + Projects;
     /// <summary>الوحدات التي تحملها الباقات والاشتراكات افتراضياً؛ الموارد البشرية إضافة تُمنح صراحةً عند شرائها.</summary>
     public const string DefaultCsv = Accounting + "," + CarShowroom + "," + Pos;
 

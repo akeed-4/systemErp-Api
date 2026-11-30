@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ERP.Api.Controllers.Accounting;
 
-[Route("api/v1/projects"), RequireScreen(PermissionCatalog.ProjectsScreenId), RequireModule(PlatformModules.Accounting), ScopedRecord(ScopedRecordTypes.ProjectKey)]
+[Route("api/v1/projects"), RequireScreen(PermissionCatalog.ProjectsScreenId), RequireModule(PlatformModules.Projects), ScopedRecord(ScopedRecordTypes.ProjectKey)]
 public sealed class ProjectsController : ErpControllerBase
 {
     private readonly IProjectService _projects;

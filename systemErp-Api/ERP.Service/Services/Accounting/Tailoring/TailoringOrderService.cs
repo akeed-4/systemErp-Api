@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ERP.Core.Contracts.Accounting;
+using ERP.Core.Models.Shared;
 using ERP.Service.Data;
 using ERP.Service.Services.Shared;
 using St = ERP.Core.Models.Accounting.TailoringOrderStatuses;
@@ -10,9 +11,9 @@ namespace ERP.Service.Services.Accounting;
 /// أمر التفصيل. القواعد:
 /// <list type="bullet">
 /// <item>المسودة وحدها تُعدَّل وتُحذف، وتُطبع عرض سعر. كل الأرقام من الخادم: السعر المقترح = الأساسي + فروق التصميم + أمتار قماش المحل ×
-/// سعره الصافي؛ المخالف والخصم بصلاحية «خصم يدوي»، والضريبة من الصنف الخدمي للنوع.</item>
+/// سعره الصافي؛ المخالف والخصم بصلاحية «خصم يدوي»، والضريبة من الصنف الخدمي المختار في سطر الأمر.</item>
 /// <item>التصميم من خيارات النوع الفعّالة (الإلزامي حاضر، والقيمة من قيمه الفعّالة)، والقياس لقطة النسخة الحالية لملف العميل نفسه وبالنوع نفسه.</item>
-/// <item>التأكيد يتطلب قياساً لكل تشكيلة وصنفاً خدمياً للنوع، وينشئ قطعة لكل وحدة من الكمية برمز مستقل.</item>
+/// <item>التأكيد يتطلب قياساً وصنفاً خدمياً لكل تشكيلة (من الأمر أو افتراضياً من نوع اللباس)، وينشئ قطعة لكل وحدة من الكمية برمز مستقل.</item>
 /// <item>الدفعة المقدمة (اعتماد) مرة واحدة لأمر قائم، لا تتجاوز الإجمالي ولا تقل عن حد الإعداد: فاتورة ضريبية نظامية مرحّلة مرجعها
 /// <c>tailoring_advance</c>، صافيها على حساب «دفعات مقدمة من عملاء الخياطة» لا الإيراد. إلغاؤها بمرتجع نظامي ما لم يُسترد منها شيء.</item>
 /// <item>الإلغاء بسبب لأمر لم يبدأ إنتاجه وبلا دفعة قائمة؛ والإرجاع للمسودة كذلك ويحذف القطع.</item>
@@ -231,9 +232,17 @@ public class TailoringOrderService : ITailoringOrderService
             throw new ValidationFailedException(Messages.TailoringOrderInvalid);
         if (!TailoringFabricSources.IsValid(x.FabricSource)) throw new ValidationFailedException(Messages.TailoringOrderInvalid);
 
+        var serviceProductId = x.ServiceProductId ?? type.ProductId;
+        var serviceProduct = serviceProductId is Guid productId
+            ? await _db.Set<Product>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId, ct)
+            : null;
+        if (serviceProductId is not null && serviceProduct is null) throw new ValidationFailedException(Messages.TailoringProductNotService);
+        if (serviceProduct is not null && serviceProduct.ItemType != ProductItemTypes.Service)
+            throw new ValidationFailedException(Messages.TailoringProductNotService);
+
         var l = new TailoringOrderLine
         {
-            SortOrder = sort, GarmentTypeId = type.Id, GarmentTypeName = type.NameAr, ProductId = type.ProductId, Quantity = x.Quantity,
+            SortOrder = sort, GarmentTypeId = type.Id, GarmentTypeName = type.NameAr, ProductId = serviceProduct?.Id, Quantity = x.Quantity,
             FabricSource = x.FabricSource, BasePrice = type.BasePrice, Instructions = Trim(x.Instructions, 1000),
         };
 
@@ -315,8 +324,7 @@ public class TailoringOrderService : ITailoringOrderService
         if ((l.PriceOverridden || l.DiscountAmount > 0) && !canDiscount) throw new ForbiddenException(Messages.TailoringOrderDiscountForbidden);
         var gross = DocumentPricing.Round(l.UnitPrice * l.Quantity);
         if (l.DiscountAmount > gross) throw new ValidationFailedException(Messages.TailoringOrderDiscountTooHigh);
-        l.VatRate = type.ProductId is Guid sid
-            ? await _db.Set<Product>().AsNoTracking().Where(p => p.Id == sid).Select(p => p.VatRate).FirstOrDefaultAsync(ct) : 15m;
+        l.VatRate = serviceProduct?.VatRate ?? 15m;
         l.NetAmount = gross - l.DiscountAmount;
         l.VatAmount = DocumentPricing.Round(l.NetAmount * l.VatRate / 100m);
         l.TotalAmount = l.NetAmount + l.VatAmount;
@@ -495,6 +503,9 @@ public class TailoringOrderService : ITailoringOrderService
         var versionIds = lines.Where(l => l.MeasurementVersionId != null).Select(l => l.MeasurementVersionId!.Value).ToList();
         var versionNos = await _db.Set<TailoringMeasurementVersion>().AsNoTracking().Where(v => versionIds.Contains(v.Id))
             .ToDictionaryAsync(v => v.Id, v => v.VersionNo, ct);
+        var serviceProductIds = lines.Where(l => l.ProductId != null).Select(l => l.ProductId!.Value).Distinct().ToList();
+        var serviceProductNames = await _db.Set<Product>().AsNoTracking().Where(p => serviceProductIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.NameAr, p.NameEn }).ToDictionaryAsync(p => p.Id, ct);
         return new TailoringOrderDto
         {
             Id = o.Id, OrderNumber = o.OrderNumber, CustomerId = o.CustomerId, CustomerName = o.CustomerName, CustomerPhone = o.CustomerPhone,
@@ -508,6 +519,9 @@ public class TailoringOrderService : ITailoringOrderService
             Lines = lines.Select(l => new TailoringOrderLineDto
             {
                 Id = l.Id, SortOrder = l.SortOrder, GarmentTypeId = l.GarmentTypeId, GarmentTypeName = l.GarmentTypeName,
+                ServiceProductId = l.ProductId,
+                ServiceProductName = l.ProductId is Guid productId ? serviceProductNames.GetValueOrDefault(productId)?.NameAr : null,
+                ServiceProductNameEn = l.ProductId is Guid productIdEn ? serviceProductNames.GetValueOrDefault(productIdEn)?.NameEn : null,
                 MeasurementProfileId = l.MeasurementProfileId, MeasurementVersionId = l.MeasurementVersionId,
                 MeasurementVersionNo = l.MeasurementVersionId is Guid vid ? versionNos.GetValueOrDefault(vid) : null,
                 WearerName = l.WearerName, MeasurementUnit = l.MeasurementUnit,

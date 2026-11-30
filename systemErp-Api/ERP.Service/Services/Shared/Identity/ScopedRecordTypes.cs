@@ -33,12 +33,15 @@ public sealed class RecordFacts
 public static class ScopedRecordTypes
 {
     public const string CommercialContractKey = "commercial-contract";
+    public const string ProjectKey = "project";
 
     public static readonly ScopedRecordType[] All =
     {
         new(CommercialContractKey, typeof(CommercialContract), PermissionCatalog.CommercialContractsScreenId, "عقد تجاري", "Commercial Contract",
             nameof(CommercialContract.ContractNumber), nameof(CommercialContract.TotalValueWithVat),
             nameof(CommercialContract.Stage)),
+        new(ProjectKey, typeof(ERP.Core.Models.Accounting.Projects.Project), PermissionCatalog.ProjectsScreenId, "مشروع", "Project",
+            nameof(ERP.Core.Models.Accounting.Projects.Project.ProjectNumber), nameof(ERP.Core.Models.Accounting.Projects.Project.ContractValue)),
         new("sales-invoice", typeof(SalesInvoice), "sales", "فاتورة مبيعات", "Sales Invoice", nameof(InvoiceBase.InvoiceNumber), nameof(InvoiceBase.GrandTotal)),
         new("sales-return", typeof(SalesReturn), "sales-returns", "مرتجع مبيعات", "Sales Return", nameof(InvoiceBase.InvoiceNumber), nameof(InvoiceBase.GrandTotal)),
         new("purchase-invoice", typeof(PurchaseInvoice), "purchases", "فاتورة مشتريات", "Purchase Invoice", nameof(InvoiceBase.InvoiceNumber), nameof(InvoiceBase.GrandTotal)),

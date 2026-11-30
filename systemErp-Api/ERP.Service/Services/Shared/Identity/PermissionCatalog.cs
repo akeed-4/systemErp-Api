@@ -28,6 +28,15 @@ public static class PermissionCatalog
 {
     /// <summary>شاشة مركز الاعتماد الموحّد.</summary>
     public const string ApprovalCenterScreenId = "approval-center";
+    public const string ProjectsScreenId = "projects";
+    public const string ProjectFinancialSettingsScreenId = "project-financial-settings";
+    public const string ProjectAdvancesScreenId = "project-advances";
+    public const string ProjectCertificatesScreenId = "project-certificates";
+    public const string ProjectCertificateApprovalScreenId = "project-certificate-approval";
+    public const string ProjectRetentionScreenId = "project-retentions";
+    public const string ProjectReportsScreenId = "project-reports";
+    public const string ProjectManualDeductionScreenId = "project-manual-deduction";
+    public const string ProjectValueOverrideScreenId = "project-value-override";
     public static readonly PermissionActionDefinition[] Actions =
     {
         new(A.View, "view", PermissionActionGroup.Access, "عرض", "View", A.View),
@@ -100,6 +109,24 @@ public static class PermissionCatalog
         // مشاريع المقاولات (العقد هو المشروع): إعداد المشروع (الملف، ساعات العمل، المراحل، الأعضاء) ولوحاته؛ ترث صلاحية العقود
         new(ConstructionProjectsScreenId, "contracts", "مشاريع المقاولات (الإعداد والمتابعة)", "Construction Projects (Setup & Monitoring)",
             new[] { A.View, A.Edit }.Concat(Docs).ToArray(), new[] { "construction/projects", "construction/performance" }, InheritsFrom: CommercialContractsScreenId),
+        // إدارة المشاريع المحاسبية العامة (كيانات مستقلة عن عقود المقاولات).
+        new(ProjectsScreenId, "accounting", "المشاريع", "Projects", Crud(A.Close, A.Reopen), new[] { "projects" }),
+        new(ProjectFinancialSettingsScreenId, "accounting", "إعدادات المشاريع المالية", "Project Financial Settings",
+            new[] { A.View, A.Edit }, new[] { "projects" }),
+        new(ProjectAdvancesScreenId, "accounting", "الدفعات المقدمة للمشاريع", "Project Advances",
+            Crud(A.Post, A.Cancel), new[] { "projects" }),
+        new(ProjectCertificatesScreenId, "accounting", "مستخلصات المشاريع", "Project Progress Certificates",
+            Crud(A.Submit, A.Cancel), new[] { "projects" }),
+        new(ProjectCertificateApprovalScreenId, "accounting", "مراجعة واعتماد مستخلصات المشاريع", "Project Certificate Review & Approval",
+            new[] { A.View, A.Review, A.Approve, A.Reject }, new[] { "projects" }),
+        new(ProjectRetentionScreenId, "accounting", "ضمانات المشاريع", "Project Retentions",
+            new[] { A.View, A.Post }, new[] { "projects" }),
+        new(ProjectReportsScreenId, "accounting", "تقارير المشاريع", "Project Reports",
+            new[] { A.View, A.Print, A.Export, A.Pdf }, new[] { "projects" }),
+        new(ProjectManualDeductionScreenId, "accounting", "الاستقطاع اليدوي لمستخلص مشروع", "Project Manual Certificate Deduction",
+            new[] { A.Approve }, Array.Empty<string>(), Restricted: true, OptIn: true),
+        new(ProjectValueOverrideScreenId, "accounting", "تجاوز مطابقة قيمة المشروع", "Project Contract Value Override",
+            new[] { A.Approve }, Array.Empty<string>(), Restricted: true, OptIn: true),
         // التقرير اليومي للموقع: المشرف يسجّل ويقدّم، والمهندس المسؤول يعتمد أو يعيد (الاعتماد)؛ يرث صلاحية العقود حتى تُحفظ له صلاحية
         // صرف مواد الموقع للمشاريع: أمين الموقع يُنشئ ويرحّل، والإلغاء يعكس الأثر؛ يرث صلاحية مشاريع المقاولات حتى تُحفظ له صلاحية
         new(ProjectMaterialIssuesScreenId, "contracts", "صرف مواد الموقع للمشاريع", "Project Material Issues",

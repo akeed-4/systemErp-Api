@@ -1374,6 +1374,164 @@ public class ErpDbContext : DbContext
             e.HasIndex(c => new { c.TenantId, c.AttachmentId }).IsUnique();
         });
 
+        // وحدة المشاريع المحاسبية المستقلة: لا تعتمد على CommercialContract أو جداول المقاولات.
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.Project>(e =>
+        {
+            e.Property(x => x.ProjectNumber).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CustomerVatNumber).HasMaxLength(50);
+            e.Property(x => x.ContractNumber).HasMaxLength(100);
+            e.Property(x => x.PurchaseOrderNumber).HasMaxLength(100);
+            e.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.Property(x => x.ContractValue).HasPrecision(19, 4);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.TenantId, x.ProjectNumber }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.CustomerId, x.Status });
+            e.HasOne<ERP.Core.Models.Shared.Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ERP.Core.Models.Accounting.Agreement>().WithMany().HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ERP.Core.Models.Accounting.CostCenter>().WithMany().HasForeignKey(x => x.CostCenterId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectItem>(e =>
+        {
+            e.Property(x => x.Code).HasMaxLength(50);
+            e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.Unit).HasMaxLength(50).IsRequired();
+            e.Property(x => x.MeasurementMethod).HasMaxLength(16).IsRequired();
+            e.Property(x => x.VatCategory).HasMaxLength(24).IsRequired();
+            e.Property(x => x.VatExemptionReasonCode).HasMaxLength(32);
+            e.Property(x => x.ContractQuantity).HasPrecision(19, 4);
+            e.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            e.Property(x => x.ContractAmount).HasPrecision(19, 4);
+            e.Property(x => x.VatRate).HasPrecision(9, 4);
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.LineNumber }).IsUnique();
+            e.HasOne<ERP.Core.Models.Accounting.Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ERP.Core.Models.Accounting.Account>().WithMany().HasForeignKey(x => x.RevenueAccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectFinancialSettings>(e =>
+        {
+            e.Property(x => x.VatTreatment).HasMaxLength(24);
+            e.Property(x => x.AdvanceRecoveryMethod).HasMaxLength(32);
+            e.Property(x => x.DefaultVatRate).HasPrecision(9, 4);
+            e.Property(x => x.AdvancePercent).HasPrecision(9, 4);
+            e.Property(x => x.AdvanceFixedAmount).HasPrecision(19, 4);
+            e.Property(x => x.AdvanceRecoveryPercent).HasPrecision(9, 4);
+            e.Property(x => x.AdvanceRecoveryCap).HasPrecision(19, 4);
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.VersionNumber }).IsUnique();
+            e.HasOne<ERP.Core.Models.Accounting.Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            foreach (var property in new[] { nameof(ERP.Core.Models.Accounting.Projects.ProjectFinancialSettings.CustomerAccountId), nameof(ERP.Core.Models.Accounting.Projects.ProjectFinancialSettings.RevenueAccountId), nameof(ERP.Core.Models.Accounting.Projects.ProjectFinancialSettings.AdvanceAccountId), nameof(ERP.Core.Models.Accounting.Projects.ProjectFinancialSettings.AdvanceRecoveryAccountId) })
+                e.HasOne<ERP.Core.Models.Accounting.Account>().WithMany().HasForeignKey(property).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectDeductionRule>(e =>
+        {
+            e.Property(x => x.Type).HasMaxLength(32).IsRequired();
+            e.Property(x => x.CalculationMode).HasMaxLength(16).IsRequired();
+            e.Property(x => x.CalculationBasis).HasMaxLength(32).IsRequired();
+            e.Property(x => x.SettlementMode).HasMaxLength(32).IsRequired();
+            e.Property(x => x.TaxTreatment).HasMaxLength(24).IsRequired();
+            e.Property(x => x.Rate).HasPrecision(9, 4);
+            e.Property(x => x.FixedAmount).HasPrecision(19, 4);
+            e.Property(x => x.MaximumAmount).HasPrecision(19, 4);
+            e.Property(x => x.MaximumPercent).HasPrecision(9, 4);
+            e.HasIndex(x => new { x.TenantId, x.SettingsId, x.Type }).IsUnique();
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProjectFinancialSettings>().WithMany(x => x.DeductionRules).HasForeignKey(x => x.SettingsId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ERP.Core.Models.Accounting.Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectAdvance>(e =>
+        {
+            e.Property(x => x.AdvanceNumber).HasMaxLength(50).IsRequired();
+            e.Property(x => x.InvoiceNumber).HasMaxLength(50);
+            e.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.AmountBeforeVat).HasPrecision(19, 4);
+            e.Property(x => x.VatAmount).HasPrecision(19, 4);
+            e.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            e.Property(x => x.RecoveredAmount).HasPrecision(19, 4);
+            e.Property(x => x.RefundedAmount).HasPrecision(19, 4);
+            e.HasIndex(x => new { x.TenantId, x.AdvanceNumber }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.Status });
+            e.HasOne<ERP.Core.Models.Accounting.Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProgressCertificate>(e =>
+        {
+            e.Property(x => x.CertificateNumber).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.InvoiceNumber).HasMaxLength(50);
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.Property(x => x.ReturnNote).HasMaxLength(1000);
+            foreach (var property in new[] { nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.PreviousWorkValue), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.CurrentWorkValue), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.CumulativeWorkValue), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.TaxableAmount), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.VatAmount), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.TotalWithVat), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.TotalDeductions), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificate.NetPayable) }) e.Property<decimal>(property).HasPrecision(19, 4);
+            e.Property(x => x.VatRate).HasPrecision(9, 4);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.TenantId, x.CertificateNumber }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.SequenceNumber }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ProjectId }).IsUnique().HasFilter("[Status] IN (N'draft', N'submitted', N'under_review', N'returned')").HasDatabaseName("IX_ProjectCertificate_TenantId_ProjectId_Open");
+            e.HasOne<ERP.Core.Models.Accounting.Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.CertificateId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Deductions).WithOne().HasForeignKey(x => x.CertificateId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProgressCertificateItem>(e =>
+        {
+            e.Property(x => x.Code).HasMaxLength(50);
+            e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.Unit).HasMaxLength(50).IsRequired();
+            e.Property(x => x.MeasurementMethod).HasMaxLength(16).IsRequired();
+            foreach (var property in new[] { nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.ContractQuantity), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.UnitPrice), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.PreviousQuantity), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.CurrentQuantity), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.CumulativeQuantity), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.PreviousAmount), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.CurrentAmount), nameof(ERP.Core.Models.Accounting.Projects.ProgressCertificateItem.CumulativeAmount) }) e.Property<decimal>(property).HasPrecision(19, 4);
+            e.Property(x => x.CompletionPercent).HasPrecision(9, 4);
+            e.Property(x => x.VatRate).HasPrecision(9, 4);
+            e.Property(x => x.VatCategory).HasMaxLength(24).IsRequired();
+            e.Property(x => x.VatAmount).HasPrecision(19, 4);
+            e.HasIndex(x => new { x.TenantId, x.CertificateId, x.ProjectItemId }).IsUnique();
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProjectItem>().WithMany().HasForeignKey(x => x.ProjectItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProgressCertificateDeduction>(e =>
+        {
+            e.Property(x => x.Type).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(300).IsRequired();
+            e.Property(x => x.CalculationBasis).HasMaxLength(32).IsRequired();
+            e.Property(x => x.TaxTreatment).HasMaxLength(24).IsRequired();
+            e.Property(x => x.ManualReason).HasMaxLength(500);
+            e.Property(x => x.BasisAmount).HasPrecision(19, 4);
+            e.Property(x => x.Rate).HasPrecision(9, 4);
+            e.Property(x => x.Amount).HasPrecision(19, 4);
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProjectAdvance>().WithMany().HasForeignKey(x => x.AdvanceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ERP.Core.Models.Accounting.Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectCertificateTransition>(e =>
+        {
+            e.Property(x => x.FromStatus).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ToStatus).HasMaxLength(20).IsRequired();
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasIndex(x => new { x.TenantId, x.CertificateId, x.At });
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProgressCertificate>().WithMany().HasForeignKey(x => x.CertificateId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectInvoiceLink>(e =>
+        {
+            e.Property(x => x.Purpose).HasMaxLength(32).IsRequired();
+            e.Property(x => x.InvoiceNumber).HasMaxLength(50).IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.InvoiceId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.CertificateId }).IsUnique().HasFilter("[CertificateId] IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.AdvanceId }).IsUnique().HasFilter("[AdvanceId] IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.Purpose });
+            e.HasOne<ERP.Core.Models.Accounting.Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProgressCertificate>().WithMany().HasForeignKey(x => x.CertificateId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProjectAdvance>().WithMany().HasForeignKey(x => x.AdvanceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ERP.Core.Models.Accounting.Projects.ProjectRetentionSettlement>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(19, 4);
+            e.Property(x => x.Kind).HasMaxLength(16).IsRequired();
+            e.Property(x => x.ReferenceNumber).HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.SettlementDate });
+            e.HasOne<ERP.Core.Models.Accounting.Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ERP.Core.Models.Accounting.Projects.ProgressCertificate>().WithMany().HasForeignKey(x => x.CertificateId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<JournalEntry>().WithMany().HasForeignKey(x => x.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         // تأجير المعدات للعملاء: الفئات والأسعار والحجوزات بأسطرها
         modelBuilder.Entity<RentalCategory>(e =>
         {

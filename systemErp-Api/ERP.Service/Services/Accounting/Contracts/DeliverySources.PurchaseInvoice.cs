@@ -37,6 +37,7 @@ internal static partial class DeliverySources
         return new PurchaseReceiptSourceDto
         {
             SourceType = DeliveryNoteSources.PurchaseInvoice, SourceId = invoice.Id, SourceNumber = invoice.InvoiceNumber, SourceDate = invoice.IssueDate,
+            DeliveryDeferred = invoice.DeliveryDeferred,
             PartyId = invoice.PartyId, PartyName = invoice.PartyName, PartyTaxNumber = invoice.PartyVatNumber, PartyPhone = invoice.PartyPhone,
             WarehouseId = invoice.WarehouseId, CostCenterId = invoice.CostCenterId, Lines = lines,
         };
@@ -46,11 +47,16 @@ internal static partial class DeliverySources
     /// يبني سند الاستلام من فاتورة المشتريات: المورد من الفاتورة، وكل سطر من سطر فاتورته عبر <c>SourceLineId</c> (الصنف والوحدة والسعر
     /// والضريبة والمستودع ومركز التكلفة منه لا من العميل، فلا تتغير)، والمستلم (المقبول + المرفوض) ≤ المتبقي. يقفل الفاتورة.
     /// </summary>
-    public static async Task PrepareFromPurchaseInvoiceAsync(ErpDbContext db, DeliveryNote note, Guid invoiceId, CancellationToken ct)
+    public static async Task PrepareFromPurchaseInvoiceAsync(ErpDbContext db, DeliveryNote note, Guid invoiceId, CancellationToken ct, bool isNew = false)
     {
         await LockPurchaseInvoiceAsync(db, invoiceId, ct);
         var invoice = await PurchaseInvoiceAsync(db, invoiceId, ct);
         var source = await PurchaseInvoiceSourceAsync(db, invoice, note.Id == Guid.Empty ? null : note.Id, ct);
+        if (isNew)
+        {
+            EnsureDeliveryPending(invoice.DeliveryDeferred);
+            EnsureNotFullyDelivered(source.Lines.Where(l => l.Receivable).Select(l => l.RemainingQty));
+        }
         var byLine = source.Lines.ToDictionary(l => l.SourceLineId);
 
         note.Type = "purchase_delivery";

@@ -28,6 +28,7 @@ public class StockTransferService : IStockTransferService
         => _tx.RunAsync(async token =>
         {
             if (r.FromWarehouseId == r.ToWarehouseId) throw new ValidationFailedException(Messages.TransferWarehousesMustDiffer);
+            LineItemRules.EnsureItems(r.Items, i => i.ItemId, i => i.Quantity);
             if (r.Items.Count == 0 || r.Items.Any(i => i.Quantity <= 0)) throw new ValidationFailedException(Messages.TransferRequiresItems);
 
             var from = await WarehouseStocks.ResolveAsync(_db, r.FromWarehouseId, token);

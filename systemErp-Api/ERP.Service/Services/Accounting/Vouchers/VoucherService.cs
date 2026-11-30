@@ -49,6 +49,9 @@ public class VoucherService : IVoucherService
         => _tx.RunAsync(async token =>
         {
             await PrepareDepositAsync(r, null, token);
+            // السند الجديد الذي يدخله المستخدم: طريقة الدفع يختارها بنفسه (سندات النظام تحدد حسابها)
+            if (!r.SystemGenerated && !r.IsSplitPayment && r.PaymentMethod != "deposit")
+                await PaymentMethodRules.EnsureCodeChosenAsync(_db, r.PaymentMethodCode, token);
             await ApplyPaymentMethodsAsync(r, token);
             Validate(r);
             await PrepareAllocationsAsync(r, null, token);

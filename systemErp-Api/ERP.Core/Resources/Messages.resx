@@ -2626,4 +2626,7 @@
   <data name="AccountMoveIntegrityFailed" xml:space="preserve"><value>لا يمكن نقل الحساب قبل اجتياز فحص سلامة مراجع الحسابات ({0} مرجعاً غير محلول).</value></data>
   <data name="AccountMoveNoChange" xml:space="preserve"><value>الحساب تحت هذا الأب وبهذا الرمز فعلاً.</value></data>
   <data name="AccountMoveCodeInvalid" xml:space="preserve"><value>الرمز الجديد {0} غير صالح: يجب أن يكون أرقاماً ويبدأ برمز الأب الجديد {1}.</value></data>
+  <data name="PaymentMethodChoiceRequired" xml:space="preserve"><value>يرجى اختيار طريقة الدفع قبل حفظ المستند</value></data>
+  <data name="ItemRequiredBeforeQuantity" xml:space="preserve"><value>يرجى اختيار الصنف أولاً قبل إدخال الكمية</value></data>
+  <data name="InvoiceAlreadyDelivered" xml:space="preserve"><value>لا يمكن إنشاء بيان تسليم، لأن الفاتورة مسلّمة مسبقاً</value></data>
 </root>

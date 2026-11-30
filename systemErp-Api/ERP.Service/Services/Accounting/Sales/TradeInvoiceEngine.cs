@@ -272,6 +272,9 @@ public class TradeInvoiceEngine
         {
             await EnsureOpenPeriodAsync(r.IssueDate, token);
             r.ExistingInvoiceId = null;
+            // المستند الجديد الذي يدخله المستخدم: طريقة الدفع الفوري يختارها بنفسه (المرتجع يرث طريقة أصله)
+            if (!r.SystemGenerated && !r.IsReturn && !r.OriginalInvoiceId.HasValue && !r.IsSplitPayment)
+                await PaymentMethodRules.EnsureChosenAsync(_db, r.PaymentMethod, r.PaymentMethodCode, token);
             var invoice = await BuildAsync<T>(r, token);
             var draft = string.Equals(r.Status, "draft", StringComparison.OrdinalIgnoreCase);
             invoice.Status = "draft";
@@ -1677,6 +1680,8 @@ public class TradeInvoiceEngine
         if (r.Kind == InvoiceKind.Purchase && r.InvoiceType == InvoiceType.TaxInvoice && !r.PartyId.HasValue)
             throw new ValidationFailedException(Messages.TaxPurchaseRequiresSupplier);
 
+        // كمية بلا صنف ولا وصف خدمة: رسالة «اختر الصنف أولاً» الموحدة (السطر الوصفي بخدمته يبقى مقبولاً)
+        LineItemRules.EnsureItems(r.Items, i => i.ItemId, i => i.ItemName, i => i.Quantity);
         var priced = PriceDocument(r);
 
         var productIds = r.Items.Where(i => i.ItemId != Guid.Empty).Select(i => i.ItemId).Distinct().ToList();

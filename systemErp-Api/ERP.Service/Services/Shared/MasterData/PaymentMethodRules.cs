@@ -28,6 +28,25 @@ public static class PaymentMethodRules
         return method;
     }
 
+    /// <summary>
+    /// مستند جديد يدخله المستخدم بدفع فوري (نقد/بنك/بطاقة) بلا دفع متعدد: طريقة الدفع يختارها المستخدم ولا تُفترض.
+    /// يُرفض الحفظ بلا رمز ما دامت للمنشأة طريقة تحصيل فعّالة (بلا طرق مؤسَّسة يبقى الترحيل بالنوع كما كان).
+    /// مستندات النظام (نقاط البيع، التحويل من مستند آخر، الفوترة الآلية) والمستندات القديمة عند تعديلها لا تمر به.
+    /// </summary>
+    public static async Task EnsureChosenAsync(ErpDbContext db, PaymentMethod method, string? code, CancellationToken ct)
+    {
+        if (method is not (PaymentMethod.Cash or PaymentMethod.BankCard or PaymentMethod.BankTransfer)) return;
+        await EnsureCodeChosenAsync(db, code, ct);
+    }
+
+    /// <summary>كـ <see cref="EnsureChosenAsync"/> لمستند فوري الدفع بطبيعته (سند قبض/صرف يدوي): الرمز مطلوب متى وُجدت طريقة تحصيل فعّالة.</summary>
+    public static async Task EnsureCodeChosenAsync(ErpDbContext db, string? code, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(code)) return;
+        if (await db.Set<PaymentMethodItem>().AsNoTracking().AnyAsync(m => m.Status == "active" && m.Type != "credit", ct))
+            throw new ValidationFailedException(Messages.PaymentMethodChoiceRequired);
+    }
+
     /// <summary>نوع دفع المستند بعد اعتماد رمزه. العربون لا يُحصَّل بطريقة (يُقفل حساب العربونات) فلا يُتحقق من رمزه.</summary>
     public static async Task<PaymentMethod> MethodForAsync(ErpDbContext db, PaymentMethod method, string? code, CancellationToken ct)
     {

@@ -39,6 +39,24 @@ internal static partial class DeliverySources
     public static bool IsDeliverable(string? itemType, Guid itemId)
         => itemId != Guid.Empty && PhysicalTypes.Contains(itemType ?? ProductItemTypes.Stock);
 
+    /// <summary>
+    /// منع بيان/سند جديد من فاتورة مسلّمة (`InvoiceAlreadyDelivered`): حالتها المسجلة «مسلّمة/مستلمة»، أو لم يبقَ فيها ما يُسلَّم.
+    /// التسليم الجزئي للفاتورة «غير المسلّمة» يبقى بالمتبقي وحده (يفحصه كل سطر). حالة التسليم مستقلة عن السداد المالي.
+    /// </summary>
+    public static void EnsureDeliveryPending(bool deliveryDeferred)
+    {
+        // حالة التسليم المسجلة في الفاتورة: «مسلّمة/مستلمة» (صُرف/أُدخل مخزونها عند الترحيل) لا تقبل بياناً جديداً،
+        // و«غير مسلّمة/غير مستلمة» تقبله بالمتبقي. البيانات القائمة تبقى وتُعدَّل كما كانت.
+        if (!deliveryDeferred) throw new ConflictException(Messages.InvoiceAlreadyDelivered);
+    }
+
+    /// <summary>لا بيان جديد إن لم يبقَ في أي سطر قابل للتسليم شيء.</summary>
+    public static void EnsureNotFullyDelivered(IEnumerable<decimal> remainingPerLine)
+    {
+        if (!remainingPerLine.Any(r => r > Tolerance))
+            throw new ConflictException(Messages.InvoiceAlreadyDelivered);
+    }
+
     /// <summary>البيانات التي تحجز كمياتها: لا المسودة ولا الملغى.</summary>
     public static IQueryable<DeliveryNoteItem> Active(IQueryable<DeliveryNoteItem> q)
         => q.Where(i => i.DeliveryNote.Status != DeliveryNoteStatus.Draft && i.DeliveryNote.Status != DeliveryNoteStatus.Cancelled);
@@ -78,7 +96,7 @@ internal static partial class DeliverySources
 
         return new DeliverySourceDto
         {
-            SourceType = DeliveryNoteSources.SalesInvoice, SourceId = invoice.Id, SourceNumber = invoice.InvoiceNumber,
+            SourceType = DeliveryNoteSources.SalesInvoice, SourceId = invoice.Id, SourceNumber = invoice.InvoiceNumber, DeliveryDeferred = invoice.DeliveryDeferred,
             PartyId = invoice.PartyId, PartyName = invoice.PartyName, PartyTaxNumber = invoice.PartyVatNumber, PartyPhone = invoice.PartyPhone,
             WarehouseId = invoice.WarehouseId, CostCenterId = invoice.CostCenterId,
             Lines = lines.Select(l =>
@@ -102,11 +120,16 @@ internal static partial class DeliverySources
     /// يبني بيان التسليم من فاتورة البيع: الطرف من الفاتورة، وكل سطر من سطر فاتورته (الصنف والوحدة والسعر والضريبة والموقع ومركز التكلفة
     /// منه لا من العميل، فلا يتغير موقع الصرف)، والكمية ≤ المتبقي. يُستدعى داخل المعاملة؛ يقفل الفاتورة.
     /// </summary>
-    public static async Task PrepareFromSalesInvoiceAsync(ErpDbContext db, DeliveryNote note, Guid invoiceId, CancellationToken ct)
+    public static async Task PrepareFromSalesInvoiceAsync(ErpDbContext db, DeliveryNote note, Guid invoiceId, CancellationToken ct, bool isNew = false)
     {
         await LockAsync(db, "sales-invoice-delivery", invoiceId, ct);
         var invoice = await SalesInvoiceAsync(db, invoiceId, ct);
         var source = await SalesInvoiceSourceAsync(db, invoice, note.Id == Guid.Empty ? null : note.Id, ct);
+        if (isNew)
+        {
+            EnsureDeliveryPending(invoice.DeliveryDeferred);
+            EnsureNotFullyDelivered(source.Lines.Where(l => l.Deliverable).Select(l => l.RemainingQty));
+        }
         var byLine = source.Lines.ToDictionary(l => l.SourceLineId);
 
         note.Type = "sales_delivery";

@@ -10,6 +10,8 @@ public class PurchaseReceiptSourceDto
     public string SourceType { get; set; } = string.Empty;
     public Guid SourceId { get; set; }
     public string SourceNumber { get; set; } = string.Empty;
+    /// <summary>فاتورة المصدر «غير مسلّمة/غير مستلمة» (التسليم لاحقاً): وحدها تقبل بياناً جديداً؛ «المسلّمة» لا.</summary>
+    public bool DeliveryDeferred { get; set; }
     public DateTime SourceDate { get; set; }
     public Guid? PartyId { get; set; }
     public string PartyName { get; set; } = string.Empty;

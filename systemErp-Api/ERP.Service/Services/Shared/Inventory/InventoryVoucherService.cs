@@ -252,6 +252,8 @@ public class InventoryVoucherService : IInventoryVoucherService
         if (manualCounter.Length > 0) await EnsureCounterAccountAsync(await PostingAccounts.SettingsAsync(_db, ct), manualCounter, ct);
         v.CounterAccountCode = manualCounter;
 
+        // سطر بكمية بلا صنف لا يُسقط بصمت: يُرفض برسالة؛ السطر الفارغ (بلا صنف ولا كمية) يُتجاهل كما كان
+        LineItemRules.EnsureItems(r.Lines, l => l.ItemId, l => l.Quantity);
         var inputs = r.Lines.Where(l => l.ItemId != Guid.Empty).ToList();
         if (inputs.Count == 0) throw new ValidationFailedException(Messages.InventoryVoucherLinesRequired);
         var ids = inputs.Select(l => l.ItemId).Distinct().ToList();

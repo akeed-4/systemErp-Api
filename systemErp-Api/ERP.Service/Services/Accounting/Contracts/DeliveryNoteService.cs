@@ -56,6 +56,7 @@ public class DeliveryNoteService : IDeliveryNoteService
                 var noteLines = _db.Set<DeliveryNoteInvoiceLine>().AsNoTracking();
                 var rows = _db.Set<SalesInvoice>().AsNoTracking()
                     .Where(i => i.Kind == InvoiceKind.Sales && i.Status == "posted" && !i.IsReturn && i.OriginalInvoiceId == null
+                        && i.DeliveryDeferred // «المسلّمة» لا تقبل بيان تسليم (DeliverySources.EnsureDeliveryPending)
                         && (i.ReferenceType == null || i.ReferenceType != "delivery_note")
                         && !notes.Any(n => n.InvoiceId == i.Id) && !noteLines.Any(l => l.InvoiceId == i.Id))
                     .Select(i => new DeliverySourceDocumentRowDto
@@ -74,6 +75,7 @@ public class DeliveryNoteService : IDeliveryNoteService
                 var notes = _db.Set<DeliveryNote>().AsNoTracking();
                 var rows = _db.Set<PurchaseInvoice>().AsNoTracking()
                     .Where(i => i.Kind == InvoiceKind.Purchase && i.Status == "posted" && !i.IsReturn && i.OriginalInvoiceId == null
+                        && i.DeliveryDeferred // «المستلمة» لا تقبل سند استلام (DeliverySources.EnsureDeliveryPending)
                         && (i.ReferenceType == null || (i.ReferenceType != "delivery_note" && i.ReferenceType != PurchaseOrderReceipts.InvoiceReferenceType))
                         && !notes.Any(n => n.InvoiceId == i.Id))
                     .Select(i => new DeliverySourceDocumentRowDto
@@ -240,6 +242,7 @@ public class DeliveryNoteService : IDeliveryNoteService
             if (r.Type is not ("sales_delivery" or "purchase_delivery")) errors.Add(Messages.DeliveryNoteTypeInvalid);
             if (r.Items.Count == 0) errors.Add(Messages.AtLeastOneLineRequired);
             if (r.Items.Any(i => i.DeliveredQty < 0 || i.ContractQty < 0)) errors.Add(Messages.QuantitiesCannotBeNegative);
+            LineItemRules.Check(r.Items, i => i.ItemId, i => i.ItemName, i => i.DeliveredQty, errors);
             ValidatePricing(r.Items, errors);
             if (errors.Count > 0) throw new ValidationFailedException(errors[0], errors);
 
@@ -350,6 +353,7 @@ public class DeliveryNoteService : IDeliveryNoteService
             TradeHelper.RequireParty(r.PartyName, errors);
             if (r.Items.Count == 0) errors.Add(Messages.AtLeastOneLineRequired);
             if (r.Items.Any(i => i.DeliveredQty < 0 || i.ContractQty < 0)) errors.Add(Messages.QuantitiesCannotBeNegative);
+            LineItemRules.Check(r.Items, i => i.ItemId, i => i.ItemName, i => i.DeliveredQty, errors);
             ValidatePricing(r.Items, errors);
             if (errors.Count > 0) throw new ValidationFailedException(errors[0], errors);
 
@@ -405,7 +409,7 @@ public class DeliveryNoteService : IDeliveryNoteService
         var note = Mapper.Map<DeliveryNote>(r);
         note.SourceType = DeliveryNoteSources.PurchaseInvoice;
         ResetTrackingFields(note);
-        await DeliverySources.PrepareFromPurchaseInvoiceAsync(_db, note, invoiceId, token);
+        await DeliverySources.PrepareFromPurchaseInvoiceAsync(_db, note, invoiceId, token, isNew: true);
         await PurchaseSupplyTracker.EnsureOpenForReceiptAsync(_db, PurchaseSupplySourceTypes.PurchaseInvoice, invoiceId, note.SourceNumber ?? string.Empty, token);
         note.DeliveryStatus = DeliveryTrackingStatuses.Legacy; // متابعته في متابعة التوريد لا في متابعة توصيل المبيعات
         note.Date = r.Date == default ? SaudiTime.Today : r.Date;
@@ -466,7 +470,7 @@ public class DeliveryNoteService : IDeliveryNoteService
         note.CustodyIssueId = null;
         note.SourceType = DeliveryNoteSources.SalesInvoice;
         ResetTrackingFields(note);
-        await DeliverySources.PrepareFromSalesInvoiceAsync(_db, note, invoiceId, token);
+        await DeliverySources.PrepareFromSalesInvoiceAsync(_db, note, invoiceId, token, isNew: true);
         note.DeliveryStatus = DeliveryTrackingStatuses.Pending;
         note.Date = r.Date == default ? SaudiTime.Today : r.Date;
         note.DeliveryNumber = await _numbers.AssignAsync(new DocumentNumberRequest

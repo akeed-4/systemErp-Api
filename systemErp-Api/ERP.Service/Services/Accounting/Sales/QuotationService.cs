@@ -35,6 +35,7 @@ public class QuotationService : CrudService<Quotation, QuotationDto, CreateQuota
         if (!TradeHelper.QuotationStatuses.Contains(d.Status)) errors.Add(Messages.InvalidStatus);
         if (d.ValidUntil < d.Date) errors.Add(Messages.ValidUntilBeforeQuotationDate);
         if (d.Items.Count == 0) errors.Add(Messages.AtLeastOneItemRequired);
+        LineItemRules.Check(d.Items, i => i.ItemId, i => i.ItemName, i => i.Quantity, errors);
         if (d.Status.StartsWith("converted")) errors.Add(Messages.ConvertedStatusSetByConversionOnly);
         if (existing != null && existing.Status.StartsWith("converted")) errors.Add(Messages.CannotEditConvertedQuotation);
         if (existing?.RfqId != null) errors.Add(Messages.RfqLinkedReadOnly);

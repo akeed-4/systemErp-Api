@@ -80,6 +80,8 @@ public class DeliverySourceDto
     public string SourceType { get; set; } = string.Empty;
     public Guid SourceId { get; set; }
     public string SourceNumber { get; set; } = string.Empty;
+    /// <summary>فاتورة البيع المصدر «غير مسلّمة» (التسليم لاحقاً): وحدها تقبل بيان تسليم جديداً؛ «المسلّمة» لا.</summary>
+    public bool DeliveryDeferred { get; set; }
     public Guid? PartyId { get; set; }
     public string PartyName { get; set; } = string.Empty;
     public string? PartyTaxNumber { get; set; }

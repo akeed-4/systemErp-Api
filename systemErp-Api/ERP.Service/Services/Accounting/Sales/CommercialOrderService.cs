@@ -35,6 +35,7 @@ public class CommercialOrderService : CrudService<CommercialOrder, CommercialOrd
         if (!TradeHelper.OrderStatuses.Contains(d.Status)) errors.Add(Messages.InvalidStatus);
         if (d.ExpectedDeliveryDate < d.OrderDate) errors.Add(Messages.ExpectedDeliveryBeforeOrderDate);
         if (d.Items.Count == 0) errors.Add(Messages.AtLeastOneItemRequired);
+        LineItemRules.Check(d.Items, i => i.ItemId, i => i.ItemName, i => i.Quantity, errors);
         if (existing?.ConvertedInvoiceId != null) errors.Add(Messages.CannotEditInvoicedOrder);
         // وحدة السطر من وحدات صنفه (تنتقل إلى الفاتورة وسندات الاستلام). الاستلام والاتفاقيات تجمع كمية الصنف في الأمر، فالصنف
         // بوحدة واحدة في الأمر، وأمر الاتفاقية بالوحدة الأساسية (كميات الاتفاقية بها)

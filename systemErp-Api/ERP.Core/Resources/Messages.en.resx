@@ -2618,4 +2618,7 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="AccountMoveIntegrityFailed" xml:space="preserve"><value>The account cannot be moved before the account reference integrity check passes ({0} unresolved reference(s)).</value></data>
   <data name="AccountMoveNoChange" xml:space="preserve"><value>The account is already under this parent with this code.</value></data>
   <data name="AccountMoveCodeInvalid" xml:space="preserve"><value>New code {0} is invalid: it must be digits starting with the new parent code {1}.</value></data>
+  <data name="PaymentMethodChoiceRequired" xml:space="preserve"><value>Please choose a payment method before saving the document.</value></data>
+  <data name="ItemRequiredBeforeQuantity" xml:space="preserve"><value>Please choose the item before entering the quantity.</value></data>
+  <data name="InvoiceAlreadyDelivered" xml:space="preserve"><value>A delivery note cannot be created because the invoice has already been delivered.</value></data>
 </root>

@@ -37,6 +37,32 @@ public class AccountingSettingsService : IAccountingSettingsService
     public async Task<AccountingSettingsDto> GetAsync(CancellationToken ct = default)
         => ToDto(await PostingAccounts.SettingsAsync(_db, ct));
 
+    public async Task<IReadOnlyList<VatRateConfigurationDto>> GetVatRatesAsync(CancellationToken ct = default)
+        => await _db.Set<VatRateConfiguration>().AsNoTracking()
+            .OrderBy(x => x.EffectiveFrom)
+            .Select(x => new VatRateConfigurationDto { Id = x.Id, Rate = x.Rate, EffectiveFrom = x.EffectiveFrom })
+            .ToListAsync(ct);
+
+    public Task<VatRateConfigurationDto> AddVatRateAsync(SaveVatRateConfigurationDto request, CancellationToken ct = default)
+        => _tx.RunAsync(async token =>
+        {
+            if (request.Rate is < 0 or > 100)
+                throw new ValidationFailedException("نسبة ضريبة القيمة المضافة يجب أن تكون بين 0 و100.");
+            if (request.EffectiveFrom == default)
+                throw new ValidationFailedException("تاريخ سريان نسبة الضريبة مطلوب.");
+
+            var effectiveFrom = request.EffectiveFrom.Date;
+            if (await _db.Set<VatRateConfiguration>().AnyAsync(x => x.EffectiveFrom == effectiveFrom, token))
+                throw new ConflictException("يوجد إعداد ضريبي مسجل في تاريخ السريان نفسه.");
+
+            var rate = new VatRateConfiguration { Rate = request.Rate, EffectiveFrom = effectiveFrom };
+            _db.Add(rate);
+            await _db.SaveChangesAsync(token);
+            await _audit.LogAsync("VAT_RATE_ADDED", nameof(VatRateConfiguration), rate.Id.ToString(),
+                $"نسبة ضريبة القيمة المضافة {rate.Rate:0.####}% سارية من {effectiveFrom:yyyy-MM-dd}.", token);
+            return new VatRateConfigurationDto { Id = rate.Id, Rate = rate.Rate, EffectiveFrom = rate.EffectiveFrom };
+        }, ct);
+
     public Task<bool> SalesVatInclusiveAllowedAsync(CancellationToken ct = default)
         => _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.AllowSalesVatInclusivePricing).FirstOrDefaultAsync(ct);
 

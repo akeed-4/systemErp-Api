@@ -14,6 +14,13 @@ public class AccountingSettingsController : ErpControllerBase
 
     [HttpGet] public async Task<IActionResult> Get(CancellationToken ct) => Success(await _settings.GetAsync(ct));
 
+    [HttpGet("vat-rates")]
+    public async Task<IActionResult> VatRates(CancellationToken ct) => Success(await _settings.GetVatRatesAsync(ct));
+
+    [HttpPost("vat-rates"), RequireScreen("accounting-settings", ScreenAction.Edit)]
+    public async Task<IActionResult> AddVatRate([FromBody] SaveVatRateConfigurationDto request, CancellationToken ct)
+        => Success(await _settings.AddVatRateAsync(request, ct), Messages.AccountingSettingsSaved);
+
     /// <summary>خيارات التسعير لكل مستخدم (بلا صلاحية الشاشة): هل الشامل للضريبة مفعّل للمبيعات، وهل سعر بطاقة الصنف شامل الضريبة.</summary>
     [HttpGet("pricing-options"), AuthenticatedOnly]
     public async Task<IActionResult> PricingOptions(CancellationToken ct)

@@ -7,9 +7,10 @@ public class ProductService : CrudService<Product, ProductDto, CreateProductDto,
 {
     private readonly IAccountingPostingService _posting;
     private readonly IPermissionService _permissions;
-    public ProductService(ErpDbContext db, IAccountingPostingService posting, IPermissionService permissions) : base(db)
+    private readonly ITransactionRunner _tx;
+    public ProductService(ErpDbContext db, IAccountingPostingService posting, IPermissionService permissions, ITransactionRunner tx) : base(db)
     {
-        _posting = posting; _permissions = permissions;
+        _posting = posting; _permissions = permissions; _tx = tx;
     }
     protected override string Label => Messages.LabelProduct;
     protected override bool Transactional => true;
@@ -462,6 +463,38 @@ public class ProductService : CrudService<Product, ProductDto, CreateProductDto,
         await RecountAsync(ct);
         return result;
     }
+
+    public Task<int> BulkUpdateVatCategoryAsync(BulkUpdateProductVatCategoryDto request, CancellationToken ct = default)
+        => _tx.RunAsync(async token =>
+        {
+            var ids = request?.ProductIds?.Distinct().ToList() ?? new List<Guid>();
+            if (ids.Count == 0 || ids.Count > 500)
+                throw new ValidationFailedException("اختر من صنف واحد إلى 500 صنف للتعديل الضريبي الجماعي.");
+            if (!Enum.IsDefined(request.VatCategory) || request.VatCategory == VatCategory.MarginScheme)
+                throw new ValidationFailedException("التصنيف الضريبي المحدد غير صالح للأصناف العامة.");
+
+            var reason = request.VatCategory == VatCategory.Standard
+                ? null
+                : ERP.Service.Services.Accounting.VatExemptionReasons.Find(request.VatExemptionReasonCode);
+            if (request.VatCategory != VatCategory.Standard && (reason == null || reason.Category != request.VatCategory))
+                throw new ValidationFailedException("سبب الإعفاء مطلوب ويجب أن يطابق التصنيف الضريبي.");
+
+            var products = await Db.Set<Product>().Where(p => ids.Contains(p.Id)).ToListAsync(token);
+            if (products.Count != ids.Count)
+                throw new NotFoundException("تعذّر العثور على جميع الأصناف المحددة.");
+
+            foreach (var product in products)
+            {
+                if (request.VatCategory == VatCategory.Standard && product.VatCategory != VatCategory.Standard && product.VatRate == 0)
+                    product.VatRate = 15m;
+                product.VatCategory = request.VatCategory;
+                product.VatExemptionReasonCode = reason?.Code;
+                if (request.VatCategory != VatCategory.Standard) product.VatRate = 0;
+            }
+
+            await Db.SaveChangesAsync(token);
+            return products.Count;
+        }, ct);
 
     public override async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {

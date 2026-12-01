@@ -17,6 +17,13 @@ public class ReportQueryDto
     /// <summary>التقرير التجاري: نوع المستند (sales, purchase, sales_return, purchase_return)؛ فارغ = الكل.</summary>
     public string? DocType { get; set; }
 
+    /// <summary>تقرير النشاط التجاري: all | sales | purchases | vouchers.</summary>
+    public string? ActivityType { get; set; }
+
+    /// <summary>تقرير تفصيل الضريبة: رقم السند أو نوعه (InvoiceKind).</summary>
+    public string? DocumentNumber { get; set; }
+    public string? DocumentKind { get; set; }
+
     /// <summary>التقرير التجاري: وحدات النظام (accounting,pos أو car_showroom)؛ فارغ = كل الوحدات.</summary>
     public string? Module { get; set; }
 

@@ -46,6 +46,8 @@ public class ZatcaService : IZatcaService
     private readonly IAuditService _audit;
     private readonly ICurrentUser _user;
     private readonly IMonitoringRecorder? _monitoring;
+    private Guid? _scheduledSenderId;
+    private string? _scheduledSenderName;
     /// <summary>محاولة الإرسال الجارية (مركز المراقبة): تُملأ عند كل مخرج من الإرسال وتُسجَّل بعده في سياق مستقل.</summary>
     private ZatcaSubmissionAttempt? _attempt;
 
@@ -503,6 +505,26 @@ public class ZatcaService : IZatcaService
         }
     }
 
+    public async Task<ZatcaSubmitResultDto> SubmitScheduledInvoiceAsync(Guid invoiceId, Guid senderUserId, CancellationToken ct = default)
+    {
+        var sender = await _db.Set<User>().AsNoTracking()
+            .Where(user => user.Id == senderUserId && user.IsActive)
+            .Select(user => new { user.Id, user.Name, user.Email })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new ValidationFailedException(Messages.ZatcaUserNotLinked);
+        _scheduledSenderId = sender.Id;
+        _scheduledSenderName = sender.Name.Length > 0 ? sender.Name : sender.Email;
+        try
+        {
+            return await SubmitInvoiceAsync(invoiceId, ct);
+        }
+        finally
+        {
+            _scheduledSenderId = null;
+            _scheduledSenderName = null;
+        }
+    }
+
     private async Task<ZatcaSubmitResultDto> SubmitInvoiceCoreAsync(Guid invoiceId, CancellationToken ct)
     {
         var invoice = await _db.Set<InvoiceBase>().FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
@@ -520,7 +542,7 @@ public class ZatcaService : IZatcaService
         _attempt = new ZatcaSubmissionAttempt
         {
             InvoiceId = invoice.Id, InvoiceNumber = invoice.InvoiceNumber, DocumentKind = invoice.Kind.ToString(), DocumentUuid = invoice.Uuid,
-            UserId = _user.UserId, UserName = _user.Name, AttemptedAt = DateTime.UtcNow, Outcome = ZatcaAttemptOutcome.PreCheckFailed,
+            UserId = _scheduledSenderId ?? _user.UserId, UserName = _scheduledSenderName ?? _user.Name, AttemptedAt = DateTime.UtcNow, Outcome = ZatcaAttemptOutcome.PreCheckFailed,
             IsResubmission = invoice.ZatcaStatus == ZatcaSubmissionStatus.Rejected,
         };
 
@@ -529,14 +551,14 @@ public class ZatcaService : IZatcaService
         if (!config.IsEnabled) return await FailAsync(invoice, Messages.ZatcaNotEnabled, ct);
 
         // الفاتورة تُرسل بوحدة المستخدم الذي يرسلها: مربوطة، مفعّلة، على البيئة الحالية، وشهادتها سارية
-        var senderId = _user.UserId;
+        var senderId = _scheduledSenderId ?? _user.UserId;
         var units = await _db.Set<ZatcaUnit>().AsNoTracking().Where(u => u.UserId == senderId)
             .Select(u => new { u.Id, u.IsActive, u.Environment, u.CertificatePem }).ToListAsync(ct);
         var unit = units.FirstOrDefault(u => u.IsActive);
         if (unit != null && _attempt != null) _attempt.UnitId = unit.Id;
         if (unit == null)
             return await PreCheckFailAsync(invoice, new[] { units.Count == 0 ? "NoActiveUnit" : "UnitDisabled" }, ct,
-                string.Format(Messages.ZatcaUserNotLinked, _user.Name ?? _user.Email));
+                string.Format(Messages.ZatcaUserNotLinked, _scheduledSenderName ?? _user.Name ?? _user.Email));
         if (string.IsNullOrWhiteSpace(config.CustomEndpointUrl) && unit.Environment != config.Environment)
             return await PreCheckFailAsync(invoice, new[] { "UnitEnvMismatch" }, ct);
         if (CertificateExpiry(unit.CertificatePem) is { } expiry && expiry < DateTime.UtcNow)

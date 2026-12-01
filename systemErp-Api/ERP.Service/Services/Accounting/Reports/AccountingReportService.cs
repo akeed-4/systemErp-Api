@@ -428,11 +428,102 @@ public class AccountingReportService : IAccountingReportService
             EntityLoader.Desc(nameof(SalesPaymentBreakdownRowDto.Date)), EntityLoader.Desc(nameof(SalesPaymentBreakdownRowDto.Time)),
             EntityLoader.Desc(nameof(SalesPaymentBreakdownRowDto.Number)));
 
+    private IQueryable<VatDetailRowDto> VatDetailsQuery(ReportQueryDto q)
+    {
+        if (!q.DateFrom.HasValue && !q.DateTo.HasValue && string.IsNullOrWhiteSpace(q.DocumentNumber))
+            throw new ValidationFailedException("حدد فترة أو رقم سند لعرض التقرير التفصيلي للضريبة.");
+        if (q.DateFrom.HasValue && q.DateTo.HasValue && q.DateFrom.Value.Date > q.DateTo.Value.Date)
+            throw new ValidationFailedException(Messages.PeriodEndBeforeStart);
+
+        var inv = _db.Set<InvoiceBase>().AsNoTracking().Where(i => i.Status == "posted");
+        if (q.DateFrom.HasValue) inv = inv.Where(i => i.IssueDate >= q.DateFrom.Value.Date);
+        if (q.DateTo.HasValue) inv = inv.Where(i => i.IssueDate < q.EndExclusive());
+        if (!string.IsNullOrWhiteSpace(q.DocumentNumber))
+        {
+            var number = q.DocumentNumber.Trim();
+            inv = inv.Where(i => i.InvoiceNumber.Contains(number));
+        }
+        if (!string.IsNullOrWhiteSpace(q.DocumentKind))
+        {
+            var kindText = q.DocumentKind.Replace("_", string.Empty);
+            if (!Enum.TryParse<InvoiceKind>(kindText, true, out var kind))
+                throw new ValidationFailedException("نوع مستند الضريبة غير معروف.");
+            inv = inv.Where(i => i.Kind == kind);
+        }
+        var moduleScope = ReportModuleScope.Normalize(q.Module);
+        if (moduleScope != null) inv = inv.Where(i => moduleScope.Contains(i.Module));
+        var items = from item in _db.Set<InvoiceItemBase>().AsNoTracking()
+                    join invoice in inv on item.InvoiceId equals invoice.Id
+                    select new
+                    {
+                        ItemId = item.Id,
+                        Invoice = invoice,
+                        item.VatCategory,
+                        item.VatRate,
+                        item.TotalBeforeVat,
+                        item.VatAmount,
+                        item.TotalAfterVat,
+                        WarehouseId = item.WarehouseId ?? invoice.WarehouseId,
+                        CostCenterId = item.CostCenterId ?? invoice.CostCenterId,
+                    };
+        var groups = from row in items
+                     group row by new
+                     {
+                         row.ItemId,
+                         row.Invoice.Id, row.Invoice.InvoiceNumber, row.Invoice.IssueDate, row.Invoice.Kind, row.Invoice.InvoiceType,
+                         row.Invoice.IsReturn, row.Invoice.PartyName, row.Invoice.PartyVatNumber, row.Invoice.ExchangeRate,
+                         row.Invoice.ReturnReason, row.Invoice.Notes, row.Invoice.AssignedToUserId, row.Invoice.CreatedByUserId,
+                         row.VatCategory, row.VatRate, row.WarehouseId, row.CostCenterId,
+                     } into grouped
+                     select new
+                     {
+                         grouped.Key,
+                         Net = grouped.Sum(x => x.TotalBeforeVat),
+                         Vat = grouped.Sum(x => x.VatAmount),
+                         Total = grouped.Sum(x => x.TotalAfterVat),
+                     };
+        var warehouses = _db.Set<Warehouse>().AsNoTracking();
+        var centers = _db.Set<CostCenter>().AsNoTracking();
+        var users = _db.Set<User>().AsNoTracking();
+        return groups.Select(group => new VatDetailRowDto
+        {
+            Id = group.Key.ItemId,
+            DocumentNumber = group.Key.InvoiceNumber,
+            Date = group.Key.IssueDate,
+            Kind = group.Key.Kind,
+            InvoiceType = group.Key.InvoiceType,
+            TaxType = group.Key.VatCategory,
+            VatRate = group.Key.VatRate,
+            Description = group.Key.ReturnReason ?? group.Key.Notes ?? string.Empty,
+            DocumentAmount = (group.Key.IsReturn || group.Key.Kind == InvoiceKind.SalesReturn || group.Key.Kind == InvoiceKind.PurchaseReturn
+                || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Net * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate),
+            CollectedVat = group.Key.Kind is InvoiceKind.Sales or InvoiceKind.SalesReturn
+                ? (group.Key.IsReturn || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Vat * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate)
+                : 0m,
+            PaidVat = group.Key.Kind is InvoiceKind.Purchase or InvoiceKind.PurchaseReturn
+                ? (group.Key.IsReturn || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Vat * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate)
+                : 0m,
+            TotalIncludingVat = (group.Key.IsReturn || group.Key.Kind == InvoiceKind.SalesReturn || group.Key.Kind == InvoiceKind.PurchaseReturn
+                || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Total * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate),
+            WarehouseNameAr = warehouses.Where(w => w.Id == group.Key.WarehouseId).Select(w => w.NameAr).FirstOrDefault(),
+            WarehouseNameEn = warehouses.Where(w => w.Id == group.Key.WarehouseId).Select(w => w.NameEn).FirstOrDefault(),
+            UserName = users.Where(u => u.Id == (group.Key.AssignedToUserId ?? group.Key.CreatedByUserId)).Select(u => u.Name).FirstOrDefault(),
+            PartyName = group.Key.PartyName,
+            VatNumber = group.Key.PartyVatNumber,
+            CostCenterNameAr = centers.Where(c => c.Id == group.Key.CostCenterId).Select(c => c.NameAr).FirstOrDefault(),
+            CostCenterNameEn = centers.Where(c => c.Id == group.Key.CostCenterId).Select(c => c.NameEn).FirstOrDefault(),
+        });
+    }
+
+    public Task<LoadResult> LoadVatDetailsAsync(ReportQueryDto q, DataSourceLoadOptions options, CancellationToken ct = default)
+        => ReportLoader.LoadAsync(VatDetailsQuery(q), options, nameof(VatDetailRowDto.Id), ct,
+            EntityLoader.Desc(nameof(VatDetailRowDto.Date)), EntityLoader.Desc(nameof(VatDetailRowDto.DocumentNumber)));
+
     public async Task<VatReturnDto> GetVatReturnAsync(DateTime from, DateTime to, string? module = null, CancellationToken ct = default)
     {
         if (to < from) throw new ValidationFailedException(Messages.PeriodEndBeforeStart);
         // من سطور الفواتير المرحّلة في الفترة: كل سطر بتصنيفه الضريبي، محوَّلاً للعملة الأساسية، والمرتجعات تُطرح.
-        // التجميع في قاعدة البيانات: صف لكل (مبيعات/مشتريات، تصنيف ضريبي، صادرات أو لا)
+        // التجميع في قاعدة البيانات يحفظ جهة المستند ونوعه لتفصيل المرتجعات والإشعارات في النموذج.
         var start = from.Date; var end = to.Date.AddDays(1);
         var moduleScope = ReportModuleScope.Normalize(module);
         var exportCodes = VatExemptionReasons.ExportCodes;
@@ -444,22 +535,23 @@ public class AccountingReportService : IAccountingReportService
                            {
                                Sales = i.Kind == InvoiceKind.Sales || i.Kind == InvoiceKind.SalesReturn,
                                Return = i.Kind == InvoiceKind.SalesReturn || i.Kind == InvoiceKind.PurchaseReturn,
+                               i.InvoiceType,
                                item.VatCategory, Export = exportCodes.Contains(item.VatExemptionReasonCode),
                                Net = item.TotalBeforeVat * (i.ExchangeRate <= 0 ? 1 : i.ExchangeRate),
                                Vat = item.VatAmount * (i.ExchangeRate <= 0 ? 1 : i.ExchangeRate),
                            } into l
-                           group l by new { l.Sales, l.VatCategory, l.Export } into g
+                           group l by new { l.Sales, l.Return, l.InvoiceType, l.VatCategory, l.Export } into g
                            select new
                            {
-                               g.Key.Sales, g.Key.VatCategory, g.Key.Export,
-                               Net = g.Sum(l => l.Return ? -l.Net : l.Net), Vat = g.Sum(l => l.Return ? -l.Vat : l.Vat),
+                               g.Key.Sales, g.Key.Return, g.Key.InvoiceType, g.Key.VatCategory, g.Key.Export,
+                               Net = g.Sum(l => l.Net), Vat = g.Sum(l => l.Vat),
                            }).ToListAsync(ct);
 
         // exports: null = لا تمييز، true = الصادرات فقط، false = ما عداها
         decimal Sum(bool sales, VatCategory? category, bool vat, bool? exports = null)
             => DocumentPricing.Round(lines
                 .Where(l => l.Sales == sales && (!category.HasValue || l.VatCategory == category) && (!exports.HasValue || l.Export == exports))
-                .Sum(l => vat ? l.Vat : l.Net));
+                .Sum(l => vat ? (l.Return ? -l.Vat : l.Vat) : (l.Return ? -l.Net : l.Net)));
 
         // مصروفات وإيرادات مباشرة بضريبة مسجَّلة بسندات صرف/قبض (خاضعة للنسبة الأساسية)
         var vouchers = await _db.Set<Voucher>().AsNoTracking().Where(v => v.VatAmount > 0 && v.Date >= start && v.Date < end
@@ -468,6 +560,71 @@ public class AccountingReportService : IAccountingReportService
         decimal VoucherNet(VoucherType type) => vouchers.Where(v => v.Type == type).Sum(v => v.Net);
         decimal VoucherVat(VoucherType type) => vouchers.Where(v => v.Type == type).Sum(v => v.Vat);
 
+        var manualEntryIds = from e in Entries
+                             where e.Date >= start && e.Date < end
+                                   && e.Status == JournalEntryStatus.Posted
+                                   && (moduleScope == null || moduleScope.Contains(e.Module))
+                                   && (e.SourceType == null || e.SourceType == "manual"
+                                       || (e.SourceType == "reversal" && Entries.Any(o => o.Id == e.SourceReferenceId && (o.SourceType == null || o.SourceType == "manual"))))
+                             select e.Id;
+        var journalAmounts = await (from line in Lines
+                                    join entryId in manualEntryIds on line.JournalEntryId equals entryId
+                                    join account in Accounts on line.AccountCode equals account.Code
+                                    where account.Type == AccountCategory.Revenue || account.Type == AccountCategory.Expense
+                                    group line by account.Type into grouped
+                                    select new
+                                    {
+                                        Type = grouped.Key,
+                                        Debit = grouped.Sum(line => line.Debit),
+                                        Credit = grouped.Sum(line => line.Credit),
+                                    }).ToListAsync(ct);
+        decimal JournalNet(AccountCategory type) => DocumentPricing.Round(journalAmounts
+            .Where(amount => amount.Type == type)
+            .Sum(amount => type == AccountCategory.Revenue ? amount.Credit - amount.Debit : amount.Debit - amount.Credit));
+
+        VatReturnModelLineDto BuildModelLine(string key, bool sales, VatCategory category)
+        {
+            var categoryLines = lines.Where(line => line.Sales == sales
+                && (line.VatCategory == category || (category == VatCategory.Standard && line.VatCategory == VatCategory.MarginScheme)));
+            return new VatReturnModelLineDto
+            {
+                RowKey = key,
+                NetAmountAfterReturns = DocumentPricing.Round(categoryLines
+                    .Where(line => !line.Return && line.InvoiceType is not (InvoiceType.CreditNote or InvoiceType.DebitNote))
+                    .Sum(line => line.Net)
+                    - categoryLines.Where(line => line.Return).Sum(line => line.Net)),
+                Returns = DocumentPricing.Round(categoryLines.Where(line => line.Return).Sum(line => line.Net)),
+                CreditNoteAmounts = DocumentPricing.Round(categoryLines
+                    .Where(line => !line.Return && line.InvoiceType == InvoiceType.CreditNote).Sum(line => line.Net)),
+                DebitNoteAmounts = DocumentPricing.Round(categoryLines
+                    .Where(line => !line.Return && line.InvoiceType == InvoiceType.DebitNote).Sum(line => line.Net)),
+            };
+        }
+
+        var salesStandard = BuildModelLine("salesStandard", true, VatCategory.Standard);
+        var salesExempt = BuildModelLine("salesExempt", true, VatCategory.Exempt);
+        var salesZero = BuildModelLine("salesZero", true, VatCategory.ZeroRated);
+        salesStandard.RevenueVouchers = DocumentPricing.Round(VoucherNet(VoucherType.Receipt));
+        salesStandard.RevenueJournalEntries = JournalNet(AccountCategory.Revenue);
+        var purchasesStandard = BuildModelLine("purchasesStandard", false, VatCategory.Standard);
+        var purchasesExempt = BuildModelLine("purchasesExempt", false, VatCategory.Exempt);
+        var purchasesZero = BuildModelLine("purchasesZero", false, VatCategory.ZeroRated);
+        purchasesStandard.PurchaseExpenseVouchers = DocumentPricing.Round(VoucherNet(VoucherType.Payment));
+        purchasesStandard.PurchaseExpenseJournalEntries = JournalNet(AccountCategory.Expense);
+
+        VatReturnModelLineDto TotalModelLine(string key, params VatReturnModelLineDto[] rows) => new()
+        {
+            RowKey = key,
+            NetAmountAfterReturns = DocumentPricing.Round(rows.Sum(row => row.NetAmountAfterReturns)),
+            Returns = DocumentPricing.Round(rows.Sum(row => row.Returns)),
+            CreditNoteAmounts = DocumentPricing.Round(rows.Sum(row => row.CreditNoteAmounts)),
+            DebitNoteAmounts = DocumentPricing.Round(rows.Sum(row => row.DebitNoteAmounts)),
+            RevenueVouchers = DocumentPricing.Round(rows.Sum(row => row.RevenueVouchers)),
+            PurchaseExpenseVouchers = DocumentPricing.Round(rows.Sum(row => row.PurchaseExpenseVouchers)),
+            PurchaseExpenseJournalEntries = DocumentPricing.Round(rows.Sum(row => row.PurchaseExpenseJournalEntries)),
+            RevenueJournalEntries = DocumentPricing.Round(rows.Sum(row => row.RevenueJournalEntries)),
+        };
+
         var (outAdjustments, inAdjustments) = await ManualVatAdjustmentsAsync(start, end, moduleScope, ct);
         var (carChargesNet, carChargesVat) = await CarChargesInputVatAsync(start, end, moduleScope, ct);
         var outVat = Sum(true, null, vat: true) + VoucherVat(VoucherType.Receipt) + outAdjustments;
@@ -475,6 +632,11 @@ public class AccountingReportService : IAccountingReportService
         return new VatReturnDto
         {
             FromDate = from, ToDate = to,
+            ModelLines = new List<VatReturnModelLineDto>
+            {
+                salesStandard, salesExempt, salesZero, TotalModelLine("salesTotal", salesStandard, salesExempt, salesZero),
+                purchasesStandard, purchasesExempt, purchasesZero, TotalModelLine("purchasesTotal", purchasesStandard, purchasesExempt, purchasesZero),
+            },
             // هامش الربح ضمن المبيعات الخاضعة (كما كان قبل تمييزه بتصنيف مستقل) ويُعرض تفصيله منفصلاً
             StandardRatedSales = Sum(true, VatCategory.Standard, false) + Sum(true, VatCategory.MarginScheme, false) + VoucherNet(VoucherType.Receipt),
             MarginSchemeSales = Sum(true, VatCategory.MarginScheme, false), MarginSchemeVat = Sum(true, VatCategory.MarginScheme, true), ZeroRatedSales = Sum(true, VatCategory.ZeroRated, false, exports: false),

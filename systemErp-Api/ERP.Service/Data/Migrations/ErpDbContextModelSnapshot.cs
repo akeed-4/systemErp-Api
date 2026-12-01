@@ -272,6 +272,38 @@ namespace ERP.Service.Data.Migrations
                     b.ToTable("AccountRefMigrationIssue");
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Accounting.VatRateConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("VatRateConfiguration");
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Accounting.AccountingSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -17355,6 +17387,61 @@ namespace ERP.Service.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("ZatcaUnit");
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Accounting.ZatcaScheduledSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LastMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ScheduledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Status", "ScheduledAtUtc");
+
+                    b.HasIndex("TenantId", "InvoiceId", "Status")
+                        .IsUnique()
+                        .HasFilter("[Status] IN ('scheduled', 'processing')");
+
+                    b.ToTable("ZatcaScheduledSubmissions");
                 });
 
             modelBuilder.Entity("ERP.Core.Models.CarShowroom.AdditionalChargeAllocation", b =>

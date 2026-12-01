@@ -634,6 +634,15 @@ public class ErpDbContext : DbContext
             e.HasIndex(r => r.PromoCodeId);
             e.HasIndex(r => new { r.TenantId, r.PromoCodeId });
         });
+        modelBuilder.Entity<ZatcaScheduledSubmission>(e =>
+        {
+            e.Property(job => job.Status).HasMaxLength(20).IsRequired();
+            e.Property(job => job.LastMessage).HasMaxLength(2000);
+            e.HasIndex(job => new { job.TenantId, job.InvoiceId, job.Status })
+                .IsUnique()
+                .HasFilter("[Status] IN ('scheduled', 'processing')");
+            e.HasIndex(job => new { job.Status, job.ScheduledAtUtc });
+        });
 
         // إعلانات المنصة للعملاء (على مستوى المنصة، بلا مرشّح منشأة): يديرها مدير المنصة على القاعدة المشتركة.
         modelBuilder.Entity<PlatformAnnouncement>(e =>
@@ -2407,6 +2416,11 @@ public class ErpDbContext : DbContext
             .HasIndex(r => new { r.TenantId, r.VehicleId }).IsUnique().HasFilter("[Status] = N'Active'");
         modelBuilder.Entity<CarShowroomSettings>().HasIndex(s => s.TenantId).IsUnique();
         modelBuilder.Entity<AccountingSettings>().HasIndex(s => s.TenantId).IsUnique();
+        modelBuilder.Entity<VatRateConfiguration>(e =>
+        {
+            e.Property(x => x.Rate).HasPrecision(9, 4);
+            e.HasIndex(x => new { x.TenantId, x.EffectiveFrom }).IsUnique();
+        });
         // بيع نقطة البيع الواحد لا يُسجَّل مرتين عند إعادة إرساله (أوف لاين أو بعد مهلة).
         modelBuilder.Entity<PosTransaction>().Property(t => t.ClientReference).HasMaxLength(64);
         modelBuilder.Entity<PosTransaction>().HasIndex(t => new { t.TenantId, t.ClientReference }).IsUnique().HasFilter("[ClientReference] IS NOT NULL");

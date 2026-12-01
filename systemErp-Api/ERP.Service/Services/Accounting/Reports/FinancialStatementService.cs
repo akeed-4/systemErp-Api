@@ -24,16 +24,32 @@ public class FinancialStatementService : IFinancialStatementService
     /// استبعاد الإقفال يشمل عكس قيد الإقفال (إعادة فتح السنة)، وإلا حُسب إيراد السنة ومصروفها مرتين.
     /// </summary>
     private async Task<List<Movement>> NetByAccountAsync(DateTime? from, DateTime to, bool excludeYearClosing, string? module, CancellationToken ct,
-        List<Guid>? costCenters = null)
+        List<Guid>? costCenters = null, Guid? warehouseId = null)
     {
-        var q = from l in IncomeLines(@from, to, excludeYearClosing, module, costCenters)
+        var q = from l in IncomeLines(@from, to, excludeYearClosing, module, costCenters, warehouseId)
                 group l by l.AccountCode into g
                 select new { Code = g.Key, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) };
-        return (await q.ToListAsync(ct)).Select(m => new Movement(m.Code, m.Debit - m.Credit)).ToList();
+        var movements = (await q.ToListAsync(ct)).Select(m => new Movement(m.Code, m.Debit - m.Credit)).ToList();
+        if (warehouseId is { } site)
+        {
+            var start = @from?.Date;
+            var end = to.Date.AddDays(1);
+            var depreciation = await (from d in _db.Set<FixedAssetDepreciation>().AsNoTracking()
+                                      join e in _db.Set<JournalEntry>().AsNoTracking() on d.JournalEntryId equals e.Id
+                                      join line in LedgerLines.Current(_db) on e.Id equals line.JournalEntryId
+                                      where d.WarehouseId == site && e.Date < end && (start == null || e.Date >= start)
+                                            && (costCenters == null || costCenters.Contains(d.CostCenterId))
+                                            && line.Debit > line.Credit
+                                      group line by line.AccountCode into grouped
+                                      select new { Code = grouped.Key, Amount = grouped.Sum(x => x.Debit - x.Credit) }).ToListAsync(ct);
+            movements.AddRange(depreciation.Select(d => new Movement(d.Code, d.Amount)));
+        }
+        return movements;
     }
 
     /// <summary>سطور القيود في الفترة بمرشّحات التقرير؛ مرشّح المراكز (المركز وفروعه) يُبقي سطوره وحدها.</summary>
-    private IQueryable<JournalEntryLine> IncomeLines(DateTime? from, DateTime to, bool excludeYearClosing, string? module, List<Guid>? costCenters)
+    private IQueryable<JournalEntryLine> IncomeLines(DateTime? from, DateTime to, bool excludeYearClosing, string? module, List<Guid>? costCenters,
+        Guid? warehouseId = null)
     {
         var end = to.Date.AddDays(1);
         var start = @from;
@@ -44,6 +60,7 @@ public class FinancialStatementService : IFinancialStatementService
                 where e.Date < end && (start == null || e.Date >= start)
                       && (!excludeYearClosing || (e.SourceType != YearClosingSource
                           && !(e.SourceType == ReversalSource && entries.Any(o => o.Id == e.SourceReferenceId && o.SourceType == YearClosingSource))))
+                      && (!warehouseId.HasValue || (e.WarehouseId == warehouseId && e.SourceType != "fixed_asset_depreciation"))
                       && (costCenters == null || (l.CostCenterId != null && costCenters.Contains(l.CostCenterId.Value)))
                 select l;
     }
@@ -83,22 +100,23 @@ public class FinancialStatementService : IFinancialStatementService
 
     // ---------------- قائمة الدخل ----------------
     public async Task<IncomeStatementDto> GetIncomeStatementAsync(DateTime from, DateTime to, DateTime? compareFrom, DateTime? compareTo, string? module = null,
-        Guid? costCenterId = null, CancellationToken ct = default)
+        Guid? costCenterId = null, Guid? warehouseId = null, CancellationToken ct = default)
     {
         EnsurePeriod(from, to);
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
         var compare = compareFrom.HasValue && compareTo.HasValue;
         if (compare) EnsurePeriod(compareFrom!.Value, compareTo!.Value);
 
         var accounts = await AccountsAsync(ct);
         var isCostOfSales = await CostOfSalesRuleAsync(accounts, ct);
         var centers = await CostCenterRules.ScopeAsync(_db, costCenterId, ct);
-        var current = await NetByAccountAsync(from.Date, to, excludeYearClosing: true, module, ct, centers);
-        var previous = compare ? await NetByAccountAsync(compareFrom!.Value.Date, compareTo!.Value, excludeYearClosing: true, module, ct, centers) : null;
+        var current = await NetByAccountAsync(from.Date, to, excludeYearClosing: true, module, ct, centers, warehouseId);
+        var previous = compare ? await NetByAccountAsync(compareFrom!.Value.Date, compareTo!.Value, excludeYearClosing: true, module, ct, centers, warehouseId) : null;
 
         var statement = new IncomeStatementDto
         {
             From = from.Date, To = to.Date, CompareFrom = compare ? compareFrom!.Value.Date : null, CompareTo = compare ? compareTo!.Value.Date : null,
-            CostCenterId = costCenterId,
+            CostCenterId = costCenterId, WarehouseId = warehouseId,
             Revenue = Section(accounts, current, previous, a => a.Type == AccountCategory.Revenue && !isCostOfSales(a), -1),
             CostOfSales = Section(accounts, current, previous, isCostOfSales, 1),
             OperatingExpenses = Section(accounts, current, previous, a => a.Type == AccountCategory.Expense && !isCostOfSales(a), 1),

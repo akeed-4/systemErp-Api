@@ -1,4 +1,5 @@
 using ERP.Core.DTOs.Shared;
+using System.Collections.Generic;
 
 namespace ERP.Core.DTOs.Accounting;
 
@@ -6,6 +7,7 @@ public class VatReturnDto
 {
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
+    public List<VatReturnModelLineDto> ModelLines { get; set; } = new();
     // المبالغ بالعملة الأساسية، صافية من المرتجعات، ومصنّفة بحسب التصنيف الضريبي لكل سطر
     /// <summary>المبيعات الخاضعة للنسبة الأساسية، شاملةً سيارات هامش الربح (تفصيلها في <see cref="MarginSchemeSales"/>).</summary>
     public decimal StandardRatedSales { get; set; }
@@ -31,4 +33,17 @@ public class VatReturnDto
     /// <summary>تسويات ضريبة المدخلات بقيود يدوية في الفترة (موجبة = زيادة القابل للخصم).</summary>
     public decimal InputVatAdjustments { get; set; }
     public decimal NetVatPayable { get; set; }
+}
+
+public class VatReturnModelLineDto
+{
+    public string RowKey { get; set; } = string.Empty;
+    public decimal NetAmountAfterReturns { get; set; }
+    public decimal Returns { get; set; }
+    public decimal CreditNoteAmounts { get; set; }
+    public decimal DebitNoteAmounts { get; set; }
+    public decimal RevenueVouchers { get; set; }
+    public decimal PurchaseExpenseVouchers { get; set; }
+    public decimal PurchaseExpenseJournalEntries { get; set; }
+    public decimal RevenueJournalEntries { get; set; }
 }

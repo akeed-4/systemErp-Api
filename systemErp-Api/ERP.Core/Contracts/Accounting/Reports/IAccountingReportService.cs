@@ -24,4 +24,5 @@ public interface IAccountingReportService
     Task<LoadResult> LoadJournalLedgerAsync(DataSourceLoadOptions options, string? module = null, Guid? costCenterId = null, string? source = null, CancellationToken ct = default);
     /// <summary>توزيع مدفوعات فواتير البيع حسب طريقة السداد، محسوب في SQL.</summary>
     Task<LoadResult> LoadSalesPaymentBreakdownAsync(ReportQueryDto q, DataSourceLoadOptions options, CancellationToken ct = default);
+    Task<LoadResult> LoadVatDetailsAsync(ReportQueryDto q, DataSourceLoadOptions options, CancellationToken ct = default);
 }

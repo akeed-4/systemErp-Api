@@ -13,8 +13,9 @@ public class FinancialStatementsController : ErpControllerBase
 
     [HttpGet("IncomeStatement")]
     public async Task<IActionResult> IncomeStatement([FromQuery] DateTime from, [FromQuery] DateTime to,
-        [FromQuery] DateTime? compareFrom, [FromQuery] DateTime? compareTo, [FromQuery] string? module, [FromQuery] Guid? costCenterId, CancellationToken ct)
-        => Success(await _statements.GetIncomeStatementAsync(from, to, compareFrom, compareTo, module, costCenterId, ct));
+        [FromQuery] DateTime? compareFrom, [FromQuery] DateTime? compareTo, [FromQuery] string? module, [FromQuery] Guid? costCenterId,
+        [FromQuery] Guid? warehouseId, CancellationToken ct)
+        => Success(await _statements.GetIncomeStatementAsync(from, to, compareFrom, compareTo, module, costCenterId, warehouseId, ct));
 
     /// <summary>أداء مراكز التكلفة: إيراد كل مركز وتكلفته وصافيه (المرشّح يشمل الفروع).</summary>
     [HttpGet("CostCenterPerformance")]

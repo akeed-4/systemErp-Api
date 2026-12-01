@@ -332,4 +332,78 @@ public class InventoryReportService : IInventoryReportService
         ValidatePeriod(q);
         return ReportLoader.LoadAsync(CommercialTradeQuery(q), options, nameof(CommercialTradeRowDto.Id), ct, EntityLoader.Asc(nameof(CommercialTradeRowDto.Date)));
     }
+
+    private IQueryable<BusinessActivityRowDto> BusinessActivityQuery(ReportQueryDto q)
+    {
+        var activity = string.IsNullOrWhiteSpace(q.ActivityType) ? "all" : q.ActivityType.Trim().ToLowerInvariant();
+        if (activity is not ("all" or "sales" or "purchases" or "vouchers"))
+            throw new ValidationFailedException("نوع النشاط التجاري غير معروف.");
+        if (q.WarehouseId is { } site) _db.EnsureWarehouseAllowed(site);
+
+        var includeSales = activity is "all" or "sales";
+        var includePurchases = activity is "all" or "purchases";
+        var includeVouchers = activity is "all" or "vouchers";
+        var end = q.EndExclusive();
+        var moduleScope = ReportModuleScope.Normalize(q.Module);
+        var users = _db.Set<User>().AsNoTracking();
+        var warehouses = _db.Set<Warehouse>().AsNoTracking();
+        var centers = _db.Set<CostCenter>().AsNoTracking();
+
+        IQueryable<BusinessActivityRowDto> invoices = _db.Set<InvoiceBase>().AsNoTracking()
+            .Where(i => i.Status == "posted"
+                && ((includeSales && (i.Kind == InvoiceKind.Sales || i.Kind == InvoiceKind.SalesReturn))
+                    || (includePurchases && (i.Kind == InvoiceKind.Purchase || i.Kind == InvoiceKind.PurchaseReturn))))
+            .Where(i => !q.DateFrom.HasValue || i.IssueDate >= q.DateFrom.Value)
+            .Where(i => !end.HasValue || i.IssueDate < end.Value)
+            .Where(i => !q.WarehouseId.HasValue || i.WarehouseId == q.WarehouseId.Value)
+            .Where(i => moduleScope == null || moduleScope.Contains(i.Module))
+            .Select(i => new
+            {
+                i,
+                Sign = i.IsReturn || i.Kind == InvoiceKind.SalesReturn || i.Kind == InvoiceKind.PurchaseReturn || i.InvoiceType == InvoiceType.CreditNote ? -1m : 1m,
+                UserName = users.Where(u => u.Id == (i.AssignedToUserId ?? i.CreatedByUserId)).Select(u => u.Name).FirstOrDefault(),
+                CostCenterNameAr = centers.Where(c => c.Id == i.CostCenterId).Select(c => c.NameAr).FirstOrDefault(),
+                CostCenterNameEn = centers.Where(c => c.Id == i.CostCenterId).Select(c => c.NameEn).FirstOrDefault(),
+                SiteNameAr = warehouses.Where(w => w.Id == i.WarehouseId).Select(w => w.NameAr).FirstOrDefault(),
+                SiteNameEn = warehouses.Where(w => w.Id == i.WarehouseId).Select(w => w.NameEn).FirstOrDefault(),
+            })
+            .Select(x => new BusinessActivityRowDto
+            {
+                Id = x.i.Id, DocumentNumber = x.i.InvoiceNumber, Date = x.i.IssueDate, Kind = x.i.Kind, InvoiceType = x.i.InvoiceType,
+                Description = x.i.ReturnReason ?? x.i.Notes ?? string.Empty,
+                Amount = x.Sign * x.i.Subtotal * (x.i.ExchangeRate <= 0 ? 1m : x.i.ExchangeRate),
+                VatAmount = x.Sign * x.i.VatTotal * (x.i.ExchangeRate <= 0 ? 1m : x.i.ExchangeRate),
+                TotalAmount = x.Sign * x.i.GrandTotal * (x.i.ExchangeRate <= 0 ? 1m : x.i.ExchangeRate),
+                CurrencyCode = x.i.CurrencyCode, ExchangeRate = x.i.ExchangeRate, PartyName = x.i.PartyName,
+                WarehouseNameAr = x.i.WarehouseName ?? x.SiteNameAr, WarehouseNameEn = x.SiteNameEn,
+                UserName = x.UserName, CostCenterNameAr = x.CostCenterNameAr, CostCenterNameEn = x.CostCenterNameEn,
+            });
+
+        IQueryable<BusinessActivityRowDto> vouchers = _db.Set<Voucher>().AsNoTracking()
+            .Where(v => includeVouchers && v.JournalEntryId != null)
+            .Where(v => !q.DateFrom.HasValue || v.Date >= q.DateFrom.Value)
+            .Where(v => !end.HasValue || v.Date < end.Value)
+            .Where(v => !q.WarehouseId.HasValue || v.WarehouseId == q.WarehouseId.Value)
+            .Where(v => moduleScope == null || moduleScope.Contains(v.Module))
+            .Select(v => new BusinessActivityRowDto
+            {
+                Id = v.Id, DocumentNumber = v.VoucherNumber, Date = v.Date, VoucherType = v.Type, Description = v.Notes,
+                Amount = v.Amount - v.VatAmount, VatAmount = v.VatAmount, TotalAmount = v.Amount,
+                PartyName = v.PartyName,
+                WarehouseNameAr = warehouses.Where(w => w.Id == v.WarehouseId).Select(w => w.NameAr).FirstOrDefault(),
+                WarehouseNameEn = warehouses.Where(w => w.Id == v.WarehouseId).Select(w => w.NameEn).FirstOrDefault(),
+                UserName = users.Where(u => u.Id == (v.AssignedToUserId ?? v.CreatedByUserId)).Select(u => u.Name).FirstOrDefault(),
+                CostCenterNameAr = centers.Where(c => c.Id == v.CostCenterId).Select(c => c.NameAr).FirstOrDefault(),
+                CostCenterNameEn = centers.Where(c => c.Id == v.CostCenterId).Select(c => c.NameEn).FirstOrDefault(),
+            });
+
+        return invoices.Concat(vouchers);
+    }
+
+    public Task<LoadResult> LoadBusinessActivityAsync(ReportQueryDto q, DataSourceLoadOptions options, CancellationToken ct = default)
+    {
+        ValidatePeriod(q);
+        return ReportLoader.LoadAsync(BusinessActivityQuery(q), options, nameof(BusinessActivityRowDto.Id), ct,
+            EntityLoader.Desc(nameof(BusinessActivityRowDto.Date)));
+    }
 }

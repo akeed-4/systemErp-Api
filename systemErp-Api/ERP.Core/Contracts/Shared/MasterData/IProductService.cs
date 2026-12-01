@@ -12,4 +12,5 @@ public interface IProductService : ICrudService<ProductDto, CreateProductDto, Up
 
     /// <summary>يضيف وحدة بديلة واحدة لبطاقة الصنف (من سطر مستند) ويُرجع الصنف بوحداته.</summary>
     Task<ProductDto> AddUnitAsync(Guid id, ProductUnitDto unit, CancellationToken ct = default);
+    Task<int> BulkUpdateVatCategoryAsync(BulkUpdateProductVatCategoryDto request, CancellationToken ct = default);
 }

@@ -1542,11 +1542,17 @@ public class TradeInvoiceEngine
             var itemIds = r.Items.Where(i => i.ItemId != Guid.Empty).Select(i => i.ItemId).Distinct().ToList();
             if (itemIds.Count == 0) return;
             var products = await _db.Set<Product>().AsNoTracking().Where(p => itemIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+            var configuredStandardRate = await _db.Set<VatRateConfiguration>().AsNoTracking()
+                .Where(x => x.EffectiveFrom <= r.IssueDate.Date)
+                .OrderByDescending(x => x.EffectiveFrom)
+                .Select(x => (decimal?)x.Rate)
+                .FirstOrDefaultAsync(ct);
             var previous = r.ExistingInvoiceId is Guid existingId
                 ? await _db.Set<InvoiceItemBase>().AsNoTracking().Where(l => l.InvoiceId == existingId && l.ItemId != Guid.Empty).ToListAsync(ct)
                 : new List<InvoiceItemBase>();
             _taxOverrides = await ItemTaxTreatment.ApplyAsync(r.Items, products, previous,
-                () => _permissions.HasPermissionAsync(PermissionService.InvoiceTaxTreatmentOverrideScreenId, ScreenAction.Edit, ct));
+                () => _permissions.HasPermissionAsync(PermissionService.InvoiceTaxTreatmentOverrideScreenId, ScreenAction.Edit, ct),
+                configuredStandardRate);
             return;
         }
         var ids = r.Items.Where(i => i.ItemId != Guid.Empty && i.VatCategory == null).Select(i => i.ItemId).Distinct().ToList();

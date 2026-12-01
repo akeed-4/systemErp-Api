@@ -27,6 +27,8 @@ public class IncomeStatementDto
     public DateTime? CompareTo { get; set; }
     /// <summary>مرشّح مركز التكلفة (يشمل فروعه)؛ فارغ = المنشأة كلها.</summary>
     public Guid? CostCenterId { get; set; }
+    /// <summary>الموقع الذي أُعدّت له قائمة الدخل؛ فارغ = كل المواقع.</summary>
+    public Guid? WarehouseId { get; set; }
     public StatementSectionDto Revenue { get; set; } = new();
     public StatementSectionDto CostOfSales { get; set; } = new();
     public StatementSectionDto GrossProfit { get; set; } = new();

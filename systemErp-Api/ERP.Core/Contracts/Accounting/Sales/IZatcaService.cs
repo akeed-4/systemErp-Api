@@ -15,6 +15,8 @@ public interface IZatcaService
     /// رفض الهيئة أو تعذّر الاتصال لا يرمي: يُحفظ السبب على الفاتورة وتُعاد النتيجة ليُعاد الإرسال لاحقاً.
     /// </summary>
     Task<ZatcaSubmitResultDto> SubmitInvoiceAsync(Guid invoiceId, CancellationToken ct = default);
+    /// <summary>إرسال مجدول باسم المستخدم الذي فوّضه، بعد التحقق من استمرار فعالية حسابه ووحدته.</summary>
+    Task<ZatcaSubmitResultDto> SubmitScheduledInvoiceAsync(Guid invoiceId, Guid senderUserId, CancellationToken ct = default);
     /// <summary>
     /// ربط مستخدم مع الهيئة (المرحلة الثانية): ينشئ مفتاح وحدته وطلب الشهادة، يصدر شهادة الامتثال برمز التحقق،
     /// يجتاز فحوص الامتثال لأنواع الفواتير، ثم يصدر شهادة الإنتاج ويحفظها باسمه. المستخدم يربط نفسه مباشرة،

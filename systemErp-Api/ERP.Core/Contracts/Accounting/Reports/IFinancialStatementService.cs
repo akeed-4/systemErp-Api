@@ -7,7 +7,7 @@ public interface IFinancialStatementService
 {
     /// <summary>قائمة الدخل؛ مرشّح مركز التكلفة (وفروعه) يجعلها قائمة دخل المركز.</summary>
     Task<IncomeStatementDto> GetIncomeStatementAsync(DateTime from, DateTime to, DateTime? compareFrom, DateTime? compareTo, string? module = null,
-        Guid? costCenterId = null, CancellationToken ct = default);
+        Guid? costCenterId = null, Guid? warehouseId = null, CancellationToken ct = default);
     Task<FinancialPositionDto> GetFinancialPositionAsync(DateTime? asOf, DateTime? compareAsOf, string? module = null, CancellationToken ct = default);
     Task<CashFlowDto> GetCashFlowAsync(DateTime from, DateTime to, DateTime? compareFrom, DateTime? compareTo, string? module = null, CancellationToken ct = default);
     /// <summary>إيرادات مراكز التكلفة وتكاليفها وصافيها في فترة (ليس ميزان مراجعة).</summary>

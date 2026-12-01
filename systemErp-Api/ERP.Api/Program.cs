@@ -50,6 +50,7 @@ builder.Services.AddSwaggerGen(c =>
 
 // الخدمات وقاعدة البيانات (SQL Server)
 builder.Services.AddErpServices(builder.Configuration);
+builder.Services.AddHostedService<ZatcaScheduledSubmissionWorker>();
 
 // JWT
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();

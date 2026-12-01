@@ -1,6 +1,8 @@
 using ERP.Api.Infrastructure;
 using ERP.Core.Contracts.Accounting;
+using ERP.Core.Contracts.Accounting.Sales;
 using ERP.Core.DTOs.Accounting;
+using ERP.Core.DTOs.Accounting.Sales;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP.Api.Controllers.Accounting;
@@ -157,7 +159,38 @@ public abstract class TradeReturnsControllerBase : TradeDocumentsControllerBase
 public class SalesInvoicesController : TradeDocumentsControllerBase
 {
     private readonly ISalesInvoiceService _invoices;
-    public SalesInvoicesController(ISalesInvoiceService service, IPermissionService permissions) : base(service, permissions, "sales") => _invoices = service;
+    private readonly IPermissionService _permissions;
+    private readonly IZatcaSubmissionScheduler _scheduler;
+    public SalesInvoicesController(ISalesInvoiceService service, IPermissionService permissions, IZatcaSubmissionScheduler scheduler)
+        : base(service, permissions, "sales")
+    {
+        _invoices = service;
+        _permissions = permissions;
+        _scheduler = scheduler;
+    }
+
+    [HttpPost("zatca/schedule")]
+    public async Task<IActionResult> ScheduleZatca([FromBody] ZatcaScheduleRequestDto request, CancellationToken ct)
+    {
+        if (!await _permissions.HasPermissionAsync("zatca", ScreenAction.Edit, ct)) throw new ForbiddenException();
+        return Success(await _scheduler.ScheduleAsync(request, ct));
+    }
+
+    [HttpPost("zatca/send-selected")]
+    public async Task<IActionResult> SendSelectedToZatca([FromBody] ZatcaBatchSendRequestDto request, CancellationToken ct)
+    {
+        if (!await _permissions.HasPermissionAsync("zatca", ScreenAction.Edit, ct)) throw new ForbiddenException();
+        var ids = request.InvoiceIds.Distinct().ToList();
+        if (ids.Count is < 1 or > 100 || ids.Any(id => id == Guid.Empty))
+            throw new ValidationFailedException("Select between 1 and 100 valid invoices.");
+        var results = new List<ZatcaSubmitResultDto>(ids.Count);
+        foreach (var id in ids)
+        {
+            await _permissions.EnsureRecordInScopeAsync("sales-invoice", id, ct);
+            results.Add(await _invoices.SubmitToZatcaAsync(id, ct));
+        }
+        return Success(results);
+    }
 
     /// <summary>تغيير مراكز التكلفة بعد الترحيل (ولو بعد الهيئة): الأبعاد فقط؛ صلاحية التعديل وتعيين المراكز.</summary>
     [HttpPut("{id:guid}/cost-centers")]

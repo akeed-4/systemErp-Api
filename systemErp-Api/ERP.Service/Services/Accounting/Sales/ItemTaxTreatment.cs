@@ -23,8 +23,8 @@ public static class ItemTaxTreatment
     }
 
     /// <summary>المعالجة الافتراضية من تعريف الصنف.</summary>
-    public static Treatment Of(Product p) => p.VatCategory == VatCategory.Standard
-        ? new Treatment(VatCategory.Standard, p.VatRate, null)
+    public static Treatment Of(Product p, decimal? configuredStandardRate = null) => p.VatCategory == VatCategory.Standard
+        ? new Treatment(VatCategory.Standard, configuredStandardRate ?? p.VatRate, null)
         : new Treatment(p.VatCategory, 0, p.VatExemptionReasonCode);
 
     /// <summary>المعالجة المحفوظة على سطر فاتورة صدرت (لقطتها).</summary>
@@ -41,14 +41,14 @@ public static class ItemTaxTreatment
     /// يعيد التجاوزات الجديدة لتُسجَّل؛ و<paramref name="canOverride"/> يُستدعى فقط حين يوجد تجاوز جديد.
     /// </summary>
     public static async Task<List<Override>> ApplyAsync(IList<InvoiceItemDto> items, IReadOnlyDictionary<Guid, Product> products,
-        IReadOnlyList<InvoiceItemBase> previous, Func<Task<bool>> canOverride)
+        IReadOnlyList<InvoiceItemBase> previous, Func<Task<bool>> canOverride, decimal? configuredStandardRate = null)
     {
         var overrides = new List<Override>();
         foreach (var item in items)
         {
             if (item.ItemId == Guid.Empty || !products.TryGetValue(item.ItemId, out var product)) continue; // بند خدمة أو صنف مفقود (يُرفض لاحقاً)
             var kept = previous.FirstOrDefault(l => l.ItemId == item.ItemId);
-            var original = kept is { VatOverrideReason: null } ? Of(kept) : Of(product);
+            var original = kept is { VatOverrideReason: null } ? Of(kept) : Of(product, configuredStandardRate);
             var reason = string.IsNullOrWhiteSpace(item.VatOverrideReason) ? null : item.VatOverrideReason.Trim();
             item.VatAmountOverride = null; // ضريبة الصنف من نسبته دائماً (المبلغ الثابت لهامش ربح السيارات وحدها)
 

@@ -5,6 +5,8 @@ namespace ERP.Core.Contracts.Accounting;
 public interface IAccountingSettingsService
 {
     Task<AccountingSettingsDto> GetAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<VatRateConfigurationDto>> GetVatRatesAsync(CancellationToken ct = default);
+    Task<VatRateConfigurationDto> AddVatRateAsync(SaveVatRateConfigurationDto request, CancellationToken ct = default);
     /// <summary>هل التسعير الشامل للضريبة مفعّل للمبيعات في المنشأة (يقرؤه كل مستخدم لعرض طرق التسعير).</summary>
     Task<bool> SalesVatInclusiveAllowedAsync(CancellationToken ct = default);
     /// <summary>هل سعر بطاقة الصنف شامل الضريبة (يقرؤه كل مستخدم لاقتراح سعر السطر وطريقة التسعير).</summary>

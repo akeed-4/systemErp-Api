@@ -1,6 +1,7 @@
 using ERP.Api.Infrastructure;
 using ERP.Core.Contracts.Accounting;
 using ERP.Core.DTOs.Accounting;
+using ERP.Core.DTOs.Accounting.Sales;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP.Api.Controllers.Accounting;
@@ -18,12 +19,15 @@ public class ReportsController : ErpControllerBase
     private readonly IPartyAgingService _aging;
     private readonly IAccountingIntegrityService _integrity;
     private readonly IDashboardService _dashboard;
+    private readonly IZatcaSubmissionScheduler _zatcaSubmissions;
+    private readonly ERP.Core.Contracts.Shared.IPermissionService _permissions;
 
     public ReportsController(IAccountingReportService accounting, IInventoryReportService inventory, IPartyAgingService aging, IAccountingIntegrityService integrity,
-        IDashboardService dashboard)
+        IDashboardService dashboard, IZatcaSubmissionScheduler zatcaSubmissions, ERP.Core.Contracts.Shared.IPermissionService permissions)
     {
         _aging = aging; _integrity = integrity; _dashboard = dashboard;
         _accounting = accounting; _inventory = inventory;
+        _zatcaSubmissions = zatcaSubmissions; _permissions = permissions;
     }
 
     /// <summary>تقرير صلاحية التشغيلات: الأرصدة القائمة بحالتها (منتهية / قريبة الانتهاء / صالحة) لموقع أو للكل.</summary>
@@ -50,6 +54,21 @@ public class ReportsController : ErpControllerBase
     [HttpGet("VatReturn"), RequireScreen("reports")]
     public async Task<IActionResult> Vat([FromQuery] DateTime from, [FromQuery] DateTime to, [FromQuery] string? module, CancellationToken ct)
         => Success(await _accounting.GetVatReturnAsync(from, to, module, ct));
+
+    [HttpGet("VatDetails"), RequireScreen("reports")]
+    public async Task<IActionResult> VatDetails([FromQuery] ReportQueryDto q, DataSourceLoadOptions loadOptions, CancellationToken ct)
+        => Ok(await _accounting.LoadVatDetailsAsync(q, loadOptions, ct));
+
+    [HttpGet("ZatcaInvoices"), RequireScreen("reports")]
+    public async Task<IActionResult> ZatcaInvoices([FromQuery] string? submissionStatus, DataSourceLoadOptions loadOptions, CancellationToken ct)
+        => Ok(await _zatcaSubmissions.LoadInvoicesAsync(submissionStatus, loadOptions, ct));
+
+    [HttpPost("ZatcaInvoices/SendSelected"), RequireScreen("reports")]
+    public async Task<IActionResult> SendSelectedZatcaInvoices([FromBody] ZatcaBatchSendRequestDto request, CancellationToken ct)
+    {
+        if (!await _permissions.HasPermissionAsync("zatca", ScreenAction.Edit, ct)) throw new ForbiddenException();
+        return Success(await _zatcaSubmissions.SendNowAsync(request.InvoiceIds, ct));
+    }
 
     // ---------- سلامة الدفاتر ----------
     /// <summary>الحسابات التي يختلف رصيدها المخزَّن عن مجموع حركاتها في القيود.</summary>
@@ -119,4 +138,8 @@ public class ReportsController : ErpControllerBase
     [HttpGet("TradeCommercial"), RequireScreen("reports")]
     public async Task<IActionResult> Trade([FromQuery] ReportQueryDto q, DataSourceLoadOptions loadOptions, CancellationToken ct)
         => Ok(await _inventory.LoadCommercialTradeAsync(q, loadOptions, ct));
+
+    [HttpGet("BusinessActivity"), RequireScreen("reports")]
+    public async Task<IActionResult> BusinessActivity([FromQuery] ReportQueryDto q, DataSourceLoadOptions loadOptions, CancellationToken ct)
+        => Ok(await _inventory.LoadBusinessActivityAsync(q, loadOptions, ct));
 }

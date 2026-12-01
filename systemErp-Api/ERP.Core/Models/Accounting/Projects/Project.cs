@@ -32,6 +32,14 @@ public static class ProjectCertificateStatuses
     public const string Rejected = "rejected";
 }
 
+/// <summary>الدفعة المقدمة: مسودة ← مفوترة (فاتورة بيع مرحّلة، ويبدأ استردادها من المستخلصات)، أو ملغاة وهي مسودة.</summary>
+public static class ProjectAdvanceStatuses
+{
+    public const string Draft = "draft";
+    public const string Invoiced = "invoiced";
+    public const string Cancelled = "cancelled";
+}
+
 public static class ProjectDeductionTypes
 {
     public const string AdvanceRecovery = "advance_recovery";

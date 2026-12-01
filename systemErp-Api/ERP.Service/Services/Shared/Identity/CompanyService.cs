@@ -61,6 +61,16 @@ public class CompanyService : ICompanyService
         return Mapper.Map<TenantDto>(t);
     }
 
+    public async Task<TenantDto> SetZatcaAutoSendAsync(bool enabled, CancellationToken ct = default)
+    {
+        var t = await LoadAsync(ct);
+        // الحقلان معاً: الأول للعرض القديم، والثاني ما يقرؤه محرك الفواتير حين لا تحدد الشاشة الخيار
+        t.ZatcaConfig.AutoSendInvoices = enabled;
+        t.ZatcaConfig.AutoSubmitOnInvoiceSave = enabled;
+        await _db.SaveChangesAsync(ct);
+        return Mapper.Map<TenantDto>(t);
+    }
+
     public async Task<TenantDto> UpdateZatcaConfigAsync(UpdateZatcaConfigDto r, CancellationToken ct = default)
     {
         var t = await LoadAsync(ct);

@@ -22,8 +22,19 @@ public sealed partial class ProjectService
             var project = await LoadProjectAsync(id, token);
             EnsureProjectEditable(project);
             var settings = await EnsureDefaultSettingsAsync(project, token);
+            if (!settings.AdvanceEnabled) throw new ValidationFailedException("Advances are disabled in the project financial settings.");
             if (settings.DefaultVatRate is null) throw new ValidationFailedException("Configure the project VAT rate before adding an advance.");
             if (dto.AmountBeforeVat <= 0) throw new ValidationFailedException("Advance amount must be positive.");
+            // سقف الدفعات من الإعدادات (نسبة من قيمة العقد أو مبلغ ثابت) على مجموع الدفعات غير الملغاة قبل الضريبة
+            var cap = settings.AdvanceFixedAmount is > 0 ? settings.AdvanceFixedAmount.Value
+                : settings.AdvancePercent is > 0 ? Round(project.ContractValue * settings.AdvancePercent.Value / 100m) : (decimal?)null;
+            if (cap is decimal limit)
+            {
+                var used = await _db.Set<ProjectAdvance>().Where(a => a.ProjectId == id && a.Status != ProjectAdvanceStatuses.Cancelled)
+                    .SumAsync(a => (decimal?)a.AmountBeforeVat, token) ?? 0m;
+                if (used + Round(dto.AmountBeforeVat) > limit + 0.005m)
+                    throw new ValidationFailedException($"Advances before VAT ({used + Round(dto.AmountBeforeVat):0.00}) would exceed the project advance limit ({limit:0.00}).");
+            }
             var advance = new ProjectAdvance
             {
                 ProjectId = id,
@@ -32,7 +43,7 @@ public sealed partial class ProjectService
                 AmountBeforeVat = Round(dto.AmountBeforeVat),
                 VatAmount = Round(dto.AmountBeforeVat * settings.DefaultVatRate.Value / 100m),
                 TotalAmount = Round(dto.AmountBeforeVat + dto.AmountBeforeVat * settings.DefaultVatRate.Value / 100m),
-                Status = "draft", Notes = Clean(dto.Notes),
+                Status = ProjectAdvanceStatuses.Draft, Notes = Clean(dto.Notes),
             };
             _db.Add(advance);
             await _db.SaveChangesAsync(token);
@@ -88,7 +99,9 @@ public sealed partial class ProjectService
         Id = a.Id, AdvanceNumber = a.AdvanceNumber, AdvanceDate = a.AdvanceDate, AmountBeforeVat = a.AmountBeforeVat,
         VatAmount = a.VatAmount, TotalAmount = a.TotalAmount, InvoiceId = a.InvoiceId, InvoiceNumber = a.InvoiceNumber,
         CollectedAmount = collected, RecoveredAmount = a.RecoveredAmount, RefundedAmount = a.RefundedAmount,
-        RemainingBalance = Math.Max(0, a.TotalAmount - a.RecoveredAmount - a.RefundedAmount), Status = a.Status, Notes = a.Notes,
+        // المتبقي للاسترداد للمفوترة فقط: المسودة لم تُقيَّد، والملغاة لا أثر لها
+        RemainingBalance = a.Status == ProjectAdvanceStatuses.Invoiced ? Math.Max(0, a.TotalAmount - a.RecoveredAmount - a.RefundedAmount) : 0m,
+        Status = a.Status, Notes = a.Notes,
     };
 
     private static ProjectFinancialSettingsDto ToSettingsDto(ProjectFinancialSettings s, List<ProjectDeductionRule> rules) => new()

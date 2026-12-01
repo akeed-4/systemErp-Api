@@ -177,6 +177,17 @@ public sealed class SaveCertificateDeductionDto
 
 public sealed class CertificateActionDto { public string? Note { get; set; } }
 
+/// <summary>فوترة مستند مشروع (مستخلص معتمد أو دفعة مقدمة): تاريخ الفاتورة، والفارغ = اليوم (أو تاريخ المستخلص).</summary>
+public sealed class ProjectInvoiceRequestDto { public DateTime? Date { get; set; } }
+
+/// <summary>الإفراج عن محتجزات المشروع: المبلغ الفارغ = كامل الرصيد المحتجز.</summary>
+public sealed class ReleaseProjectRetentionDto
+{
+    public decimal? Amount { get; set; }
+    public DateTime? Date { get; set; }
+    public string? Notes { get; set; }
+}
+
 public sealed class ProjectCertificateDto
 {
     public Guid Id { get; set; }
@@ -201,6 +212,11 @@ public sealed class ProjectCertificateDto
     public string CollectionStatus { get; set; } = "uncollected";
     public string? Notes { get; set; }
     public string? ReturnNote { get; set; }
+    /// <summary>استرداد الدفعة المقدمة (قبل الضريبة): يُخصم من الخاضع، فالضريبة على الصافي بعده.</summary>
+    public decimal AdvanceRecovery { get; set; }
+    /// <summary>من إصدار الإعدادات الذي حُسب به المستخلص: هل تلزمه مرحلة المراجعة ثم مرحلة الاعتماد.</summary>
+    public bool RequiresReview { get; set; } = true;
+    public bool RequiresApproval { get; set; } = true;
     public List<ProgressCertificateItemDto> Items { get; set; } = new();
     public List<ProgressCertificateDeductionDto> Deductions { get; set; } = new();
 }

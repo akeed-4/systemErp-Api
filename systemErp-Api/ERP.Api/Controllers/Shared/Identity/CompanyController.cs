@@ -25,6 +25,11 @@ public class CompanyController : ErpControllerBase
     public async Task<IActionResult> UpdateZatca([FromBody] UpdateZatcaConfigDto request, CancellationToken ct)
         => Success(await _company.UpdateZatcaConfigAsync(request, ct), Messages.IntegrationSettingsSaved);
 
+    /// <summary>الإرسال التلقائي للفواتير: يجعل «إرسال للهيئة» مفعّلاً افتراضياً في فواتير البيع (ويبقى للمستخدم إيقافه لكل فاتورة).</summary>
+    [HttpPut("ZatcaConfig/auto-send"), RequireScreen("zatca", ScreenAction.Edit)]
+    public async Task<IActionResult> SetZatcaAutoSend([FromBody] ZatcaAutoSendDto request, CancellationToken ct)
+        => Success(await _company.SetZatcaAutoSendAsync(request.Enabled, ct), Messages.IntegrationSettingsSaved);
+
     /// <summary>الربط مع هيئة الزكاة برمز التحقق (OTP) من بوابة «فاتورة»: يصدر شهادة الوحدة ويفعّل الإرسال.</summary>
     // بلا صلاحية شاشة: أي مستخدم يربط نفسه (رمز التحقق لا يصدره إلا صاحب حساب المنشأة في بوابة فاتورة)، وربط غيره تحصره الخدمة
     [HttpPost("ZatcaOnboard")]

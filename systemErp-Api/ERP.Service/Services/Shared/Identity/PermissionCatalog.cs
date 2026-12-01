@@ -83,6 +83,7 @@ public static class PermissionCatalog
         new(WorkshopModuleId, "ورش السيارات", "Automotive Workshop", "car_repair"),
         new(EquipmentRentalModuleId, "تأجير المعدات", "Equipment Rental", "front_loader"),
         new(TailoringModuleId, "الخياطة والتفصيل", "Tailoring & Garments", "checkroom"),
+        new(ProjectsModuleId, "إدارة المشاريع", "Project Management", "work"),
         new(ManagementModuleId, "الإدارة", "Management", "admin_panel_settings"),
         new("reports", "التقارير", "Reports", "insights"),
         new("settings", "الإعدادات", "Settings", "settings"),
@@ -110,22 +111,22 @@ public static class PermissionCatalog
         new(ConstructionProjectsScreenId, "contracts", "مشاريع المقاولات (الإعداد والمتابعة)", "Construction Projects (Setup & Monitoring)",
             new[] { A.View, A.Edit }.Concat(Docs).ToArray(), new[] { "construction/projects", "construction/performance" }, InheritsFrom: CommercialContractsScreenId),
         // إدارة المشاريع المحاسبية العامة (كيانات مستقلة عن عقود المقاولات).
-        new(ProjectsScreenId, "accounting", "المشاريع", "Projects", Crud(A.Close, A.Reopen), new[] { "projects" }),
-        new(ProjectFinancialSettingsScreenId, "accounting", "إعدادات المشاريع المالية", "Project Financial Settings",
+        new(ProjectsScreenId, ProjectsModuleId, "المشاريع", "Projects", Crud(A.Close, A.Reopen), new[] { "projects" }),
+        new(ProjectFinancialSettingsScreenId, ProjectsModuleId, "إعدادات المشاريع المالية", "Project Financial Settings",
             new[] { A.View, A.Edit }, new[] { "projects" }),
-        new(ProjectAdvancesScreenId, "accounting", "الدفعات المقدمة للمشاريع", "Project Advances",
+        new(ProjectAdvancesScreenId, ProjectsModuleId, "الدفعات المقدمة للمشاريع", "Project Advances",
             Crud(A.Post, A.Cancel), new[] { "projects" }),
-        new(ProjectCertificatesScreenId, "accounting", "مستخلصات المشاريع", "Project Progress Certificates",
-            Crud(A.Submit, A.Cancel), new[] { "projects" }),
-        new(ProjectCertificateApprovalScreenId, "accounting", "مراجعة واعتماد مستخلصات المشاريع", "Project Certificate Review & Approval",
+        new(ProjectCertificatesScreenId, ProjectsModuleId, "مستخلصات المشاريع", "Project Progress Certificates",
+            Crud(A.Submit, A.Cancel, A.Post), new[] { "projects" }),
+        new(ProjectCertificateApprovalScreenId, ProjectsModuleId, "مراجعة واعتماد مستخلصات المشاريع", "Project Certificate Review & Approval",
             new[] { A.View, A.Review, A.Approve, A.Reject }, new[] { "projects" }),
-        new(ProjectRetentionScreenId, "accounting", "ضمانات المشاريع", "Project Retentions",
+        new(ProjectRetentionScreenId, ProjectsModuleId, "ضمانات المشاريع", "Project Retentions",
             new[] { A.View, A.Post }, new[] { "projects" }),
-        new(ProjectReportsScreenId, "accounting", "تقارير المشاريع", "Project Reports",
+        new(ProjectReportsScreenId, ProjectsModuleId, "تقارير المشاريع", "Project Reports",
             new[] { A.View, A.Print, A.Export, A.Pdf }, new[] { "projects" }),
-        new(ProjectManualDeductionScreenId, "accounting", "الاستقطاع اليدوي لمستخلص مشروع", "Project Manual Certificate Deduction",
+        new(ProjectManualDeductionScreenId, ProjectsModuleId, "الاستقطاع اليدوي لمستخلص مشروع", "Project Manual Certificate Deduction",
             new[] { A.Approve }, Array.Empty<string>(), Restricted: true, OptIn: true),
-        new(ProjectValueOverrideScreenId, "accounting", "تجاوز مطابقة قيمة المشروع", "Project Contract Value Override",
+        new(ProjectValueOverrideScreenId, ProjectsModuleId, "تجاوز مطابقة قيمة المشروع", "Project Contract Value Override",
             new[] { A.Approve }, Array.Empty<string>(), Restricted: true, OptIn: true),
         // التقرير اليومي للموقع: المشرف يسجّل ويقدّم، والمهندس المسؤول يعتمد أو يعيد (الاعتماد)؛ يرث صلاحية العقود حتى تُحفظ له صلاحية
         // صرف مواد الموقع للمشاريع: أمين الموقع يُنشئ ويرحّل، والإلغاء يعكس الأثر؛ يرث صلاحية مشاريع المقاولات حتى تُحفظ له صلاحية
@@ -390,6 +391,8 @@ public static class PermissionCatalog
     public const string ManagementModuleId = "management";
     public const string ManagementAuditScreenId = "management-audit";
     public const string TailoringModuleId = "tailoring";
+    /// <summary>مجموعة صلاحيات إدارة المشاريع المحاسبية (وحدة projects).</summary>
+    public const string ProjectsModuleId = "projects";
     public const string TailoringSettingsScreenId = "tailoring-settings";
     public const string TailoringCustomersScreenId = "tailoring-customers";
     public const string TailoringOrdersScreenId = "tailoring-orders";

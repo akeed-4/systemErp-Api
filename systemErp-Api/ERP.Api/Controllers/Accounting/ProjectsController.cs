@@ -55,6 +55,12 @@ public sealed class ProjectsController : ErpControllerBase
     public async Task<IActionResult> Advances(Guid id, CancellationToken ct) => Success(await _projects.AdvancesAsync(id, ct));
     [HttpPost("{id:guid}/advances"), RequireScreen(PermissionCatalog.ProjectAdvancesScreenId, ScreenAction.Create)]
     public async Task<IActionResult> CreateAdvance(Guid id, [FromBody] SaveProjectAdvanceDto dto, CancellationToken ct) => Success(await _projects.CreateAdvanceAsync(id, dto, ct));
+    /// <summary>فوترة الدفعة المقدمة (فاتورة بيع مرحّلة)؛ صلاحية الترحيل.</summary>
+    [HttpPost("{id:guid}/advances/{advanceId:guid}/invoice"), RequireScreen(PermissionCatalog.ProjectAdvancesScreenId, ScreenAction.Post)]
+    public async Task<IActionResult> InvoiceAdvance(Guid id, Guid advanceId, [FromBody] ProjectInvoiceRequestDto? dto, CancellationToken ct)
+        => Success(await _projects.InvoiceAdvanceAsync(id, advanceId, dto ?? new ProjectInvoiceRequestDto(), ct));
+    [HttpPost("{id:guid}/advances/{advanceId:guid}/cancel"), RequireScreen(PermissionCatalog.ProjectAdvancesScreenId, ScreenAction.Cancel)]
+    public async Task<IActionResult> CancelAdvance(Guid id, Guid advanceId, CancellationToken ct) => Success(await _projects.CancelAdvanceAsync(id, advanceId, ct));
 
     [HttpGet("{id:guid}/certificates"), RequireScreen(PermissionCatalog.ProjectCertificatesScreenId, ScreenAction.View)]
     public async Task<IActionResult> Certificates(Guid id, CancellationToken ct) => Success(await _projects.CertificatesAsync(id, ct));
@@ -74,6 +80,10 @@ public sealed class ProjectsController : ErpControllerBase
     public async Task<IActionResult> Approve(Guid id, Guid certificateId, CancellationToken ct) => Success(await _projects.ApproveCertificateAsync(id, certificateId, ct));
     [HttpPost("{id:guid}/certificates/{certificateId:guid}/reject"), RequireScreen(PermissionCatalog.ProjectCertificateApprovalScreenId, ScreenAction.Reject)]
     public async Task<IActionResult> Reject(Guid id, Guid certificateId, [FromBody] CertificateActionDto dto, CancellationToken ct) => Success(await _projects.RejectCertificateAsync(id, certificateId, dto, ct));
+    /// <summary>فوترة المستخلص المعتمد وقيد استرداد الدفعة المقدمة؛ صلاحية الترحيل على المستخلصات.</summary>
+    [HttpPost("{id:guid}/certificates/{certificateId:guid}/invoice"), RequireScreen(PermissionCatalog.ProjectCertificatesScreenId, ScreenAction.Post)]
+    public async Task<IActionResult> InvoiceCertificate(Guid id, Guid certificateId, [FromBody] ProjectInvoiceRequestDto? dto, CancellationToken ct)
+        => Success(await _projects.InvoiceCertificateAsync(id, certificateId, dto ?? new ProjectInvoiceRequestDto(), ct));
 
     [HttpGet("{id:guid}/invoices"), RequireScreen(PermissionCatalog.ProjectsScreenId, ScreenAction.View)]
     public async Task<IActionResult> Invoices(Guid id, CancellationToken ct) => Success(await _projects.InvoicesAsync(id, ct));
@@ -81,4 +91,8 @@ public sealed class ProjectsController : ErpControllerBase
     public async Task<IActionResult> Collections(Guid id, CancellationToken ct) => Success(await _projects.CollectionsAsync(id, ct));
     [HttpGet("{id:guid}/retention-settlements"), RequireScreen(PermissionCatalog.ProjectRetentionScreenId, ScreenAction.View)]
     public async Task<IActionResult> RetentionSettlements(Guid id, CancellationToken ct) => Success(await _projects.RetentionSettlementsAsync(id, ct));
+    /// <summary>الإفراج عن المحتجزات بقيد يعيدها لذمة العميل؛ صلاحية الترحيل على الضمانات.</summary>
+    [HttpPost("{id:guid}/retention-settlements"), RequireScreen(PermissionCatalog.ProjectRetentionScreenId, ScreenAction.Post)]
+    public async Task<IActionResult> ReleaseRetention(Guid id, [FromBody] ReleaseProjectRetentionDto dto, CancellationToken ct)
+        => Success(await _projects.ReleaseRetentionAsync(id, dto, ct));
 }

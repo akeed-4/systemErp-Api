@@ -51,6 +51,10 @@ public static class DocumentNumberTypes
         // الخياطة والتفصيل
         new("tailoring_order", "أوامر التفصيل", "Tailoring orders", "tailoring", "TO-", false),
         new("tailoring_delivery", "تسليمات الخياطة", "Tailoring deliveries", "tailoring", "TD-", false),
+        // إدارة المشاريع
+        new("project", "المشاريع", "Projects", "projects", "PRJ-", false),
+        new("project_advance", "الدفعات المقدمة للمشاريع", "Project advances", "projects", "PA-", false),
+        new("project_certificate", "مستخلصات المشاريع", "Project progress certificates", "projects", "PC-", false),
         new("car_procurement_order", "أوامر شراء السيارات", "Car purchase orders", "showroom", "CPO-", true),
         new("car_sales_contract", "عقود بيع السيارات", "Car sales contracts", "showroom", "CSC-", true),
     };

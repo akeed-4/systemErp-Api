@@ -18,6 +18,10 @@ public static class PlatformModules
     public const string Pos = "pos";
     /// <summary>الموارد البشرية: ملفات الموظفين والإجازات والسلف والحضور ومسير الرواتب ونهاية الخدمة. تُباع كوحدة مستقلة.</summary>
     public const string Hr = "hr";
+    /// <summary>
+    /// إدارة المشاريع المحاسبية: البنود والمستخلصات والدفعات المقدمة والمحتجزات وفواتيرها وتحصيلها. وحدة دفاتر (لها قيود)،
+    /// لكنها تتطلب النظام المحاسبي لأن فواتيرها وسنداتها من خدماته وشاشاته.
+    /// </summary>
     public const string Projects = "projects";
     /// <summary>
     /// إرسال المستندات عبر WhatsApp Business من رقم المنشأة (ربط رسمي عبر Meta). إضافة تُمنح صراحةً كالموارد البشرية، لكنها
@@ -87,6 +91,7 @@ public static class PlatformModules
         if (list.Contains(Workshop) && !list.Contains(Accounting)) throw new ValidationFailedException("إضافة ورش السيارات تتطلب النظام المحاسبي.");
         if (list.Contains(EquipmentRental) && !list.Contains(Accounting)) throw new ValidationFailedException("إضافة تأجير المعدات تتطلب النظام المحاسبي.");
         if (list.Contains(Tailoring) && !list.Contains(Accounting)) throw new ValidationFailedException("إضافة الخياطة والتفصيل تتطلب النظام المحاسبي.");
+        if (list.Contains(Projects) && !list.Contains(Accounting)) throw new ValidationFailedException("وحدة إدارة المشاريع تتطلب النظام المحاسبي.");
         return Licensable.Where(list.Contains).ToArray();
     }
 

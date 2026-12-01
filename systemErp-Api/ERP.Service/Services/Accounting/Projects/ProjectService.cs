@@ -29,11 +29,14 @@ public sealed partial class ProjectService : IProjectService
     private readonly IPermissionService _permissions;
     private readonly IAuditService _audit;
     private readonly IAccountService _accounts;
+    private readonly ISalesInvoiceService _sales;
+    private readonly IAccountingPostingService _posting;
 
     public ProjectService(ErpDbContext db, INumberSequenceService numbers, ITransactionRunner tx, ICurrentUser user,
-        IPermissionService permissions, IAuditService audit, IAccountService accounts)
+        IPermissionService permissions, IAuditService audit, IAccountService accounts, ISalesInvoiceService sales, IAccountingPostingService posting)
     {
         _db = db; _numbers = numbers; _tx = tx; _user = user; _permissions = permissions; _audit = audit; _accounts = accounts;
+        _sales = sales; _posting = posting;
     }
 
     private string? UserName => _user.Name ?? _user.Email;
@@ -53,7 +56,7 @@ public sealed partial class ProjectService : IProjectService
         var collectedByInvoice = await CollectedByInvoiceAsync(invoiceIds, ct);
         var collectedByProject = links.GroupBy(l => l.ProjectId).ToDictionary(g => g.Key,
             g => g.Sum(l => collectedByInvoice.GetValueOrDefault(l.InvoiceId)));
-        var advances = await _db.Set<ProjectAdvance>().AsNoTracking().Where(a => ids.Contains(a.ProjectId))
+        var advances = await _db.Set<ProjectAdvance>().AsNoTracking().Where(a => ids.Contains(a.ProjectId) && a.Status == ProjectAdvanceStatuses.Invoiced)
             .GroupBy(a => a.ProjectId).Select(g => new { Id = g.Key, Balance = g.Sum(a => a.TotalAmount - a.RecoveredAmount - a.RefundedAmount) }).ToDictionaryAsync(x => x.Id, ct);
 
         var rows = projects.Select(p =>
@@ -87,7 +90,7 @@ public sealed partial class ProjectService : IProjectService
             Description = p.Description, PurchaseOrderNumber = p.PurchaseOrderNumber, AgreementId = p.AgreementId,
             ContractDate = p.ContractDate, StartDate = p.StartDate, EndDate = p.EndDate, DeliveryDate = p.DeliveryDate,
             CurrencyCode = p.CurrencyCode, CostCenterId = p.CostCenterId, Notes = p.Notes, Version = p.Version,
-            AdvanceBalance = await _db.Set<ProjectAdvance>().AsNoTracking().Where(a => a.ProjectId == id)
+            AdvanceBalance = await _db.Set<ProjectAdvance>().AsNoTracking().Where(a => a.ProjectId == id && a.Status == ProjectAdvanceStatuses.Invoiced)
                 .SumAsync(a => a.TotalAmount - a.RecoveredAmount - a.RefundedAmount, ct),
             RetentionBalance = await RetentionBalanceAsync(id, ct),
         };
@@ -351,12 +354,15 @@ public sealed partial class ProjectService : IProjectService
                       select new { Id = g.Key, Amount = g.Sum(x => x.Amount) }).ToDictionaryAsync(x => x.Id, x => x.Amount, ct);
     }
 
+    /// <summary>
+    /// رصيد المحتجزات = ما احتُجز في فواتير المستخلصات (ضمان حسن التنفيذ والدفعة المؤجلة، وكلاهما على حساب محتجزات المشروع)
+    /// − ما أُفرج عنه. المعتمد غير المفوتر لم يُقيَّد بعد فلا يدخل.
+    /// </summary>
     private async Task<decimal> RetentionBalanceAsync(Guid id, CancellationToken ct)
     {
         var held = await _db.Set<ProgressCertificateDeduction>().AsNoTracking()
-            .Where(d => d.CertificateId != Guid.Empty && d.Type == ProjectDeductionTypes.PerformanceRetention
-                && _db.Set<ProgressCertificate>().Any(c => c.Id == d.CertificateId && c.ProjectId == id
-                    && (c.Status == ProjectCertificateStatuses.Approved || c.Status == ProjectCertificateStatuses.Invoiced)))
+            .Where(d => (d.Type == ProjectDeductionTypes.PerformanceRetention || d.Type == ProjectDeductionTypes.DeferredPayment)
+                && _db.Set<ProgressCertificate>().Any(c => c.Id == d.CertificateId && c.ProjectId == id && c.Status == ProjectCertificateStatuses.Invoiced))
             .SumAsync(d => (decimal?)d.Amount, ct) ?? 0m;
         var released = await _db.Set<ProjectRetentionSettlement>().AsNoTracking().Where(s => s.ProjectId == id && s.Kind == "release").SumAsync(s => (decimal?)s.Amount, ct) ?? 0m;
         return held - released;

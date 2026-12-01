@@ -27,6 +27,10 @@ public interface IProjectService
     Task<ProjectCertificateDto> ReturnCertificateAsync(Guid id, Guid certificateId, CertificateActionDto dto, CancellationToken ct = default);
     Task<ProjectCertificateDto> ApproveCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default);
     Task<ProjectCertificateDto> RejectCertificateAsync(Guid id, Guid certificateId, CertificateActionDto dto, CancellationToken ct = default);
+    Task<ProjectCertificateDto> InvoiceCertificateAsync(Guid id, Guid certificateId, ProjectInvoiceRequestDto dto, CancellationToken ct = default);
+    Task<ProjectAdvanceDto> InvoiceAdvanceAsync(Guid id, Guid advanceId, ProjectInvoiceRequestDto dto, CancellationToken ct = default);
+    Task<ProjectAdvanceDto> CancelAdvanceAsync(Guid id, Guid advanceId, CancellationToken ct = default);
+    Task<ProjectRetentionSettlement> ReleaseRetentionAsync(Guid id, ReleaseProjectRetentionDto dto, CancellationToken ct = default);
     Task<List<ProjectInvoiceDto>> InvoicesAsync(Guid id, CancellationToken ct = default);
     Task<List<ProjectCollectionDto>> CollectionsAsync(Guid id, CancellationToken ct = default);
     Task<List<ProjectRetentionSettlement>> RetentionSettlementsAsync(Guid id, CancellationToken ct = default);

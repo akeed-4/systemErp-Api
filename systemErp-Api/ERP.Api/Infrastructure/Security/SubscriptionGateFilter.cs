@@ -57,6 +57,7 @@ public class SubscriptionGateFilter : IAsyncAuthorizationFilter
         PlatformModules.CarShowroom => "وحدة معارض السيارات",
         PlatformModules.Pos => "وحدة نقاط البيع",
         PlatformModules.Hr => "وحدة الموارد البشرية",
+        PlatformModules.Projects => "وحدة إدارة المشاريع",
         PlatformModules.WhatsApp => "إضافة واتساب للأعمال",
         PlatformModules.Construction => "إضافة المقاولات",
         PlatformModules.Workshop => "إضافة ورش السيارات",

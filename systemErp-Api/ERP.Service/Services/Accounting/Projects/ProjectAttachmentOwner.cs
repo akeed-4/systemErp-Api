@@ -16,7 +16,7 @@ public sealed class ProjectAttachmentOwner : IAttachmentOwner
     public ProjectAttachmentOwner(ErpDbContext db, IPermissionService permissions) { _db = db; _permissions = permissions; }
 
     public string OwnerType => "project";
-    public string Module => PlatformModules.Accounting;
+    public string Module => PlatformModules.Projects;
     public string ScreenId => PermissionCatalog.ProjectsScreenId;
     public IReadOnlyCollection<string> Categories { get; } = DocumentAttachmentCategories.All;
     public int MaxPerOwner => 100;

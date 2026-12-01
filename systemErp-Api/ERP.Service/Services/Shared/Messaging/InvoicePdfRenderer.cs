@@ -124,6 +124,11 @@ public class InvoicePdfRenderer : IInvoicePdfRenderer
             .Where(s => !string.IsNullOrWhiteSpace(s)));
         if (address.Length > 0) col.Item().Text($"العنوان: {address}");
         else if (!string.IsNullOrWhiteSpace(inv.PartyAddress)) col.Item().Text($"العنوان: {inv.PartyAddress}");
+        if (!string.IsNullOrWhiteSpace(inv.PartyPhone)) col.Item().Text($"الجوال: {inv.PartyPhone}");
+        if (!string.IsNullOrWhiteSpace(inv.PartyShortAddress)) col.Item().Text($"العنوان المختصر: {inv.PartyShortAddress}");
+        // رابط الموقع قابل للنقر: السائق يفتحه من الملف مباشرة
+        if (!string.IsNullOrWhiteSpace(inv.PartyLocationUrl))
+            col.Item().Hyperlink(inv.PartyLocationUrl).Text($"موقع العميل Location: {inv.PartyLocationUrl}").FontColor(Colors.Blue.Darken2).Underline();
     });
 
     private static void Lines(IContainer c, SalesInvoice inv) => c.Table(table =>

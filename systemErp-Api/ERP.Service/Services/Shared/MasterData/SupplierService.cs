@@ -29,6 +29,8 @@ public class SupplierService : CrudService<Supplier, SupplierDto, CreateSupplier
         var extra = new List<string>();
         if (d.PaymentTermsDays < 0) extra.Add(Messages.PaymentTermsCannotBeNegative);
         PartyValidation.AddAddressErrors(extra, d.Country, d.BuildingNo, d.PostalCode, d.AdditionalNo);
+        d.ShortAddress = NationalAddressLinks.NormalizeShortAddress(d.ShortAddress);
+        if (!NationalAddressLinks.IsValidShortAddress(d.ShortAddress)) extra.Add(Messages.ShortAddressInvalid);
         PartyValidation.AddIdentificationErrors(extra, d.IdType, d.IdNumber);
         if (d.IsVatRegistered && string.IsNullOrWhiteSpace(d.VatNumber)) extra.Add(Messages.VatRegisteredPartyNeedsVatNumber);
         PartyValidation.Validate(d.NameAr, d.VatNumber, d.Email, d.OpeningBalance, extra, d.Country);

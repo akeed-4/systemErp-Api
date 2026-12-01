@@ -1,6 +1,6 @@
 using ERP.Api.Infrastructure;
 using ERP.Core.Contracts.Accounting;
-using ERP.Core.Contracts.Accounting.Sales;
+using ERP.Core.Contracts.Shared;
 using ERP.Core.DTOs.Accounting;
 using ERP.Core.DTOs.Accounting.Sales;
 using Microsoft.AspNetCore.Mvc;
@@ -214,6 +214,33 @@ public class SalesInvoicesController : TradeDocumentsControllerBase
     {
         await Require(ScreenAction.View, ct);
         return Success(await _invoices.SellerOptionsAsync(ct));
+    }
+
+    /// <summary>العميل النقدي المتكرر: بياناته من آخر فاتورة بيع (أو بطاقة العميل) بالرقم الضريبي أو العنوان المختصر؛ صلاحية إضافة المبيعات.</summary>
+    [HttpGet("party-lookup")]
+    public async Task<IActionResult> PartyLookup([FromQuery] string? vatNumber, [FromQuery] string? shortAddress, CancellationToken ct)
+    {
+        await Require(ScreenAction.Create, ct);
+        return Success(await _invoices.PartyLookupAsync(vatNumber, shortAddress, ct));
+    }
+
+    /// <summary>جهات إرسال PDF الفاتورة للتوصيل (العميل، أمين المستودع، السائق)؛ صلاحية العرض.</summary>
+    [HttpGet("{id:guid}/delivery-contacts")]
+    public async Task<IActionResult> DeliveryContacts(Guid id, CancellationToken ct)
+    {
+        await Require(ScreenAction.View, ct);
+        await _permissions.EnsureRecordInScopeAsync("sales-invoice", id, ct);
+        return Success(await _invoices.DeliveryContactsAsync(id, ct));
+    }
+
+    /// <summary>PDF الفاتورة من بيانات السرفر (للمشاركة مع السائق أو أمين المستودع من الجهاز)؛ صلاحية العرض.</summary>
+    [HttpGet("{id:guid}/pdf")]
+    public async Task<IActionResult> Pdf(Guid id, [FromServices] IInvoicePdfRenderer renderer, CancellationToken ct)
+    {
+        await Require(ScreenAction.View, ct);
+        await _permissions.EnsureRecordInScopeAsync("sales-invoice", id, ct);
+        var doc = await renderer.RenderSalesInvoiceAsync(id, ct);
+        return File(doc.Content, doc.ContentType, doc.FileName);
     }
 }
 

@@ -58,7 +58,6 @@ public class Project : BaseEntity, IScopedRecord
     public string ProjectNumber { get; set; } = string.Empty;
     /// <summary>الاسم العربي (الأساسي والمطلوب).</summary>
     public string Name { get; set; } = string.Empty;
-    /// <summary>الاسم الإنجليزي اختياري؛ عند غيابه تعرض الواجهة الاسم العربي وتُسمّى الحسابات الإنجليزية به.</summary>
     public string? NameEn { get; set; }
     public string? Description { get; set; }
     public Guid CustomerId { get; set; }
@@ -82,6 +81,8 @@ public class Project : BaseEntity, IScopedRecord
 public class ProjectItem : BaseEntity
 {
     public Guid ProjectId { get; set; }
+    /// <summary>الصنف المخزني أو الخدمي المختار للبند (اختياري؛ البند قد يكون نصاً حراً).</summary>
+    public Guid? ProductId { get; set; }
     public int LineNumber { get; set; }
     public string? Code { get; set; }
     public string Description { get; set; } = string.Empty;

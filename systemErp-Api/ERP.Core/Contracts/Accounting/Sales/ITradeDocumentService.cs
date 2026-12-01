@@ -38,6 +38,10 @@ public interface ISalesInvoiceService : ITradeDocumentService
     Task<InvoiceDto> AmendPostedAsync(Guid id, AmendPostedSalesInvoiceDto request, CancellationToken ct = default);
     /// <summary>البائعون المتاحون (موظفون نشطون).</summary>
     Task<List<InvoiceSellerOptionDto>> SellerOptionsAsync(CancellationToken ct = default);
+    /// <summary>بيانات المشتري من آخر فاتورة بيع (ثم بطاقة العميل) بالرقم الضريبي أو العنوان المختصر؛ null إن لم يوجد.</summary>
+    Task<InvoicePartyLookupDto?> PartyLookupAsync(string? vatNumber, string? shortAddress, CancellationToken ct = default);
+    /// <summary>جهات إرسال PDF الفاتورة للتوصيل: العميل، وأمين مستودع كل موقع صرف، والسائقون (موظفون نشطون بجوال).</summary>
+    Task<List<InvoiceDeliveryContactDto>> DeliveryContactsAsync(Guid invoiceId, CancellationToken ct = default);
 }
 
 /// <summary>فواتير المشتريات (جدول PurchaseInvoice).</summary>

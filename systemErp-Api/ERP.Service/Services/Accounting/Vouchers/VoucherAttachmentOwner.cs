@@ -1,7 +1,6 @@
 using ERP.Core.Contracts.Shared;
 using ERP.Core.Models.Accounting;
-using ERP.Core.Models.Shared.Enums;
-using ERP.Core.Models.Shared.Identity;
+using ERP.Core.Models.Shared;
 using ERP.Service.Data;
 using ERP.Service.Services.Shared;
 

@@ -70,6 +70,8 @@ public class SalesInvoiceService : TradeDocumentService<SalesInvoice>, ISalesInv
     public Task<InvoiceDto> AmendPostedAsync(Guid id, AmendPostedSalesInvoiceDto request, CancellationToken ct = default)
         => Engine.AmendPostedSalesAsync<SalesInvoice>(id, request, ct);
     public Task<List<InvoiceSellerOptionDto>> SellerOptionsAsync(CancellationToken ct = default) => Engine.SellerOptionsAsync(ct);
+    public Task<InvoicePartyLookupDto?> PartyLookupAsync(string? vatNumber, string? shortAddress, CancellationToken ct = default) => Engine.PartyLookupAsync(vatNumber, shortAddress, ct);
+    public Task<List<InvoiceDeliveryContactDto>> DeliveryContactsAsync(Guid invoiceId, CancellationToken ct = default) => Engine.DeliveryContactsAsync(invoiceId, ct);
 }
 
 public class PurchaseInvoiceService : TradeDocumentService<PurchaseInvoice>, IPurchaseInvoiceService

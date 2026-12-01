@@ -35,3 +35,38 @@ public class InvoiceSellerOptionDto
     public string NameAr { get; set; } = string.Empty;
     public string? NameEn { get; set; }
 }
+
+/// <summary>
+/// بيانات المشتري من آخر فاتورة بيع له (أو بطاقة العميل) بالرقم الضريبي أو العنوان المختصر: العميل النقدي المتكرر لا تُعاد كتابة بياناته.
+/// </summary>
+public class InvoicePartyLookupDto
+{
+    /// <summary>invoice = من آخر فاتورة، customer = من بطاقة عميل مسجَّل.</summary>
+    public string Source { get; set; } = "invoice";
+    public string? SourceNumber { get; set; }
+    public DateTime? SourceDate { get; set; }
+    public Guid? PartyId { get; set; }
+    public string PartyName { get; set; } = string.Empty;
+    public string? PartyVatNumber { get; set; }
+    public string? PartyPhone { get; set; }
+    public string? PartyAddress { get; set; }
+    public string? PartyShortAddress { get; set; }
+    public string? PartyLocationUrl { get; set; }
+    public string? PartyStreet { get; set; }
+    public string? PartyBuildingNo { get; set; }
+    public string? PartyDistrict { get; set; }
+    public string? PartyCity { get; set; }
+    public string? PartyPostalCode { get; set; }
+    public string? PartyAdditionalNo { get; set; }
+    public string? PartyCountry { get; set; }
+}
+
+/// <summary>جهة يُرسل لها PDF الفاتورة للتوصيل: customer | driver | warehouse_keeper.</summary>
+public class InvoiceDeliveryContactDto
+{
+    public string Role { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    /// <summary>الموقع لأمين المستودع، والمسمى الوظيفي للسائق.</summary>
+    public string? Detail { get; set; }
+}

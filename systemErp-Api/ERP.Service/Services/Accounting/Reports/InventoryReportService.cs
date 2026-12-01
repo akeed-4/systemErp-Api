@@ -367,9 +367,11 @@ public class InventoryReportService : IInventoryReportService
                 SiteNameAr = warehouses.Where(w => w.Id == i.WarehouseId).Select(w => w.NameAr).FirstOrDefault(),
                 SiteNameEn = warehouses.Where(w => w.Id == i.WarehouseId).Select(w => w.NameEn).FirstOrDefault(),
             })
+            // طرفا Concat يعيّنان الخصائص نفسها بالترتيب نفسه (شرط EF لترجمة UNION ALL)؛ ما لا يخص الطرف قيمة صريحة
             .Select(x => new BusinessActivityRowDto
             {
-                Id = x.i.Id, DocumentNumber = x.i.InvoiceNumber, Date = x.i.IssueDate, Kind = x.i.Kind, InvoiceType = x.i.InvoiceType,
+                Id = x.i.Id, DocumentNumber = x.i.InvoiceNumber, Date = x.i.IssueDate,
+                Kind = x.i.Kind, InvoiceType = x.i.InvoiceType, VoucherType = (VoucherType?)null,
                 Description = x.i.ReturnReason ?? x.i.Notes ?? string.Empty,
                 Amount = x.Sign * x.i.Subtotal * (x.i.ExchangeRate <= 0 ? 1m : x.i.ExchangeRate),
                 VatAmount = x.Sign * x.i.VatTotal * (x.i.ExchangeRate <= 0 ? 1m : x.i.ExchangeRate),
@@ -387,9 +389,12 @@ public class InventoryReportService : IInventoryReportService
             .Where(v => moduleScope == null || moduleScope.Contains(v.Module))
             .Select(v => new BusinessActivityRowDto
             {
-                Id = v.Id, DocumentNumber = v.VoucherNumber, Date = v.Date, VoucherType = v.Type, Description = v.Notes,
+                Id = v.Id, DocumentNumber = v.VoucherNumber, Date = v.Date,
+                Kind = (InvoiceKind?)null, InvoiceType = (InvoiceType?)null, VoucherType = v.Type,
+                Description = v.Notes,
                 Amount = v.Amount - v.VatAmount, VatAmount = v.VatAmount, TotalAmount = v.Amount,
-                PartyName = v.PartyName,
+                // السند بالعملة الأساسية (بلا عملة خاصة): القيم الافتراضية نفسها في BusinessActivityRowDto
+                CurrencyCode = "SAR", ExchangeRate = 1m, PartyName = v.PartyName,
                 WarehouseNameAr = warehouses.Where(w => w.Id == v.WarehouseId).Select(w => w.NameAr).FirstOrDefault(),
                 WarehouseNameEn = warehouses.Where(w => w.Id == v.WarehouseId).Select(w => w.NameEn).FirstOrDefault(),
                 UserName = users.Where(u => u.Id == (v.AssignedToUserId ?? v.CreatedByUserId)).Select(u => u.Name).FirstOrDefault(),

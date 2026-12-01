@@ -90,6 +90,11 @@
   <data name="PartyIdPairRequired" xml:space="preserve"><value>The ID type and number must be entered together.</value></data>
   <data name="AddressPostalCodeInvalid" xml:space="preserve"><value>The postal code must be 5 digits.</value></data>
   <data name="AddressAdditionalNoInvalid" xml:space="preserve"><value>The additional number must be 4 digits.</value></data>
+  <data name="ShortAddressInvalid" xml:space="preserve"><value>The short address must be 4 Latin letters followed by 4 digits (e.g. RRRD2929).</value></data>
+  <data name="LocationUrlInvalid" xml:space="preserve"><value>The customer location link must be a full URL starting with https:// or http://.</value></data>
+  <data name="ShippingInvoiceAddressRequired" xml:space="preserve"><value>An invoice that needs delivery cannot be saved without the national address and the customer location link. Missing: {0}</value></data>
+  <data name="BuyerFieldLocationUrl" xml:space="preserve"><value>customer location link</value></data>
+  <data name="PartyLookupKeyRequired" xml:space="preserve"><value>Enter the VAT number (15 digits) or the short address to search.</value></data>
   <data name="BuyerFieldBuildingNo" xml:space="preserve"><value>building number (4 digits)</value></data>
   <data name="BuyerFieldCity" xml:space="preserve"><value>city</value></data>
   <data name="BuyerFieldDistrict" xml:space="preserve"><value>district</value></data>

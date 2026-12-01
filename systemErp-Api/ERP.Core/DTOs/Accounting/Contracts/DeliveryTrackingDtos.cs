@@ -86,6 +86,8 @@ public class DeliverySourceDto
     public string PartyName { get; set; } = string.Empty;
     public string? PartyTaxNumber { get; set; }
     public string? PartyPhone { get; set; }
+    public string? DeliveryAddress { get; set; }
+    public string? DeliveryLocationUrl { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid? CostCenterId { get; set; }
     public List<DeliverySourceLineDto> Lines { get; set; } = new();

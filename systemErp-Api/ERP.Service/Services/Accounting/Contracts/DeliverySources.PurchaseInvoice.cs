@@ -66,7 +66,7 @@ internal static partial class DeliverySources
         note.PartyId = invoice.PartyId; note.PartyType = "supplier"; note.PartyName = invoice.PartyName;
         note.PartyTaxNumber = invoice.PartyVatNumber; note.PartyPhone ??= invoice.PartyPhone;
         note.WarehouseId = invoice.WarehouseId;
-        note.DeliveryLocationId = null; note.DeliveryAddress = null; note.DeliveryLatitude = null; note.DeliveryLongitude = null;
+        note.DeliveryLocationId = null; note.DeliveryAddress = null; note.DeliveryLatitude = null; note.DeliveryLongitude = null; note.DeliveryLocationUrl = null;
 
         if (note.Items.Any(i => i.DeliveredQty < 0 || i.RejectedQty < 0)) throw new ValidationFailedException(Messages.QuantitiesCannotBeNegative);
         if (note.Items.Any(i => i.DeliveredQty + i.RejectedQty <= 0)) throw new ValidationFailedException(Messages.PurchaseReceiptQtyPositive);

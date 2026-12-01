@@ -65,6 +65,7 @@ public sealed class ProjectDto : ProjectListRowDto
 public class SaveProjectItemDto
 {
     public Guid? Id { get; set; }
+    public Guid? ProductId { get; set; }
     public int LineNumber { get; set; }
     public string? Code { get; set; }
     public string Description { get; set; } = string.Empty;
@@ -193,6 +194,11 @@ public sealed class ReleaseProjectRetentionDto
 public sealed class ProjectCertificateDto
 {
     public Guid Id { get; set; }
+    /// <summary>المشروع (يُملأ في سجل مستخلصات كل المشاريع؛ فارغ في سجل المشروع الواحد).</summary>
+    public Guid? ProjectId { get; set; }
+    public string? ProjectNumber { get; set; }
+    public string? ProjectName { get; set; }
+    public string? ProjectNameEn { get; set; }
     public int SequenceNumber { get; set; }
     public string CertificateNumber { get; set; } = string.Empty;
     public DateTime CertificateDate { get; set; }

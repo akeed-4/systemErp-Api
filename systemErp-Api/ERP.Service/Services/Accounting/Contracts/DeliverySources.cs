@@ -98,6 +98,9 @@ internal static partial class DeliverySources
         {
             SourceType = DeliveryNoteSources.SalesInvoice, SourceId = invoice.Id, SourceNumber = invoice.InvoiceNumber, DeliveryDeferred = invoice.DeliveryDeferred,
             PartyId = invoice.PartyId, PartyName = invoice.PartyName, PartyTaxNumber = invoice.PartyVatNumber, PartyPhone = invoice.PartyPhone,
+            DeliveryAddress = NationalAddressLinks.Compose(invoice.PartyShortAddress, invoice.PartyBuildingNo, invoice.PartyStreet, invoice.PartyDistrict,
+                invoice.PartyCity, invoice.PartyPostalCode, invoice.PartyAdditionalNo) ?? invoice.PartyAddress,
+            DeliveryLocationUrl = invoice.PartyLocationUrl,
             WarehouseId = invoice.WarehouseId, CostCenterId = invoice.CostCenterId,
             Lines = lines.Select(l =>
             {
@@ -139,6 +142,11 @@ internal static partial class DeliverySources
         note.PartyId = invoice.PartyId; note.PartyType = "customer"; note.PartyName = invoice.PartyName;
         note.PartyTaxNumber = invoice.PartyVatNumber; note.PartyPhone ??= invoice.PartyPhone;
         note.WarehouseId = invoice.WarehouseId;
+        // العنوان الوطني ورابط موقع العميل من الفاتورة ما لم يُدخلا على البيان (لقطة تُراجَع قبل الخروج)
+        if (string.IsNullOrWhiteSpace(note.DeliveryAddress))
+            note.DeliveryAddress = NationalAddressLinks.Compose(invoice.PartyShortAddress, invoice.PartyBuildingNo, invoice.PartyStreet, invoice.PartyDistrict,
+                invoice.PartyCity, invoice.PartyPostalCode, invoice.PartyAdditionalNo) ?? invoice.PartyAddress;
+        if (string.IsNullOrWhiteSpace(note.DeliveryLocationUrl)) note.DeliveryLocationUrl = invoice.PartyLocationUrl;
 
         foreach (var g in note.Items.GroupBy(i => i.SourceLineId))
         {

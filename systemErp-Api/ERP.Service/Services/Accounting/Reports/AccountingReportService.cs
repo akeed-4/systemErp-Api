@@ -497,10 +497,10 @@ public class AccountingReportService : IAccountingReportService
             Description = group.Key.ReturnReason ?? group.Key.Notes ?? string.Empty,
             DocumentAmount = (group.Key.IsReturn || group.Key.Kind == InvoiceKind.SalesReturn || group.Key.Kind == InvoiceKind.PurchaseReturn
                 || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Net * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate),
-            CollectedVat = group.Key.Kind is InvoiceKind.Sales or InvoiceKind.SalesReturn
+            CollectedVat = group.Key.Kind == InvoiceKind.Sales || group.Key.Kind == InvoiceKind.SalesReturn
                 ? (group.Key.IsReturn || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Vat * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate)
                 : 0m,
-            PaidVat = group.Key.Kind is InvoiceKind.Purchase or InvoiceKind.PurchaseReturn
+            PaidVat = group.Key.Kind == InvoiceKind.Purchase || group.Key.Kind == InvoiceKind.PurchaseReturn
                 ? (group.Key.IsReturn || group.Key.InvoiceType == InvoiceType.CreditNote ? -1m : 1m) * group.Vat * (group.Key.ExchangeRate <= 0 ? 1m : group.Key.ExchangeRate)
                 : 0m,
             TotalIncludingVat = (group.Key.IsReturn || group.Key.Kind == InvoiceKind.SalesReturn || group.Key.Kind == InvoiceKind.PurchaseReturn

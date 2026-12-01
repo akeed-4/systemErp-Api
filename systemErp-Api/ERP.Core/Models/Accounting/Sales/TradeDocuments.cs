@@ -11,6 +11,12 @@ public class SalesInvoice : InvoiceBase<SalesInvoiceItem>
     /// ببيانات التسليم من الفاتورة (من موقع صرف كل سطر) وتُرحَّل تكلفتها معها. false (الافتراضي، والفواتير القائمة) = «مسلّمة»: الصرف فوراً.
     /// </summary>
     public bool DeliveryDeferred { get; set; }
+    /// <summary>العنوان المختصر للعنوان الوطني للمشتري (4 حروف + 4 أرقام)؛ فاتورة البيع وحدها.</summary>
+    public string? PartyShortAddress { get; set; }
+    /// <summary>رابط موقع العميل على الخريطة؛ إلزامي مع العنوان الوطني للفاتورة التي تحتاج توصيلاً.</summary>
+    public string? PartyLocationUrl { get; set; }
+    /// <summary>فاتورة بيع تحتاج توصيلاً للعميل: «غير مسلّمة» حتماً، ولا تُحفظ إلا بالعنوان الوطني ورابط الموقع، وينتقلان لبيان التسليم.</summary>
+    public bool RequiresShipping { get; set; }
 }
 
 public class SalesInvoiceItem : InvoiceItemBase

@@ -431,6 +431,7 @@ public class ErpDbContext : DbContext
         (typeof(WorkshopWarranty), nameof(WorkshopWarranty.ClaimWorkOrderId), typeof(WorkOrder)),
         // ورش السيارات (التخطيط والمواعيد والمتابعة)
         (typeof(WorkshopBay), nameof(WorkshopBay.WarehouseId), typeof(Warehouse)),
+        (typeof(ERP.Core.Models.Accounting.Projects.ProjectItem), nameof(ERP.Core.Models.Accounting.Projects.ProjectItem.ProductId), typeof(Product)), // صنف بند المشروع: لا يُحذف صنف مستعمل في بند
         (typeof(WorkOrder), nameof(WorkOrder.BayId), typeof(WorkshopBay)),
         (typeof(WorkOrder), nameof(WorkOrder.AssignedTechnicianId), typeof(Employee)),
         (typeof(WorkshopAppointment), nameof(WorkshopAppointment.CustomerId), typeof(Customer)),
@@ -636,6 +637,8 @@ public class ErpDbContext : DbContext
         });
         modelBuilder.Entity<ZatcaScheduledSubmission>(e =>
         {
+            // الجدول أُنشئ بالجمع في الهجرة 20261112130000؛ الاسم الافتراضي (المفرد) يولّد إعادة تسمية لا داعي لها
+            e.ToTable("ZatcaScheduledSubmissions");
             e.Property(job => job.Status).HasMaxLength(20).IsRequired();
             e.Property(job => job.LastMessage).HasMaxLength(2000);
             e.HasIndex(job => new { job.TenantId, job.InvoiceId, job.Status })
@@ -2551,6 +2554,22 @@ public class ErpDbContext : DbContext
         // الفرز الافتراضي لشبكات الأصناف والعملاء (الأحدث أولاً)
         modelBuilder.Entity<Product>().HasIndex(p => new { p.TenantId, p.CreatedAt, p.Id }).IsDescending(false, true, true);
         modelBuilder.Entity<Customer>().HasIndex(c => new { c.TenantId, c.CreatedAt, c.Id }).IsDescending(false, true, true);
+        // العنوان المختصر (مفتاح بحث العميل النقدي المتكرر) ورابط الموقع (الهجرة NationalShortAddressAndShipping)
+        modelBuilder.Entity<Customer>(e =>
+        {
+            e.Property(c => c.ShortAddress).HasMaxLength(16);
+            e.Property(c => c.LocationUrl).HasMaxLength(1000);
+            e.HasIndex(c => new { c.TenantId, c.ShortAddress });
+        });
+        modelBuilder.Entity<Supplier>().Property(s => s.ShortAddress).HasMaxLength(16);
+        modelBuilder.Entity<BankEntity>().Property(b => b.ShortAddress).HasMaxLength(16);
+        modelBuilder.Entity<SalesInvoice>(e =>
+        {
+            e.Property(i => i.PartyShortAddress).HasMaxLength(16);
+            e.Property(i => i.PartyLocationUrl).HasMaxLength(1000);
+            e.HasIndex(i => new { i.TenantId, i.PartyShortAddress });
+        });
+        modelBuilder.Entity<DeliveryNote>().Property(n => n.DeliveryLocationUrl).HasMaxLength(1000);
         // رصيد واحد لكل صنف في كل موقع
         modelBuilder.Entity<WarehouseStock>().Property(s => s.RowVersion).IsRowVersion();
         modelBuilder.Entity<WarehouseStock>().HasIndex(s => new { s.TenantId, s.ItemId, s.WarehouseId }).IsUnique();

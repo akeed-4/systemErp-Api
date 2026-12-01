@@ -62,6 +62,9 @@ public sealed class ProjectsController : ErpControllerBase
     [HttpPost("{id:guid}/advances/{advanceId:guid}/cancel"), RequireScreen(PermissionCatalog.ProjectAdvancesScreenId, ScreenAction.Cancel)]
     public async Task<IActionResult> CancelAdvance(Guid id, Guid advanceId, CancellationToken ct) => Success(await _projects.CancelAdvanceAsync(id, advanceId, ct));
 
+    /// <summary>مستخلصات كل المشاريع (شاشة «المستخلصات» العامة).</summary>
+    [HttpGet("certificates"), RequireScreen(PermissionCatalog.ProjectCertificatesScreenId, ScreenAction.View)]
+    public async Task<IActionResult> AllCertificates(CancellationToken ct) => Success(await _projects.AllCertificatesAsync(ct));
     [HttpGet("{id:guid}/certificates"), RequireScreen(PermissionCatalog.ProjectCertificatesScreenId, ScreenAction.View)]
     public async Task<IActionResult> Certificates(Guid id, CancellationToken ct) => Success(await _projects.CertificatesAsync(id, ct));
     [HttpGet("{id:guid}/certificates/{certificateId:guid}"), RequireScreen(PermissionCatalog.ProjectCertificatesScreenId, ScreenAction.View)]

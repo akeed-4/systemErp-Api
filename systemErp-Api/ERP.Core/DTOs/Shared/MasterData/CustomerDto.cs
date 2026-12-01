@@ -31,6 +31,10 @@ public partial class CustomerDto
     public string? BuildingNo { get; set; }
     public string? PostalCode { get; set; }
     public string? AdditionalNo { get; set; }
+    /// <summary>العنوان المختصر للعنوان الوطني (4 حروف + 4 أرقام، مثل RRRD2929): مفتاح بحث يُستدعى به باقي العنوان.</summary>
+    public string? ShortAddress { get; set; }
+    /// <summary>رابط موقع العميل على الخريطة (http/https): ينتقل للفاتورة ومنها لبيان التسليم.</summary>
+    public string? LocationUrl { get; set; }
     public decimal CreditLimit { get; set; }
     public int CreditPeriodDays { get; set; }
     public decimal OpeningBalance { get; set; }

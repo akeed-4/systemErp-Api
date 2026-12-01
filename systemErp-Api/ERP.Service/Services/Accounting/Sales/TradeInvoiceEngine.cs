@@ -359,6 +359,8 @@ public class TradeInvoiceEngine
             else
             {
                 await EnsureOpenPeriodAsync(given!.IssueDate == default ? invoice.IssueDate : given.IssueDate, token);
+                // التوصيل للعميل «غير مسلّمة» حتماً: الأصناف تخرج ببيان التسليم الذي يحمل العنوان والرابط
+                if (given!.RequiresShipping) given.DeliveryDeferred = true;
                 if (given.Kind != invoice.Kind) throw new ConflictException(Messages.CannotChangeDocumentType);
                 // حالة التسليم/الاستلام تحدد حركة مخزون مرتجعاتها (غير المسلّم/غير المستلَم بلا حركة): تغييرها بعد مرتجع مرحّل يعيد ترحيل
                 // الفاتورة بحالة جديدة ويُبقي المرتجع على القديمة فتنقلب الحركة المستودعية؛ يُمنع حتى تُحذف المرتجعات
@@ -849,6 +851,72 @@ public class TradeInvoiceEngine
     public Task<List<InvoiceSellerOptionDto>> SellerOptionsAsync(CancellationToken ct)
         => _db.Set<Employee>().AsNoTracking().Where(e => e.Status == EmployeeStatuses.Active).OrderBy(e => e.Code)
             .Select(e => new InvoiceSellerOptionDto { Id = e.Id, Code = e.Code, NameAr = e.NameAr, NameEn = e.NameEn }).ToListAsync(ct);
+
+    /// <summary>
+    /// العميل النقدي المتكرر: بالرقم الضريبي أو العنوان المختصر تُعاد بياناته كما في آخر فاتورة بيع غير ملغاة له، وإلا من بطاقة عميل
+    /// مسجَّل بالمفتاح نفسه. الرقم الضريبي يُقدَّم على العنوان المختصر حين يُرسلان معاً.
+    /// </summary>
+    public async Task<InvoicePartyLookupDto?> PartyLookupAsync(string? vatNumber, string? shortAddress, CancellationToken ct)
+    {
+        var vat = vatNumber?.Trim();
+        if (vat != null && !SaudiVat.IsValid(vat)) vat = null;
+        var shortKey = NationalAddressLinks.NormalizeShortAddress(shortAddress);
+        if (!NationalAddressLinks.IsValidShortAddress(shortKey)) shortKey = null;
+        if (vat == null && shortKey == null) throw new ValidationFailedException(Messages.PartyLookupKeyRequired);
+
+        var invoices = _db.Set<SalesInvoice>().AsNoTracking().Where(i => !i.IsReturn && i.Status != "cancelled");
+        invoices = vat != null ? invoices.Where(i => i.PartyVatNumber == vat) : invoices.Where(i => i.PartyShortAddress == shortKey);
+        var last = await invoices.OrderByDescending(i => i.IssueDate).ThenByDescending(i => i.CreatedAt).FirstOrDefaultAsync(ct);
+        if (last != null)
+            return new InvoicePartyLookupDto
+            {
+                Source = "invoice", SourceNumber = last.InvoiceNumber, SourceDate = last.IssueDate, PartyId = last.PartyId,
+                PartyName = last.PartyName, PartyVatNumber = last.PartyVatNumber, PartyPhone = last.PartyPhone, PartyAddress = last.PartyAddress,
+                PartyShortAddress = last.PartyShortAddress, PartyLocationUrl = last.PartyLocationUrl,
+                PartyStreet = last.PartyStreet, PartyBuildingNo = last.PartyBuildingNo, PartyDistrict = last.PartyDistrict, PartyCity = last.PartyCity,
+                PartyPostalCode = last.PartyPostalCode, PartyAdditionalNo = last.PartyAdditionalNo, PartyCountry = last.PartyCountry,
+            };
+
+        var customers = _db.Set<Customer>().AsNoTracking();
+        customers = vat != null ? customers.Where(c => c.VatNumber == vat) : customers.Where(c => c.ShortAddress == shortKey);
+        var card = await customers.OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+        return card == null ? null : new InvoicePartyLookupDto
+        {
+            Source = "customer", PartyId = card.Id, PartyName = card.NameAr, PartyVatNumber = card.VatNumber, PartyPhone = card.Phone,
+            PartyShortAddress = card.ShortAddress, PartyLocationUrl = card.LocationUrl,
+            PartyStreet = card.Street, PartyBuildingNo = card.BuildingNo, PartyDistrict = card.District, PartyCity = card.City,
+            PartyPostalCode = card.PostalCode, PartyAdditionalNo = card.AdditionalNo, PartyCountry = card.Country,
+        };
+    }
+
+    /// <summary>
+    /// جهات إرسال PDF فاتورة البيع للتوصيل: جوال العميل، وأمين مستودع كل موقع صرف في الفاتورة (اسم المسؤول وجوال الموقع)،
+    /// والسائقون: موظفون نشطون بجوال ومسمّاهم الوظيفي سائق/Driver. الإرسال نفسه بالرقم المختار، فغيرهم يُكتب رقمه يدوياً.
+    /// </summary>
+    public async Task<List<InvoiceDeliveryContactDto>> DeliveryContactsAsync(Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await _db.Set<SalesInvoice>().AsNoTracking().Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
+            ?? throw new NotFoundException(Messages.InvoiceNotFound);
+        var contacts = new List<InvoiceDeliveryContactDto>();
+        if (!string.IsNullOrWhiteSpace(invoice.PartyPhone))
+            contacts.Add(new InvoiceDeliveryContactDto { Role = "customer", Name = invoice.PartyName, Phone = invoice.PartyPhone.Trim() });
+
+        var warehouseIds = invoice.Items.Select(i => i.WarehouseId ?? invoice.WarehouseId).Append(invoice.WarehouseId)
+            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
+        var keepers = await _db.Set<Warehouse>().AsNoTracking().Where(w => warehouseIds.Contains(w.Id) && w.Phone != null && w.Phone != "")
+            .Select(w => new { w.NameAr, w.ManagerName, w.Phone }).ToListAsync(ct);
+        contacts.AddRange(keepers.Select(w => new InvoiceDeliveryContactDto
+        {
+            Role = "warehouse_keeper", Name = string.IsNullOrWhiteSpace(w.ManagerName) ? w.NameAr : w.ManagerName!, Phone = w.Phone!.Trim(), Detail = w.NameAr,
+        }));
+
+        var drivers = await _db.Set<Employee>().AsNoTracking()
+            .Where(e => e.Status == EmployeeStatuses.Active && e.Phone != null && e.Phone != ""
+                && e.JobTitle != null && (e.JobTitle.Contains("سائق") || e.JobTitle.Contains("driver") || e.JobTitle.Contains("Driver")))
+            .OrderBy(e => e.Code).Select(e => new { e.NameAr, e.Phone, e.JobTitle }).ToListAsync(ct);
+        contacts.AddRange(drivers.Select(d => new InvoiceDeliveryContactDto { Role = "driver", Name = d.NameAr, Phone = d.Phone!.Trim(), Detail = d.JobTitle }));
+        return contacts.GroupBy(c => (c.Role, c.Phone)).Select(g => g.First()).ToList();
+    }
 
     /// <summary>
     /// موقع كل سطر: المرسَل أو موقع المستند، ويُحفظ الفعلي على السطر. الموقع المختلف عن موقع المستند يجب أن يكون من المنشأة ومسموحاً
@@ -1643,6 +1711,8 @@ public class TradeInvoiceEngine
         if (showroom != await IsShowroomRequestAsync(r, ct))
             throw new ValidationFailedException(showroom ? Messages.ShowroomInvoicesOnly : Messages.ShowroomInvoiceNotTradeDocument);
         if (KindOf<T>() is { } kind && r.Kind != kind) throw new ValidationFailedException(Messages.InvalidDocumentType);
+        // الفاتورة التي تحتاج توصيلاً «غير مسلّمة» حتماً (وقيود «غير المسلّمة» تمنعها حيث لا يجوز التأجيل: نقطة البيع، المرتجع، الآلية)
+        if (r.RequiresShipping) r.DeliveryDeferred = true;
 
         if (r.ItemsDerivedFromVehicles) r.Items.Clear(); // إعادة تنفيذ بعد تعارض تزامن: البنود تُشتق من جديد
         // أسطر الوحدات (سيارات المعارض) تشتق r.Items وتتحقق منها
@@ -1833,6 +1903,11 @@ public class TradeInvoiceEngine
                 // العنوان الوطني من بطاقة العميل ما لم يُرسل مع الفاتورة
                 invoice.PartyStreet ??= c.Street; invoice.PartyBuildingNo ??= c.BuildingNo; invoice.PartyDistrict ??= c.District;
                 invoice.PartyCity ??= c.City; invoice.PartyPostalCode ??= c.PostalCode; invoice.PartyAdditionalNo ??= c.AdditionalNo;
+                if (invoice is SalesInvoice cardSale)
+                {
+                    cardSale.PartyShortAddress ??= c.ShortAddress;
+                    cardSale.PartyLocationUrl ??= c.LocationUrl;
+                }
                 if (string.IsNullOrWhiteSpace(invoice.PartyCountry)) invoice.PartyCountry = c.Country;
             }
             else
@@ -1863,6 +1938,7 @@ public class TradeInvoiceEngine
         // وللبيع بلا عميل (الافتراضي)
         if (showroom && r.Kind == InvoiceKind.Sales) invoice.InvoiceType = vatRegisteredCustomer ? InvoiceType.TaxInvoice : InvoiceType.Simplified;
         if (r.Kind == InvoiceKind.Sales && invoice.InvoiceType == InvoiceType.TaxInvoice) ValidateTaxInvoiceBuyer(invoice, domesticParty);
+        if (invoice is SalesInvoice shipSale) ValidateShipping(shipSale, domesticParty);
 
         // استقطاع العقد يُرحِّل على حساب يحدده رمزه: مسموح لفواتير المستخلصات التي ينشئها النظام وحدها (والمرتجع يرثه من فاتورته)
         if (!isReturn && !r.SystemGenerated
@@ -2123,6 +2199,32 @@ public class TradeInvoiceEngine
     }
 
     private static bool IsDigits(string? value, int length) => value?.Trim() is { } v && v.Length == length && v.All(char.IsAsciiDigit);
+
+    /// <summary>
+    /// العنوان المختصر ورابط الموقع بصيغتهما متى أُدخلا. والفاتورة التي تحتاج توصيلاً لا تُحفظ إلا بالعنوان الوطني كاملاً
+    /// (الشارع والمدينة، ورقم المبنى والحي والرمز البريدي للعنوان السعودي) ورابط موقع العميل، لينتقلا لبيان التسليم.
+    /// </summary>
+    private static void ValidateShipping(SalesInvoice invoice, bool domestic)
+    {
+        invoice.PartyShortAddress = NationalAddressLinks.NormalizeShortAddress(invoice.PartyShortAddress);
+        invoice.PartyLocationUrl = NationalAddressLinks.NormalizeUrl(invoice.PartyLocationUrl);
+        if (!NationalAddressLinks.IsValidShortAddress(invoice.PartyShortAddress)) throw new ValidationFailedException(Messages.ShortAddressInvalid);
+        if (!NationalAddressLinks.IsValidUrl(invoice.PartyLocationUrl)) throw new ValidationFailedException(Messages.LocationUrlInvalid);
+        if (!invoice.RequiresShipping) return;
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(invoice.PartyStreet)) missing.Add(Messages.BuyerFieldStreet);
+        if (string.IsNullOrWhiteSpace(invoice.PartyCity)) missing.Add(Messages.BuyerFieldCity);
+        if (domestic)
+        {
+            if (!IsDigits(invoice.PartyBuildingNo, 4)) missing.Add(Messages.BuyerFieldBuildingNo);
+            if (string.IsNullOrWhiteSpace(invoice.PartyDistrict)) missing.Add(Messages.BuyerFieldDistrict);
+            if (!IsDigits(invoice.PartyPostalCode, 5)) missing.Add(Messages.BuyerFieldPostalCode);
+        }
+        if (invoice.PartyLocationUrl == null) missing.Add(Messages.BuyerFieldLocationUrl);
+        if (missing.Count == 0) return;
+        var message = string.Format(Messages.ShippingInvoiceAddressRequired, string.Join("، ", missing));
+        throw new ValidationFailedException(message, missing.Prepend(message));
+    }
 
     // ---------------- التشغيلات على أسطر الفاتورة ----------------
     /// <summary>

@@ -25,6 +25,8 @@ public partial class CreateBankEntityDto
     public string? BuildingNo { get; set; }
     public string? PostalCode { get; set; }
     public string? AdditionalNo { get; set; }
+    /// <summary>العنوان المختصر للعنوان الوطني (4 حروف + 4 أرقام، مثل RRRD2929): مفتاح بحث يُستدعى به باقي العنوان.</summary>
+    public string? ShortAddress { get; set; }
     public string Currency { get; set; } = "SAR";
     public decimal OpeningBalance { get; set; }
     public decimal CurrentBalance { get; set; }

@@ -169,8 +169,10 @@ public class AccountingPostingService : IAccountingPostingService
                 foreach (var mapping in property.GetTableColumnMappings())
                 {
                     var table = mapping.Column.Table;
+                    // أسماء الجدول والعمود من نموذج EF نفسه (لا من مدخل مستخدم)، والقيمة معامل {0}: لا حقن ممكن.
                     var name = table.Schema == null ? $"[{table.Name}]" : $"[{table.Schema}].[{table.Name}]";
-                    await _db.Database.ExecuteSqlRawAsync($"UPDATE {name} SET [{mapping.Column.Name}] = NULL WHERE [{mapping.Column.Name}] = {{0}}", new object[] { entryId }, ct);
+                    var sql = "UPDATE " + name + " SET [" + mapping.Column.Name + "] = NULL WHERE [" + mapping.Column.Name + "] = {0}";
+                    await _db.Database.ExecuteSqlRawAsync(sql, new object[] { entryId }, ct);
                 }
     }
 

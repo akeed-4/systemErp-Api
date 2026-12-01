@@ -1,4 +1,5 @@
 using ERP.Service.Data;
+using ERP.Service.Services.Shared;
 
 namespace ERP.Service.Services.Accounting;
 
@@ -23,6 +24,11 @@ internal static class DeliveryLocationSnapshot
             if (note.DeliveryLatitude == null && note.DeliveryLongitude == null)
                 (note.DeliveryLatitude, note.DeliveryLongitude) = (location.Latitude, location.Longitude);
         }
+        // رابط الموقع: صيغته، والإحداثيات الفارغة تُستخرج منه إن حملها
+        note.DeliveryLocationUrl = NationalAddressLinks.NormalizeUrl(note.DeliveryLocationUrl);
+        if (!NationalAddressLinks.IsValidUrl(note.DeliveryLocationUrl)) throw new ValidationFailedException(Messages.LocationUrlInvalid);
+        if (note.DeliveryLatitude == null && note.DeliveryLongitude == null && NationalAddressLinks.TryParseCoordinates(note.DeliveryLocationUrl) is { } point)
+            (note.DeliveryLatitude, note.DeliveryLongitude) = (point.Latitude, point.Longitude);
         if ((note.DeliveryLatitude == null) != (note.DeliveryLongitude == null)
             || note.DeliveryLatitude is < -90 or > 90 || note.DeliveryLongitude is < -180 or > 180)
             throw new ValidationFailedException(Messages.CoordinatesInvalid);
@@ -34,12 +40,13 @@ internal static class DeliveryLocationSnapshot
             || !Equals(entry.Property(n => n.DeliveryLocationId).OriginalValue, note.DeliveryLocationId)
             || !Equals(entry.Property(n => n.DeliveryAddress).OriginalValue, note.DeliveryAddress)
             || !Equals(entry.Property(n => n.DeliveryLatitude).OriginalValue, note.DeliveryLatitude)
-            || !Equals(entry.Property(n => n.DeliveryLongitude).OriginalValue, note.DeliveryLongitude);
+            || !Equals(entry.Property(n => n.DeliveryLongitude).OriginalValue, note.DeliveryLongitude)
+            || !Equals(entry.Property(n => n.DeliveryLocationUrl).OriginalValue, note.DeliveryLocationUrl);
         if (changed && entry.State != EntityState.Detached)
             (note.LocationReviewedAt, note.LocationReviewedByUserId, note.LocationReviewedByName, note.LocationReviewNotes) = (null, null, null, null);
     }
 
     /// <summary>للبيان موقع توصيل (عنوان أو إحداثيات) يُراجَع.</summary>
     public static bool HasLocation(DeliveryNote note)
-        => !string.IsNullOrWhiteSpace(note.DeliveryAddress) || note.DeliveryLatitude != null;
+        => !string.IsNullOrWhiteSpace(note.DeliveryAddress) || note.DeliveryLatitude != null || !string.IsNullOrWhiteSpace(note.DeliveryLocationUrl);
 }

@@ -90,6 +90,11 @@
   <data name="PartyIdPairRequired" xml:space="preserve"><value>نوع الهوية ورقمها يُدخلان معاً.</value></data>
   <data name="AddressPostalCodeInvalid" xml:space="preserve"><value>الرمز البريدي يجب أن يكون 5 أرقام.</value></data>
   <data name="AddressAdditionalNoInvalid" xml:space="preserve"><value>الرقم الإضافي يجب أن يكون 4 أرقام.</value></data>
+  <data name="ShortAddressInvalid" xml:space="preserve"><value>العنوان المختصر يجب أن يكون 4 حروف لاتينية ثم 4 أرقام (مثل RRRD2929).</value></data>
+  <data name="LocationUrlInvalid" xml:space="preserve"><value>رابط موقع العميل يجب أن يكون رابطاً كاملاً يبدأ بـ https:// أو http://.</value></data>
+  <data name="ShippingInvoiceAddressRequired" xml:space="preserve"><value>الفاتورة التي تحتاج توصيلاً لا تُحفظ إلا بالعنوان الوطني ورابط موقع العميل. الناقص: {0}</value></data>
+  <data name="BuyerFieldLocationUrl" xml:space="preserve"><value>رابط موقع العميل</value></data>
+  <data name="PartyLookupKeyRequired" xml:space="preserve"><value>أدخل الرقم الضريبي (15 رقماً) أو العنوان المختصر للبحث.</value></data>
   <data name="BuyerFieldBuildingNo" xml:space="preserve"><value>رقم المبنى (4 أرقام)</value></data>
   <data name="BuyerFieldCity" xml:space="preserve"><value>المدينة</value></data>
   <data name="BuyerFieldDistrict" xml:space="preserve"><value>الحي</value></data>

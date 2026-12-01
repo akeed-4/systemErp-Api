@@ -30,6 +30,10 @@ public class CustomerService : CrudService<Customer, CustomerDto, CreateCustomer
         if (d.CreditLimit < 0) extra.Add(Messages.CreditLimitCannotBeNegative);
         if (d.CreditPeriodDays < 0) extra.Add(Messages.CreditPeriodCannotBeNegative);
         PartyValidation.AddAddressErrors(extra, d.Country, d.BuildingNo, d.PostalCode, d.AdditionalNo);
+        d.ShortAddress = NationalAddressLinks.NormalizeShortAddress(d.ShortAddress);
+        if (!NationalAddressLinks.IsValidShortAddress(d.ShortAddress)) extra.Add(Messages.ShortAddressInvalid);
+        d.LocationUrl = NationalAddressLinks.NormalizeUrl(d.LocationUrl);
+        if (!NationalAddressLinks.IsValidUrl(d.LocationUrl)) extra.Add(Messages.LocationUrlInvalid);
         PartyValidation.AddIdentificationErrors(extra, d.IdType, d.IdNumber);
         if (d.IsVatRegistered && string.IsNullOrWhiteSpace(d.VatNumber)) extra.Add(Messages.VatRegisteredPartyNeedsVatNumber);
         PartyValidation.Validate(d.NameAr, d.VatNumber, d.Email, d.OpeningBalance, extra, d.Country);

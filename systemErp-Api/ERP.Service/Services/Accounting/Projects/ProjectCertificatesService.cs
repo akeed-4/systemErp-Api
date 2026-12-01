@@ -28,6 +28,24 @@ public sealed partial class ProjectService
         return certs.Select(ToCertificateDto).ToList();
     }
 
+    /// <summary>
+    /// مستخلصات كل المشاريع المتاحة للمستخدم (نطاق المشاريع عبر الربط بجدولها) بأحدثها، مع رقم المشروع واسمه:
+    /// شاشة «المستخلصات» في الصفحة الرئيسية لإدارة المشاريع.
+    /// </summary>
+    public async Task<List<ProjectCertificateDto>> AllCertificatesAsync(CancellationToken ct = default)
+    {
+        var rows = await (from c in _db.Set<ProgressCertificate>().AsNoTracking().Include(c => c.Deductions)
+                          join p in _db.Set<Project>().AsNoTracking() on c.ProjectId equals p.Id
+                          orderby c.CertificateDate descending, c.SequenceNumber descending
+                          select new { c, p.Id, p.ProjectNumber, p.Name, p.NameEn }).ToListAsync(ct);
+        return rows.Select(r =>
+        {
+            var dto = ToCertificateDto(r.c);
+            dto.ProjectId = r.Id; dto.ProjectNumber = r.ProjectNumber; dto.ProjectName = r.Name; dto.ProjectNameEn = r.NameEn;
+            return dto;
+        }).ToList();
+    }
+
     public async Task<ProjectCertificateDto> GetCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default)
     {
         var cert = await _db.Set<ProgressCertificate>().AsNoTracking()

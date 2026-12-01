@@ -21,7 +21,6 @@ public sealed partial class ProjectService : IProjectService
     private const string AdvanceNumberKey = "project_advance";
     private const string CertificateNumberKey = "project_certificate";
     private const string ManualDeductionPermission = "project-manual-deduction";
-    private const string ValueOverridePermission = "project-value-override";
     private readonly ErpDbContext _db;
     private readonly INumberSequenceService _numbers;
     private readonly ITransactionRunner _tx;
@@ -73,7 +72,9 @@ public sealed partial class ProjectService : IProjectService
                 CompletionPercent = p.ContractValue > 0 ? Math.Min(100m, work / p.ContractValue * 100m) : 0m, Status = p.Status,
             };
         }).ToList();
-        return await DataSourceLoader.LoadAsync(rows.AsQueryable(), options, ct);
+        // الصفوف محسوبة في الذاكرة (أرصدة من عدة جداول): LoadAsync يتطلب مزوّد EF غير متزامن ويرمي NotSupportedException
+        // مع EnumerableQuery، فتُطبَّق خيارات الشبكة (فلترة/فرز/ترقيم/ملخصات) بالتحميل المتزامن
+        return DataSourceLoader.Load(rows, options);
     }
 
     public async Task<ProjectDto> GetAsync(Guid id, CancellationToken ct = default)
@@ -112,7 +113,8 @@ public sealed partial class ProjectService : IProjectService
                 AgreementId = dto.AgreementId, ContractDate = DateOnly(dto.ContractDate), StartDate = DateOnly(dto.StartDate),
                 EndDate = DateOnly(dto.EndDate), DeliveryDate = DateOnly(dto.DeliveryDate), ContractValue = dto.ContractValue,
                 CurrencyCode = dto.CurrencyCode.Trim().ToUpperInvariant(), CostCenterId = dto.CostCenterId,
-                Status = ProjectStatuses.Draft, Notes = Clean(dto.Notes), Version = Guid.NewGuid(),
+                // المشروع ساري من تعريفه (بلا خطوة تفعيل): البنود والمستخلصات والدفعات تبدأ مباشرة
+                Status = ProjectStatuses.Active, Notes = Clean(dto.Notes), Version = Guid.NewGuid(),
             };
             _db.Add(project);
             await _db.SaveChangesAsync(token);
@@ -161,7 +163,7 @@ public sealed partial class ProjectService : IProjectService
         => _db.Set<ProjectItem>().AsNoTracking().Where(i => i.ProjectId == id).OrderBy(i => i.SortOrder).ThenBy(i => i.LineNumber)
             .Select(i => new ProjectItemDto
             {
-                Id = i.Id, ItemId = i.Id, LineNumber = i.LineNumber, Code = i.Code, Description = i.Description, Unit = i.Unit,
+                Id = i.Id, ItemId = i.Id, ProductId = i.ProductId, LineNumber = i.LineNumber, Code = i.Code, Description = i.Description, Unit = i.Unit,
                 MeasurementMethod = i.MeasurementMethod, ContractQuantity = i.ContractQuantity, UnitPrice = i.UnitPrice,
                 ContractAmount = i.ContractAmount, VatRate = i.VatRate, VatCategory = i.VatCategory,
                 VatExemptionReasonCode = i.VatExemptionReasonCode, RevenueAccountId = i.RevenueAccountId,
@@ -198,6 +200,9 @@ public sealed partial class ProjectService : IProjectService
                     row = new ProjectItem { ProjectId = id };
                     _db.Add(row);
                 }
+                if (dto.ProductId is Guid productId && !await _db.Set<Product>().AnyAsync(p => p.Id == productId, token))
+                    throw new ValidationFailedException("The selected item was not found.");
+                row.ProductId = dto.ProductId;
                 row.LineNumber = dto.LineNumber; row.Code = Clean(dto.Code); row.Description = dto.Description.Trim(); row.Unit = dto.Unit.Trim();
                 row.MeasurementMethod = dto.MeasurementMethod; row.ContractQuantity = dto.ContractQuantity; row.UnitPrice = dto.UnitPrice;
                 row.ContractAmount = dto.MeasurementMethod == ProjectMeasurementMethods.Quantity
@@ -206,7 +211,7 @@ public sealed partial class ProjectService : IProjectService
                 row.RevenueAccountId = dto.RevenueAccountId; row.SortOrder = dto.SortOrder; row.IsActive = dto.IsActive;
                 if (dto.RevenueAccountId.HasValue) await EnsurePostingAccountAsync(dto.RevenueAccountId.Value, token);
             }
-            await EnsureProjectValueMatchAsync(project, token);
+            // البنود تُبنى تدريجياً في المشروع الساري: الفرق بين إجماليها وقيمة العقد تنبيه في الواجهة لا مانع حفظ
             await _db.SaveChangesAsync(token);
             return await ItemsAsync(id, token);
         }, ct);
@@ -307,16 +312,6 @@ public sealed partial class ProjectService : IProjectService
         if (item.VatCategory is not ("standard" or "zero_rated" or "exempt" or "out_of_scope"))
             throw new ValidationFailedException("Unsupported VAT category.");
         if (item.VatCategory != "standard" && item.VatRate != 0) throw new ValidationFailedException("Non-standard VAT categories must have a zero VAT rate.");
-    }
-
-    private async Task EnsureProjectValueMatchAsync(Project project, CancellationToken ct)
-    {
-        var total = await _db.Set<ProjectItem>().Where(i => i.ProjectId == project.Id && i.IsActive).SumAsync(i => i.ContractAmount, ct);
-        if (Math.Abs(total - project.ContractValue) <= 0.01m) return;
-        var setting = await _db.Set<ProjectFinancialSettings>().AsNoTracking().Where(s => s.ProjectId == project.Id)
-            .OrderByDescending(s => s.VersionNumber).FirstOrDefaultAsync(ct);
-        if (setting?.AllowContractValueOverride != true || !await _permissions.HasPermissionAsync(ValueOverridePermission, A.Approve, ct))
-            throw new ValidationFailedException($"Project item total ({total:0.00}) must match contract value ({project.ContractValue:0.00}); an authorized override is required.");
     }
 
     private async Task EnsurePostingAccountAsync(Guid id, CancellationToken ct)

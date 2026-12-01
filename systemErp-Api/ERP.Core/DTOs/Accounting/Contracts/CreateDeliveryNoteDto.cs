@@ -40,4 +40,6 @@ public partial class CreateDeliveryNoteDto
     public string? DeliveryAddress { get; set; }
     public decimal? DeliveryLatitude { get; set; }
     public decimal? DeliveryLongitude { get; set; }
+    /// <summary>رابط موقع العميل على الخريطة (لقطة من الفاتورة أو مُدخل)؛ الإحداثيات الفارغة تُستخرج منه إن أمكن.</summary>
+    public string? DeliveryLocationUrl { get; set; }
 }

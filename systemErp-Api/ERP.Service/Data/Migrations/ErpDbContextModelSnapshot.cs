@@ -4078,6 +4078,10 @@ namespace ERP.Service.Data.Migrations
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
 
+                    b.Property<string>("DeliveryLocationUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<string>("DeliveryNumber")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -10183,6 +10187,9 @@ namespace ERP.Service.Data.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uniqueidentifier");
 
@@ -10221,6 +10228,8 @@ namespace ERP.Service.Data.Migrations
                         .HasColumnType("decimal(9,4)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
 
                     b.HasIndex("ProjectId");
 
@@ -21776,6 +21785,10 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("AdditionalNo")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ShortAddress")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<string>("Branch")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -22448,6 +22461,14 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("AdditionalNo")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("LocationUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ShortAddress")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<string>("BuildingNo")
                         .HasColumnType("nvarchar(max)");
 
@@ -22553,6 +22574,8 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "CreatedAt", "Id")
                         .IsDescending(false, true, true);
+
+                    b.HasIndex("TenantId", "ShortAddress");
 
                     b.ToTable("Customer");
                 });
@@ -25693,6 +25716,10 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("AdditionalNo")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ShortAddress")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<string>("Address")
                         .HasColumnType("nvarchar(max)");
 
@@ -26873,10 +26900,23 @@ namespace ERP.Service.Data.Migrations
                     b.Property<bool>("DeliveryDeferred")
                         .HasColumnType("bit");
 
+                    b.Property<string>("PartyLocationUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("PartyShortAddress")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<bool>("RequiresShipping")
+                        .HasColumnType("bit");
+
                     b.HasIndex("TenantId", "PartyId", "IssueDate");
 
                     b.HasIndex("TenantId", "IssueDate", "InvoiceNumber", "Id")
                         .IsDescending(false, true, true, true);
+
+                    b.HasIndex("TenantId", "PartyShortAddress");
 
                     b.ToTable("SalesInvoice");
                 });
@@ -28644,6 +28684,11 @@ namespace ERP.Service.Data.Migrations
 
             modelBuilder.Entity("ERP.Core.Models.Accounting.Projects.ProjectItem", b =>
                 {
+                    b.HasOne("ERP.Core.Models.Shared.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP.Core.Models.Accounting.Projects.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")

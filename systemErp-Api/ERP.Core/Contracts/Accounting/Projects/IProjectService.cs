@@ -19,6 +19,7 @@ public interface IProjectService
     Task<List<ProjectAdvanceDto>> AdvancesAsync(Guid id, CancellationToken ct = default);
     Task<ProjectAdvanceDto> CreateAdvanceAsync(Guid id, SaveProjectAdvanceDto dto, CancellationToken ct = default);
     Task<List<ProjectCertificateDto>> CertificatesAsync(Guid id, CancellationToken ct = default);
+    Task<List<ProjectCertificateDto>> AllCertificatesAsync(CancellationToken ct = default);
     Task<ProjectCertificateDto> GetCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default);
     Task<ProjectCertificateDto> CreateCertificateAsync(Guid id, SaveCertificateDto dto, CancellationToken ct = default);
     Task<ProjectCertificateDto> UpdateCertificateAsync(Guid id, Guid certificateId, SaveCertificateDto dto, CancellationToken ct = default);

@@ -103,6 +103,12 @@ public partial class InvoiceDto
     public string? DeliveryStatus { get; set; }
     /// <summary>فاتورة البيع «غير مسلّمة»: المخزون يخرج ببيانات التسليم لا بالفاتورة.</summary>
     public bool DeliveryDeferred { get; set; }
+    /// <summary>العنوان المختصر للعنوان الوطني للمشتري (4 حروف + 4 أرقام)؛ فاتورة البيع وحدها.</summary>
+    public string? PartyShortAddress { get; set; }
+    /// <summary>رابط موقع العميل على الخريطة؛ إلزامي مع العنوان الوطني للفاتورة التي تحتاج توصيلاً.</summary>
+    public string? PartyLocationUrl { get; set; }
+    /// <summary>فاتورة بيع تحتاج توصيلاً للعميل: «غير مسلّمة» حتماً، ولا تُحفظ إلا بالعنوان الوطني ورابط الموقع، وينتقلان لبيان التسليم.</summary>
+    public bool RequiresShipping { get; set; }
     /// <summary>يبقى في الفاتورة ما يُسلَّم ببيان جديد (المتبقي بعد المرتجع المالي والبيانات النشطة).</summary>
     public bool DeliveryRemaining { get; set; }
     public List<InvoiceItemDto> Items { get; set; } = new();

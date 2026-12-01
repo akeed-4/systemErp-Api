@@ -9,6 +9,8 @@ namespace ERP.Service.Services.Accounting;
 /// حسابا فئة الأصل الثابت: كل حساب حركة تحت الأصول الثابتة المادية (121، مثل «السيارات») له «مجمع إهلاك {الفئة}» تحت مجمع الإهلاك (122)
 /// و«إهلاك {الفئة}» تحت مصروف الإهلاك (523)، تشترك فيهما أصول الفئة كلها (<see cref="LinkedEntityType.FixedAssetAccount"/>،
 /// و<c>LinkedEntityId</c> معرّف حساب الفئة، والدور من نوع الحساب).
+/// والحساب الرئيسي تحت 121 (فئة رئيسية مثل «السيارات» بفروعها) له حسابان رئيسيان بالاسمين نفسيهما، فتنشأ شجرة موازية: حسابا كل فرع
+/// تحت حسابي أبيه («مجمع إهلاك سيارة 1» تحت «مجمع إهلاك السيارات»)، والفئة المباشرة تحت 121 حساباها تحت 122/523.
 /// <list type="bullet">
 /// <item>يُنشآن مع حساب الفئة، وعند تعريف أصل عليها، وعند نقل حساب إليها، وبزر «إنشاء الناقص» للحسابات القائمة. لا يُنشأ إلا الناقص (بحث بالربط لا بالاسم)
 /// بقفل على حساب الفئة داخل المعاملة، والفهرسان الفريدان المرشّحان على (المنشأة، الفئة) لكل دور ضمان أخير.</item>
@@ -58,16 +60,31 @@ public static class FixedAssetAccounts
     }
 
     /// <summary>
-    /// حساب فئة أصل ثابت: من نوع الأصول، حساب حركة بلا أبناء، غير مرتبط بكيان، تحت الأصول الثابتة المادية
+    /// نوع حساب الفئة: <see cref="Kind.Posting"/> حساب حركة تُسجَّل عليه الأصول، و<see cref="Kind.Group"/> فئة رئيسية (مثل «السيارات» بفروعها)
+    /// لها حسابا إهلاك رئيسيان تتجمع تحتهما حسابات فروعها.
+    /// </summary>
+    public enum Kind { Posting, Group }
+
+    /// <summary>
+    /// نوع حساب فئة الأصل الثابت، أو null إن لم يكن فئة: من نوع الأصول، غير مرتبط بكيان، تحت الأصول الثابتة المادية.
+    /// حساب الحركة بلا أبناء فئة (وكذلك 121 نفسها إن بقيت حساب حركة كما في المنشآت القديمة)، والرئيسي تحتها فئة رئيسية (121 نفسها ليست فئة).
+    /// </summary>
+    public static async Task<Kind?> KindAsync(ErpDbContext db, Account a, CancellationToken ct)
+    {
+        if (a.Type != AccountCategory.Asset || a.LinkedEntityType is not (null or LinkedEntityType.General)) return null;
+        var group = GroupCode(db);
+        if (a.Code != group && !IsWithin(await ParentsAsync(db, ct), a.ParentCode, group)) return null;
+        if (a.IsGroup || await db.Set<Account>().AnyAsync(c => c.ParentCode == a.Code && c.Id != a.Id, ct))
+            return a.Code == group ? null : Kind.Group;
+        return Kind.Posting;
+    }
+
+    /// <summary>
+    /// حساب فئة أصل ثابت تُسجَّل عليه الأصول: حساب حركة بلا أبناء، غير مرتبط بكيان، تحت الأصول الثابتة المادية
     /// (أو هي نفسها إن بقيت حساب حركة كما في المنشآت التي سجلت أصولها عليها مباشرة).
     /// </summary>
     public static async Task<bool> IsAssetAccountAsync(ErpDbContext db, Account a, CancellationToken ct)
-    {
-        if (a.Type != AccountCategory.Asset || a.IsGroup || a.LinkedEntityType is not (null or LinkedEntityType.General)) return false;
-        var group = GroupCode(db);
-        if (a.Code != group && !IsWithin(await ParentsAsync(db, ct), a.ParentCode, group)) return false;
-        return !await db.Set<Account>().AnyAsync(c => c.ParentCode == a.Code && c.Id != a.Id, ct);
-    }
+        => await KindAsync(db, a, ct) == Kind.Posting;
 
     /// <summary>
     /// طبيعة الحساب الجديد في مجموعات الأصول الثابتة: تحت مجمع الإهلاك دائنة، وتحت الأصول الثابتة المادية ومصروف الإهلاك مدينة؛
@@ -81,33 +98,69 @@ public static class FixedAssetAccounts
     }
 
     /// <summary>
-    /// حسابا الفئة: الموجود كما هو، والناقص يُنشأ تحت أبيه إن كان يقبل حسابات فرعية (وإلا null فيبقى الأصل على الحساب العام).
+    /// حسابا الفئة (شجرة موازية): الموجود كما هو (ويتبع الفئة رئيسياً أو فرعياً)، والناقص يُنشأ تحت حساب الدور المقابل لأب الفئة
+    /// («مجمع إهلاك السيارات» لفروع «السيارات»، و122/523 لفئة مباشرة تحت 121) إن كان يقبل حسابات فرعية (وإلا null فيبقى الأصل على الحساب العام).
     /// حساب لا يصلح فئة يعيد (null, null).
     /// </summary>
     public static async Task<(Guid? Accumulated, Guid? Expense)> EnsureAsync(ErpDbContext db, IAccountService accounts, Account asset, CancellationToken ct)
     {
-        if (!await IsAssetAccountAsync(db, asset, ct)) return (null, null);
+        if (await KindAsync(db, asset, ct) is not { } kind) return (null, null);
         await HierarchicalCodes.LockAsync(db, $"fixed_asset_accounts:{asset.Id:N}", ct);
         var pair = await PairQuery(db, asset.Id).ToListAsync(ct);
-        var accumulated = pair.FirstOrDefault(a => RoleOf(a) == Role.Accumulated)?.Id ?? await CreateAsync(db, accounts, asset, Role.Accumulated, ct);
-        var expense = pair.FirstOrDefault(a => RoleOf(a) == Role.Expense)?.Id ?? await CreateAsync(db, accounts, asset, Role.Expense, ct);
+        await MatchKindAsync(db, asset, pair, kind, ct);
+        var accumulated = pair.FirstOrDefault(a => RoleOf(a) == Role.Accumulated)?.Id ?? await CreateAsync(db, accounts, asset, kind, Role.Accumulated, ct);
+        var expense = pair.FirstOrDefault(a => RoleOf(a) == Role.Expense)?.Id ?? await CreateAsync(db, accounts, asset, kind, Role.Expense, ct);
         return (accumulated, expense);
     }
 
-    private static async Task<Guid?> CreateAsync(ErpDbContext db, IAccountService accounts, Account asset, Role role, CancellationToken ct)
+    /// <summary>
+    /// حسابا الفئة يتبعانها رئيسياً أو فرعياً (تحويل الفئة بعد إنشائهما): إلى رئيسي بلا قيود ولا أصول عليهما، وإلى حركة بلا فروع تحتهما؛ وإلا 409.
+    /// </summary>
+    private static async Task MatchKindAsync(ErpDbContext db, Account asset, List<Account> pair, Kind kind, CancellationToken ct)
+    {
+        var isGroup = kind == Kind.Group;
+        var changed = false;
+        foreach (var a in pair.Where(a => a.IsGroup != isGroup))
+        {
+            var blocked = isGroup
+                ? await db.Set<JournalEntryLine>().AnyAsync(l => l.AccountId == a.Id, ct)
+                    || await db.Set<FixedAsset>().AnyAsync(f => f.AccumulatedDepreciationAccountId == a.Id || f.DepreciationExpenseAccountId == a.Id, ct)
+                : await db.Set<Account>().AnyAsync(c => c.ParentCode == a.Code, ct);
+            if (blocked) throw new ConflictException(string.Format(Messages.FixedAssetCategoryHasHistory, asset.Code));
+            a.IsGroup = isGroup;
+            changed = true;
+        }
+        if (changed) await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// أب حساب الدور الجديد: حساب الدور الرئيسي لأب الفئة إن كان أبوها فئة رئيسية تحت 121 (يُنشأ إن نقص)، وإلا 122/523.
+    /// </summary>
+    private static async Task<string> MirrorParentAsync(ErpDbContext db, IAccountService accounts, Account asset, Role role, CancellationToken ct)
+    {
+        var root = ParentCode(db, role);
+        if (string.IsNullOrEmpty(asset.ParentCode) || asset.ParentCode == GroupCode(db)) return root;
+        var parent = await db.Set<Account>().FirstOrDefaultAsync(a => a.Code == asset.ParentCode, ct);
+        if (parent == null || await KindAsync(db, parent, ct) != Kind.Group) return root;
+        var (accumulated, expense) = await EnsureAsync(db, accounts, parent, ct);
+        var mirrorId = role == Role.Accumulated ? accumulated : expense;
+        var mirror = mirrorId == null ? null : await db.Set<Account>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == mirrorId, ct);
+        return mirror is { IsGroup: true } ? mirror.Code : root;
+    }
+
+    private static async Task<Guid?> CreateAsync(ErpDbContext db, IAccountService accounts, Account asset, Kind kind, Role role, CancellationToken ct)
     {
         await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense);
-        var parentCode = ParentCode(db, role);
+        var parentCode = await MirrorParentAsync(db, accounts, asset, role, ct);
         if (!await accounts.CanHoldSubAccountsAsync(parentCode, ct)) return null;
         var (nameAr, nameEn) = Names(role, asset.NameAr, asset.NameEn);
         var id = (await accounts.CreateLinkedChildAccountAsync(parentCode, LinkedEntityType.FixedAssetAccount, asset.Id, nameAr, nameEn, ct)).Id;
+        // فئة رئيسية: حساباها رئيسيان تتجمع تحتهما حسابات فروعها
+        if (kind == Kind.Group) (await db.Set<Account>().FirstAsync(a => a.Id == id, ct)).IsGroup = true;
         // الأب صار رئيسياً بفروعه (كمجموعات الكيانات)
         var parent = await db.Set<Account>().FirstAsync(a => a.Code == parentCode, ct);
-        if (!parent.IsGroup)
-        {
-            parent.IsGroup = true;
-            await db.SaveChangesAsync(ct);
-        }
+        parent.IsGroup = true;
+        await db.SaveChangesAsync(ct);
         return id;
     }
 
@@ -218,16 +271,25 @@ public static class FixedAssetAccounts
     public static async Task<FixedAssetAccountsReportDto> EnsureAllAsync(ErpDbContext db, IAccountService accounts, CancellationToken ct)
     {
         await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense);
+        var linkedBefore = await db.Set<Account>().CountAsync(a => a.LinkedEntityType == LinkedEntityType.FixedAssetAccount, ct);
+        // الفئات الرئيسية أولاً من الأعلى، فتنشأ حسابات فروعها تحت حساباتها
+        var parents = await ParentsAsync(db, ct);
+        var group = GroupCode(db);
+        var withChildren = parents.Values.Where(p => p != null).Select(p => p!).ToHashSet();
+        var groups = (await db.Set<Account>().Where(a => a.Type == AccountCategory.Asset && a.Code != group
+                && (a.LinkedEntityType == null || a.LinkedEntityType == LinkedEntityType.General)).ToListAsync(ct))
+            .Where(a => (a.IsGroup || withChildren.Contains(a.Code)) && IsWithin(parents, a.ParentCode, group))
+            .OrderBy(a => a.Level).ThenBy(a => a.Code.Length).ThenBy(a => a.Code, StringComparer.Ordinal);
+        foreach (var category in groups) await EnsureAsync(db, accounts, category, ct);
+
         var before = await ReportAsync(db, accounts, ct);
-        var created = 0;
         foreach (var status in before.Accounts.Where(s => s.Accumulated == null || s.Expense == null))
         {
             var asset = await db.Set<Account>().FirstAsync(a => a.Id == status.AssetAccountId, ct);
-            var (accumulated, expense) = await EnsureAsync(db, accounts, asset, ct);
-            created += (status.Accumulated == null && accumulated != null ? 1 : 0) + (status.Expense == null && expense != null ? 1 : 0);
+            await EnsureAsync(db, accounts, asset, ct);
         }
         var after = await ReportAsync(db, accounts, ct);
-        after.CreatedCount = created;
+        after.CreatedCount = await db.Set<Account>().CountAsync(a => a.LinkedEntityType == LinkedEntityType.FixedAssetAccount, ct) - linkedBefore;
         return after;
     }
 

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using ERP.Core.Contracts.Accounting;
+using ERP.Core.Models.Shared;
 using ERP.Service.Data;
 using ERP.Service.Services.Shared;
 
@@ -97,7 +98,7 @@ public partial class TailoringSetupService : ITailoringSetupService
             var inUse = id != null && await InUseAsync(t.Id, token);
             t.Code = code; t.NameAr = r.NameAr.Trim(); t.NameEn = Clean(r.NameEn); t.Category = r.Category; t.ProductId = r.ProductId;
             t.BasePrice = decimal.Round(r.BasePrice, 2); t.DefaultFabricMeters = decimal.Round(r.DefaultFabricMeters, 3);
-            t.MeasurementUnit = r.MeasurementUnit; t.SortOrder = r.SortOrder; t.IsActive = r.IsActive; t.Notes = Clean(r.Notes);
+            t.MeasurementUnit = r.MeasurementUnit.Trim(); t.SortOrder = r.SortOrder; t.IsActive = r.IsActive; t.Notes = Clean(r.Notes);
             await _db.SaveChangesAsync(token);
 
             await SyncFieldsAsync(t.Id, r.Fields, inUse, token);
@@ -113,9 +114,11 @@ public partial class TailoringSetupService : ITailoringSetupService
     private async Task ValidateTypeAsync(SaveTailoringGarmentTypeDto r, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(r.NameAr)) throw new ValidationFailedException(Messages.TailoringNameRequired);
-        if (!TailoringGarmentCategories.IsValid(r.Category) || !TailoringMeasurementUnits.IsValid(r.MeasurementUnit)
+        if (!TailoringGarmentCategories.IsValid(r.Category) || string.IsNullOrWhiteSpace(r.MeasurementUnit)
             || r.BasePrice < 0 || r.DefaultFabricMeters < 0)
             throw new ValidationFailedException(Messages.TailoringGarmentTypeInvalid);
+        if (!await _db.Set<UnitOfMeasure>().AnyAsync(u => u.Code == r.MeasurementUnit.Trim() && u.UnitType == UnitTypes.Length && u.Status == "active", ct))
+            throw new ValidationFailedException(Messages.UnitOfMeasureNotFound);
         if (r.ProductId is Guid pid && !await _db.Set<Product>().AnyAsync(p => p.Id == pid && p.ItemType == ProductItemTypes.Service, ct))
             throw new ValidationFailedException(Messages.TailoringProductNotService);
         if (r.Fields.Count > MaxFields || r.Options.Count > MaxOptions || r.Options.Any(o => o.Values.Count > MaxValues))
@@ -185,7 +188,7 @@ public partial class TailoringSetupService : ITailoringSetupService
             else if (inUse && f.Key != r.Key) throw new ConflictException(string.Format(Messages.TailoringFieldKeyLocked, f.Key));
             else if (inUse && f.InputType != r.InputType) throw new ConflictException(string.Format(Messages.TailoringFieldTypeLocked, f.NameAr));
             f.Key = r.Key; f.NameAr = r.NameAr.Trim(); f.NameEn = Clean(r.NameEn); f.GroupName = Clean(r.GroupName); f.SortOrder = r.SortOrder;
-            f.IsRequired = r.IsRequired; f.MinValue = r.MinValue; f.MaxValue = r.MaxValue; f.IsActive = r.IsActive;
+            f.IsRequired = false; f.MinValue = r.MinValue; f.MaxValue = r.MaxValue; f.IsActive = r.IsActive;
             f.InputType = r.InputType; f.ChoicesJson = TailoringMeasurementJson.WriteChoices(r.Choices);
         }
         // مفتاح محذوف لم يُعطَّل بعد وأُعيد استخدامه بسطر جديد: الفهرس الفريد يرفضه برسالة صريحة قبله
@@ -292,7 +295,7 @@ public partial class TailoringSetupService : ITailoringSetupService
             Fields = fields.Where(f => f.GarmentTypeId == t.Id).OrderBy(f => f.SortOrder).ThenBy(f => f.NameAr).Select(f => new TailoringMeasurementFieldDto
             {
                 Id = f.Id, Key = f.Key, NameAr = f.NameAr, NameEn = f.NameEn, GroupName = f.GroupName, SortOrder = f.SortOrder,
-                IsRequired = f.IsRequired, MinValue = f.MinValue, MaxValue = f.MaxValue, IsActive = f.IsActive,
+                IsRequired = false, MinValue = f.MinValue, MaxValue = f.MaxValue, IsActive = f.IsActive,
                 InputType = f.InputType, Choices = TailoringMeasurementJson.ReadChoices(f.ChoicesJson),
             }).ToList(),
             Options = options.Where(o => o.GarmentTypeId == t.Id).OrderBy(o => o.SortOrder).ThenBy(o => o.NameAr).Select(o => new TailoringDesignOptionDto
@@ -388,12 +391,16 @@ public partial class TailoringSetupService : ITailoringSetupService
         var version = await _db.Set<TailoringSettings>().Select(s => (int?)s.DefaultsVersion).FirstOrDefaultAsync(ct);
         if (version >= TailoringDefaults.Version) return;
         if (version != null) { await UpgradeDefaultsAsync(ct); return; }
+        var measurementUnit = await _db.Set<UnitOfMeasure>().AsNoTracking()
+            .Where(u => u.UnitType == UnitTypes.Length && u.Status == "active")
+            .OrderByDescending(u => u.IsBaseUnit).ThenBy(u => u.Code).Select(u => u.Code).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(measurementUnit)) throw new ValidationFailedException(Messages.UnitOfMeasureNotFound);
         try
         {
             await new TransactionRunner(_db).RunAsync(async token =>
             {
                 _db.Add(new TailoringSettings { DefaultsVersion = TailoringDefaults.Version });
-                if (!await _db.Set<TailoringGarmentType>().AnyAsync(token)) TailoringDefaults.SeedThobe(_db);
+                if (!await _db.Set<TailoringGarmentType>().AnyAsync(token)) TailoringDefaults.SeedThobe(_db, measurementUnit);
                 if (!await _db.Set<TailoringStage>().AnyAsync(token)) TailoringDefaults.SeedStages(_db);
                 await _db.SaveChangesAsync(token);
                 return true;

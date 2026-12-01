@@ -158,12 +158,12 @@ public class FixedAssetAccountsTests : TestBase
             Assert.Equal(cars, a["linkedEntityId"].G());
         }
 
-        // مجموعة تحت 121 لا تُنشئ حسابين، ولا حساب يدوي تحت 122 (وطبيعته دائنة ولو أُرسل مديناً)
+        // مجموعة تحت 121 تُنشئ حسابيها رئيسيين (شجرة موازية)، والحساب اليدوي تحت 122 لا يُنشئ شيئاً (وطبيعته دائنة ولو أُرسل مديناً)
         Assert.Equal(201, (await NewAccountAsync(api, "12102", "وسائل نقل", "121", group: true)).Status);
         var manual = await NewAccountAsync(api, "122900", "مجمع إهلاك يدوي", "122", debit: true);
         Assert.Equal(201, manual.Status);
         Assert.False(manual.Data!["isDebitNature"]!.GetValue<bool>());
-        Assert.Equal((2, 1), (await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
+        Assert.Equal((3, 2), (await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
 
         // أصلان على الفئة يستخدمان حسابيها، ولا يُنشأ حساب جديد
         foreach (var code in new[] { "FA-1", "FA-2" })
@@ -174,7 +174,7 @@ public class FixedAssetAccountsTests : TestBase
             Assert.Equal(accumulated["id"].S(), asset.Data["accumulatedDepreciationAccountId"].S());
             Assert.Equal(expense["id"].S(), asset.Data["depreciationExpenseAccountId"].S());
         }
-        Assert.Equal((2, 1), (await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
+        Assert.Equal((3, 2), (await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
         Assert.Equal(2, StatusOf(await ReportAsync(api), cars)["assetCount"]!.GetValue<int>());
 
         // حساب الأصل حساب حركة تحت 121: لا الرئيسي 121، ولا مجموعة، ولا حساب خارجها
@@ -185,6 +185,48 @@ public class FixedAssetAccountsTests : TestBase
         // الإهلاك يُرحَّل على حسابي الفئة
         Assert.Equal(200, (await api.Post("/fixedassets/depreciation/post", new { period = "2026-01" })).Status);
         Assert.Equal(200, (await api.Get("/reports/AccountStatement/122001")).Status);
+        var (d, c) = Totals(await api.Get("/reports/TrialBalance")); Assert.Equal(d, c);
+    }
+
+    [Fact]
+    public async Task A_group_category_gets_a_parallel_depreciation_tree_and_its_children_land_under_it()
+    {
+        var api = await NewTenantAsync();
+        var center = await CenterAsync(api);
+
+        // «السيارات» رئيسي تحت 121: حساباه رئيسيان تحت 122 و523
+        var cars = (await NewAccountAsync(api, "12101", "السيارات", "121", group: true)).Data!["id"].G();
+        var carsAccumulated = await ByCodeAsync(api, "122001");
+        var carsExpense = await ByCodeAsync(api, "523001");
+        Assert.Equal(("مجمع إهلاك السيارات", true, cars), (carsAccumulated["nameAr"].S(), carsAccumulated["isGroup"]!.GetValue<bool>(), carsAccumulated["linkedEntityId"].G()));
+        Assert.Equal(("إهلاك السيارات", true, cars), (carsExpense["nameAr"].S(), carsExpense["isGroup"]!.GetValue<bool>(), carsExpense["linkedEntityId"].G()));
+
+        // فرع تحته: حساباه حركة تحت حسابي «السيارات»، والأصل عليه يستخدمهما ويُهلَك عليهما
+        var car1 = await CategoryAsync(api, "1210101", "سيارة 1", "12101");
+        var status = StatusOf(await ReportAsync(api), car1);
+        Assert.Equal(("122001001", "523001001"), (status["accumulated"]!["code"].S(), status["expense"]!["code"].S()));
+        Assert.Equal("122001", (await AccountAsync(api, status["accumulated"]!["id"].S()))["parentCode"].S());
+        var asset = (await api.Post("/fixedassets", Asset("FA-1", center, car1))).Data!;
+        Assert.Equal(status["accumulated"]!["id"].S(), asset["accumulatedDepreciationAccountId"].S());
+        Assert.Equal(200, (await api.Post("/fixedassets/depreciation/post", new { period = "2026-01" })).Status);
+
+        // حساب الإهلاك الرئيسي بفروعه لا يصير حركة
+        Assert.Equal(409, (await EditAccountAsync(api, carsAccumulated["id"].S(), b => b["isGroup"] = false)).Status);
+
+        // فئة حركة بلا أثر تُحوَّل إلى رئيسي: حساباها يصيران رئيسيين (بالرمز نفسه) وفروعها تحتهما، وتعود حركة بعد حذف فروعها
+        var furniture = await CategoryAsync(api, "12102", "الأثاث");
+        Assert.Equal(200, (await EditAccountAsync(api, furniture, b => b["isGroup"] = true)).Status);
+        var furnitureAccumulated = await ByCodeAsync(api, "122002");
+        Assert.True(furnitureAccumulated["isGroup"]!.GetValue<bool>());
+        Assert.True((await ByCodeAsync(api, "523002"))["isGroup"]!.GetValue<bool>());
+        // ويتبع فئته رئيسياً أو فرعياً: لا يُغيَّر نوعه منفرداً
+        Assert.Equal(400, (await EditAccountAsync(api, furnitureAccumulated["id"].S(), b => b["isGroup"] = false)).Status);
+        var desk = await CategoryAsync(api, "1210201", "مكاتب", "12102");
+        Assert.Equal("122002", (await AccountAsync(api, StatusOf(await ReportAsync(api), desk)["accumulated"]!["id"].S()))["parentCode"].S());
+        Assert.Equal(200, (await api.Delete($"/accounts/{desk}")).Status);
+        Assert.Equal(200, (await EditAccountAsync(api, furniture, b => b["isGroup"] = false)).Status);
+        Assert.False((await ByCodeAsync(api, "122002"))["isGroup"]!.GetValue<bool>());
+
         var (d, c) = Totals(await api.Get("/reports/TrialBalance")); Assert.Equal(d, c);
     }
 

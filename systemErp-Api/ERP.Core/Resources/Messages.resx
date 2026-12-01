@@ -2637,6 +2637,7 @@
   <data name="AccountLinkedToFixedAssetCategory" xml:space="preserve"><value>الحساب مرتبط بفئة أصل ثابت (مجمع إهلاكها أو مصروف إهلاكها)؛ لا يُحذف منفرداً ويُحذف مع حساب الفئة فقط.</value></data>
   <data name="AccountUsedByFixedAsset" xml:space="preserve"><value>لا يمكن تنفيذ العملية لأن الحساب مستخدم في أصول ثابتة مسجلة.</value></data>
   <data name="FixedAssetPairNameFollowsCategory" xml:space="preserve"><value>اسم هذا الحساب يتبع اسم فئة الأصل {0}؛ عدّل اسم الفئة لتغييره.</value></data>
+  <data name="FixedAssetPairShapeFollowsCategory" xml:space="preserve"><value>حساب الإهلاك المرتبط بفئة أصل يتبعها رئيسياً أو فرعياً؛ غيّر نوع الفئة {0} بدلاً منه.</value></data>
   <data name="FixedAssetPairMustStayInGroup" xml:space="preserve"><value>حساب الإهلاك المرتبط بفئة أصل يبقى تحت الحساب {0}.</value></data>
   <data name="FixedAssetAccountMustStayInGroup" xml:space="preserve"><value>حساب الأصل الثابت لا يُنقل إلا تحت حساب أصول ثابتة آخر (تحت الحساب {0}).</value></data>
   <data name="FixedAssetLinkNothingSelected" xml:space="preserve"><value>اختر حساب مجمع الإهلاك أو حساب مصروف الإهلاك للربط.</value></data>

@@ -214,9 +214,6 @@ public class TailoringCustomerService : ITailoringCustomerService
                     $"{f.NameAr} ({f.MinValue?.ToString("0.##") ?? "0"} – {f.MaxValue?.ToString("0.##") ?? "∞"})"));
             values[key] = decimal.Round(d, 2);
         }
-        var missing = fields.Where(f => f.IsRequired && !values.ContainsKey(f.Key) && !choices.ContainsKey(f.Key)).Select(f => f.NameAr).ToList();
-        if (missing.Count > 0) throw new ValidationFailedException(string.Format(Messages.TailoringMeasurementRequired, string.Join("، ", missing)));
-        if (values.Count == 0) throw new ValidationFailedException(string.Format(Messages.TailoringMeasurementRequired, "-"));
         return (values, choices);
     }
 

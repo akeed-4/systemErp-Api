@@ -24,12 +24,23 @@ public class TailoringScenariosTests : TestBase
         var api = await NewTenantWithModulesAsync("accounting", "tailoring");
         await api.Post("/productcategories", new { code = "C1", nameAr = "تصنيف" });
         await api.Post("/unitsofmeasure", new { code = "PCS", nameAr = "قطعة", isBaseUnit = true, conversionFactor = 1 });
+        await api.Post("/unitsofmeasure", new { code = "CM", nameAr = "سنتيمتر", unitType = "length", isBaseUnit = true, conversionFactor = 1 });
         var service = await api.Post("/products", new { sku = "THOBE", nameAr = "خدمة تفصيل", category = "C1", unit = "PCS", sellingPrice = 0, vatRate = 15, itemType = "service" });
         Ok(service, "service item");
         Ok(await api.Get("/tailoring/settings"), "seed template and stages");
+        var seededTypes = await api.Get("/tailoring/garment-types");
+        Ok(seededTypes, "seed garment types");
+        var thobe = seededTypes.Data!.AsArray().Single(x => x!["code"]!.S() == "THOBE-M")!;
+        Assert.Equal("CM", thobe["measurementUnit"]!.S());
+        Assert.All(thobe["fields"]!.AsArray(), field =>
+        {
+            Assert.False(field!["isRequired"]!.GetValue<bool>());
+            Assert.Null(field["minValue"]);
+            Assert.Null(field["maxValue"]);
+        });
         var type = await api.Post("/tailoring/garment-types", new
         {
-            nameAr = "ثوب اختبار", category = "men", productId = service.Data!["id"].S(), basePrice = 100, defaultFabricMeters = 0, measurementUnit = "cm",
+            nameAr = "ثوب اختبار", category = "men", productId = service.Data!["id"].S(), basePrice = 100, defaultFabricMeters = 0, measurementUnit = "CM",
             sortOrder = 1, isActive = true, fields = Array.Empty<object>(), options = Array.Empty<object>(),
         });
         Ok(type, "garment type");

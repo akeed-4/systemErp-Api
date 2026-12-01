@@ -11,12 +11,11 @@ public static class TailoringGarmentCategories
     public static bool IsValid(string? v) => v is Men or Women or Kids or Uniform or Other;
 }
 
-/// <summary>وحدة القياس: القيم تُحفظ بوحدة القالب كما أُدخلت (ت4).</summary>
+/// <summary>رمز وحدة الطول من دليل وحدات القياس المشترك؛ نسخ القياس تحتفظ بالرمز وقت أخذها.</summary>
 public static class TailoringMeasurementUnits
 {
     public const string Cm = "cm";
     public const string Inch = "inch";
-    public static bool IsValid(string? v) => v is Cm or Inch;
 }
 
 /// <summary>طريقة إدخال خيار التصميم.</summary>

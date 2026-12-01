@@ -280,10 +280,10 @@ public static class PermissionCatalog
         new(TailoringSettingsScreenId, TailoringModuleId, "الخياطة: الإعدادات وأنواع الملابس والقياسات والتصاميم ومراحل الإنتاج", "Tailoring: Settings, Garment Types, Measurements, Designs & Stages",
             new[] { A.View, A.Edit }, new[] { "tailoring/settings" }),
         new(TailoringCustomersScreenId, TailoringModuleId, "الخياطة: ملفات العملاء وقياساتهم ونسخها", "Tailoring: Customer Profiles & Measurements",
-            Crud(), new[] { "tailoring/customers" }),
+            Crud(), new[] { "tailoring/customers", "tailoring/measurements" }),
         // «اعتماد» = تأكيد الأمر وإصدار فاتورة الدفعة المقدمة، و«خصم يدوي» = سعر مخالف أو خصم على الأمر
         new(TailoringOrdersScreenId, TailoringModuleId, "الخياطة: أوامر التفصيل وعروض الأسعار والدفعات المقدمة", "Tailoring: Orders, Quotations & Advance Payments",
-            Crud(A.Approve, A.Close, A.Cancel, A.Reopen, A.Discount), new[] { "tailoring", "tailoring/dashboard", "tailoring/orders" }),
+            Crud(A.Approve, A.Close, A.Cancel, A.Reopen, A.Discount), new[] { "tailoring", "tailoring/dashboard", "tailoring/orders", "tailoring/invoices" }),
         new(TailoringProductionScreenId, TailoringModuleId, "الخياطة: لوحة الإنتاج وإسناد القطع ونقل المراحل", "Tailoring: Production Board, Assignment & Stage Moves",
             new[] { A.View, A.Create, A.Edit }.Concat(Docs).ToArray(), new[] { "tailoring/production" }, InheritsFrom: TailoringOrdersScreenId),
         new(TailoringFittingsScreenId, TailoringModuleId, "الخياطة: البروفات وطلبات التعديل", "Tailoring: Fittings & Modification Requests",

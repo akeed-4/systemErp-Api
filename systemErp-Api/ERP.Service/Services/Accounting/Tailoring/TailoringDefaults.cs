@@ -9,7 +9,7 @@ namespace ERP.Service.Services.Accounting;
 internal static class TailoringDefaults
 {
     /// <summary>إصدار الحقول الافتراضية: رفعه يستكمل الناقص في قالب الثوب لدى المنشآت القائمة مرة واحدة.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
     public const string ThobeCode = "THOBE-M";
 
     private const string GLength = "الأطوال", GShoulder = "الكتف والظهر", GChest = "الصدر والجذع", GArm = "الإبط", GSleeve = "الأكمام",
@@ -19,18 +19,18 @@ internal static class TailoringDefaults
         (string Code, string Ar, string En)[]? Choices = null);
 
     /// <summary>
-    /// قياسات الثوب الجاهز (لا مقاس الجسم مع وسع) بالسنتيمتر، والحدود تنبيه على أخطاء الكتابة. صفات الجسم «اختيار» لأن الخياط يعدّل بها القص.
+    /// قياسات الثوب الجاهز (لا مقاس الجسم مع وسع). الحدود لا تُفرض افتراضياً، وصفات الجسم «اختيار» لأن الخياط يعدّل بها القص.
     /// مفاتيح الإصدار الأول باقية كما هي لأن النسخ المحفوظة تشير إليها.
     /// </summary>
     private static readonly Field[] ThobeFields =
     {
-        new("length", "طول الثوب من الأمام", "Front Length", GLength, true, 50, 175),
+        new("length", "طول الثوب من الأمام", "Front Length", GLength, false, 50, 175),
         new("length_back", "طول الثوب من الخلف", "Back Length", GLength, false, 50, 180),
         new("side_length", "طول الجنب", "Side Length", GLength, false, 30, 150),
-        new("shoulder", "عرض الكتف", "Shoulder Width", GShoulder, true, 25, 75),
+        new("shoulder", "عرض الكتف", "Shoulder Width", GShoulder, false, 25, 75),
         new("shoulder_drop", "نزول الكتف", "Shoulder Drop", GShoulder, false, 0, 12),
         new("back_width", "عرض الظهر", "Back Width", GShoulder, false, 25, 75),
-        new("chest", "محيط الصدر", "Chest", GChest, true, 50, 200),
+        new("chest", "محيط الصدر", "Chest", GChest, false, 50, 200),
         new("front_chest_width", "عرض الصدر من الأمام", "Front Chest Width", GChest, false, 20, 80),
         new("belly", "محيط البطن", "Belly", GChest, false, 50, 220),
         new("waist", "الوسط (الخصر)", "Waist", GChest, false, 45, 220),
@@ -38,14 +38,14 @@ internal static class TailoringDefaults
         new("bottom_width", "وسع الذيل", "Bottom Width", GChest, false, 60, 300),
         new("armhole", "حردة الإبط", "Armhole", GArm, false, 25, 90),
         new("armhole_depth", "نزول الإبط", "Armhole Depth", GArm, false, 10, 45),
-        new("sleeve_length", "طول الكم", "Sleeve Length", GSleeve, true, 20, 90),
+        new("sleeve_length", "طول الكم", "Sleeve Length", GSleeve, false, 20, 90),
         new("bicep", "محيط العضد", "Bicep", GSleeve, false, 15, 75),
         new("elbow", "محيط الكوع", "Elbow", GSleeve, false, 15, 65),
         new("sleeve_width", "وسع فتحة الكم", "Sleeve Opening", GSleeve, false, 10, 55),
         new("wrist", "المعصم", "Wrist", GSleeve, false, 10, 40),
         new("cuff", "طول الكبك", "Cuff Length", GCuff, false, 2, 25),
         new("cuff_width", "عرض الكبك", "Cuff Width", GCuff, false, 10, 45),
-        new("neck", "محيط الرقبة", "Neck", GCollar, true, 25, 65),
+        new("neck", "محيط الرقبة", "Neck", GCollar, false, 25, 65),
         new("collar_height", "ارتفاع الياقة", "Collar Height", GCollar, false, 0.5m, 12),
         new("collar_width", "عرض الياقة", "Collar Width", GCollar, false),
         new("placket_length", "طول فتحة الصدر", "Placket Length", GPlacket, false, 5, 60),
@@ -126,28 +126,27 @@ internal static class TailoringDefaults
         ("FINAL", "الاعتماد النهائي", "Final Approval", false, false),
     };
 
-    public static void SeedThobe(ErpDbContext db)
+    public static void SeedThobe(ErpDbContext db, string measurementUnit)
     {
         var type = new TailoringGarmentType
         {
             Id = Guid.NewGuid(), Code = ThobeCode, NameAr = "ثوب سعودي رجالي", NameEn = "Saudi Men's Thobe", Category = TailoringGarmentCategories.Men,
-            DefaultFabricMeters = 3.5m, MeasurementUnit = TailoringMeasurementUnits.Cm, SortOrder = 1,
+            DefaultFabricMeters = 3.5m, MeasurementUnit = measurementUnit, SortOrder = 1,
         };
         db.Add(type);
         var order = 0;
-        foreach (var f in ThobeFields) db.Add(NewField(type.Id, f, ++order, withRange: true));
+        foreach (var f in ThobeFields) db.Add(NewField(type.Id, f, ++order));
         order = 0;
         foreach (var o in ThobeOptions) AddOption(db, type.Id, o, ++order);
     }
 
     /// <summary>
     /// يستكمل قالب الثوب بالحقول والخيارات الافتراضية الناقصة حسب المفتاح؛ الموجود (ولو معطلاً) لا يُكرَّر.
-    /// الحقل الذي بقي باسم الإصدار الأول ومجموعته يُنقل لاسم الحالي ومجموعته وترتيبه، والحدود تُضاف لما لا حدود له إن كانت الوحدة سنتيمتراً.
+    /// الحقل الذي بقي باسم الإصدار الأول ومجموعته يُنقل لاسم الحالي ومجموعته وترتيبه؛ القيم الافتراضية القديمة للحدود تزال، وحدود المستخدم المختلفة تبقى.
     /// يعيد عدد ما أُضيف.
     /// </summary>
     public static int CompleteThobe(ErpDbContext db, TailoringGarmentType type, List<TailoringMeasurementField> fields, List<TailoringDesignOption> options)
     {
-        var cm = type.MeasurementUnit == TailoringMeasurementUnits.Cm;
         var added = 0;
         var order = 0;
         var defaults = ThobeFields.Select(f => f.Key).ToHashSet();
@@ -155,13 +154,18 @@ internal static class TailoringDefaults
         {
             order++;
             var e = fields.FirstOrDefault(x => x.Key == f.Key);
-            if (e == null) { db.Add(NewField(type.Id, f, order, cm)); added++; continue; }
+            if (e == null) { db.Add(NewField(type.Id, f, order)); added++; continue; }
+            e.IsRequired = false;
+            if (e.InputType == TailoringOptionInputTypes.Number)
+            {
+                if (f.Min is decimal min && e.MinValue == min) e.MinValue = null;
+                if (f.Max is decimal max && e.MaxValue == max) e.MaxValue = null;
+            }
             if (V1.TryGetValue(f.Key, out var old) && e.GroupName == old.Group)
             {
                 e.GroupName = f.Group; e.SortOrder = order;
                 if (e.NameAr == old.Ar) { e.NameAr = f.Ar; e.NameEn = f.En; }
             }
-            if (cm && e.InputType == TailoringOptionInputTypes.Number && e.MinValue == null && e.MaxValue == null) { e.MinValue = f.Min; e.MaxValue = f.Max; }
         }
         // حقول المستخدم الخاصة تأتي بعد الافتراضية بترتيبها النسبي
         foreach (var e in fields.Where(x => !defaults.Contains(x.Key) && x.SortOrder <= ThobeFields.Length)) e.SortOrder += 100;
@@ -175,10 +179,10 @@ internal static class TailoringDefaults
         return added;
     }
 
-    private static TailoringMeasurementField NewField(Guid typeId, Field f, int order, bool withRange) => new()
+    private static TailoringMeasurementField NewField(Guid typeId, Field f, int order) => new()
     {
-        GarmentTypeId = typeId, Key = f.Key, NameAr = f.Ar, NameEn = f.En, GroupName = f.Group, IsRequired = f.Required, SortOrder = order,
-        MinValue = withRange ? f.Min : null, MaxValue = withRange ? f.Max : null,
+        GarmentTypeId = typeId, Key = f.Key, NameAr = f.Ar, NameEn = f.En, GroupName = f.Group, IsRequired = false, SortOrder = order,
+        MinValue = null, MaxValue = null,
         InputType = f.Choices == null ? TailoringOptionInputTypes.Number : TailoringOptionInputTypes.Select,
         ChoicesJson = f.Choices == null ? null
             : TailoringMeasurementJson.WriteChoices(f.Choices.Select(c => new TailoringMeasurementChoiceDto { Code = c.Code, NameAr = c.Ar, NameEn = c.En }).ToList()),

@@ -146,7 +146,8 @@ public static class DefaultAccounts
 
     /// <summary>
     /// مجموعات الأصول الثابتة رئيسية من التأسيس ولو كانت فارغة: يعرّف المستخدم فئات الأصول تحت 121، وينشئ الخادم حسابي إهلاك كل فئة
-    /// تحت 122 و523 (FixedAssetAccounts). المنشآت القديمة التي بقيت فيها حسابات حركة تتحول عند أول فئة ما لم تكن مستخدمة مباشرة.
+    /// تحت 122 و523 (FixedAssetAccounts). المنشآت القديمة: هجرة FixedAssetGroupsForExistingTenants تنشئ الناقص منها رئيسياً وتحوّل
+    /// القائم إلى رئيسي ما لم يكن مستخدماً مباشرة (وما بقي حساب حركة يتحول عند أول فئة إن صار يقبل فروعاً).
     /// </summary>
     public static readonly string[] FixedAssetGroups = { FixedAssets, AccumulatedDepreciation, DepreciationExpense };
 

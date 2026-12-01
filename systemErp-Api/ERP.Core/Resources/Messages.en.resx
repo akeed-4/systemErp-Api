@@ -2629,6 +2629,7 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="AccountLinkedToFixedAssetCategory" xml:space="preserve"><value>The account belongs to a fixed asset category (its accumulated depreciation or depreciation expense); it is deleted only with the category account.</value></data>
   <data name="AccountUsedByFixedAsset" xml:space="preserve"><value>Cannot proceed because the account is used by registered fixed assets.</value></data>
   <data name="FixedAssetPairNameFollowsCategory" xml:space="preserve"><value>This account's name follows asset category {0}; rename the category to change it.</value></data>
+  <data name="FixedAssetPairShapeFollowsCategory" xml:space="preserve"><value>A depreciation account linked to an asset category follows it as a group or posting account; change category {0} instead.</value></data>
   <data name="FixedAssetPairMustStayInGroup" xml:space="preserve"><value>A depreciation account linked to an asset category must stay under account {0}.</value></data>
   <data name="FixedAssetAccountMustStayInGroup" xml:space="preserve"><value>A fixed asset account can only be moved under another fixed asset account (under account {0}).</value></data>
   <data name="FixedAssetLinkNothingSelected" xml:space="preserve"><value>Select an accumulated depreciation or depreciation expense account to link.</value></data>

@@ -66,7 +66,8 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         // رئيسي أو فرعي: الرئيسي تجميعي لا يُرحَّل عليه، والفرعي حساب حركة بلا أبناء
         var isGroup = dto.IsGroup ?? existing?.IsGroup ?? false;
         var linked = existing != null ? existing.LinkedEntityType : dto.LinkedEntityType;
-        if (isGroup && linked is not null and not LinkedEntityType.General)
+        // حسابا إهلاك الفئة الرئيسية رئيسيان بطبيعتهما (شجرة موازية، FixedAssetAccounts)، ويتبعان فئتهما لا التعديل
+        if (isGroup && linked is not null and not LinkedEntityType.General && !(existing != null && FixedAssetAccounts.IsLinked(existing)))
             throw new ValidationFailedException(Messages.LinkedAccountCannotBeGroup);
         if (existing != null)
         {
@@ -107,14 +108,15 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
 
     /// <summary>
     /// قواعد الأصول الثابتة عند التعديل: اسم حساب الإهلاك المرتبط يتبع فئته، وحسابات الفئات والإهلاك لا تخرج من مجموعاتها،
-    /// وتحويل فئة إلى رئيسي يحذف حسابي إهلاكها إن لم يكن لهما أثر (وإلا 409) ولا يجوز إن سُجِّلت عليها أصول.
+    /// وتحويل فئة إلى رئيسي يحوّل حسابي إهلاكها إلى رئيسيين (شجرة موازية) إن لم يكن لهما أثر (وإلا 409) ولا يجوز إن سُجِّلت عليها أصول.
     /// </summary>
     private async Task ValidateFixedAssetChangeAsync(CreateAccountDto dto, Account existing, bool isGroup, CancellationToken ct)
     {
-        if (FixedAssetAccounts.IsLinked(existing) && dto.NameAr?.Trim() != existing.NameAr)
+        if (FixedAssetAccounts.IsLinked(existing) && (dto.NameAr?.Trim() != existing.NameAr || isGroup != existing.IsGroup))
         {
             var category = await Db.Set<Account>().Where(a => a.Id == existing.LinkedEntityId).Select(a => a.Code).FirstOrDefaultAsync(ct);
-            throw new ValidationFailedException(string.Format(Messages.FixedAssetPairNameFollowsCategory, category));
+            throw new ValidationFailedException(string.Format(isGroup != existing.IsGroup
+                ? Messages.FixedAssetPairShapeFollowsCategory : Messages.FixedAssetPairNameFollowsCategory, category));
         }
         if ((dto.ParentCode ?? string.Empty) != (existing.ParentCode ?? string.Empty))
             await FixedAssetAccounts.EnsureParentAllowedAsync(Db, existing, dto.ParentCode, ct);
@@ -122,7 +124,8 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         {
             if (await Db.Set<FixedAsset>().AnyAsync(f => f.AssetAccountId == existing.Id, ct))
                 throw new ConflictException(Messages.AccountUsedByFixedAsset);
-            _fixedAssetPairToDrop = await FixedAssetAccounts.DroppablePairAsync(Db, existing, ct);
+            // تحقق فقط (لا قيود ولا أصول ولا فروع على حسابي الإهلاك): يصيران رئيسيين بعد الحفظ (SyncFixedAssetAccountsAsync)
+            await FixedAssetAccounts.DroppablePairAsync(Db, existing, ct);
         }
     }
 
@@ -279,8 +282,9 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
             return;
         }
         if (nameChanged) await FixedAssetAccounts.RenameAsync(Db, entity, ct);
-        var becamePosting = original.GetValue<bool>(nameof(Account.IsGroup)) && !entity.IsGroup;
-        if (oldParentCode != entity.ParentCode || becamePosting) await FixedAssetAccounts.EnsureAsync(Db, this, entity, ct);
+        // تغيّر الأب أو النوع (رئيسي ↔ حركة): يُنشأ الناقص ويتبعها حساباها رئيسيين أو فرعيين
+        if (oldParentCode != entity.ParentCode || original.GetValue<bool>(nameof(Account.IsGroup)) != entity.IsGroup)
+            await FixedAssetAccounts.EnsureAsync(Db, this, entity, ct);
     }
 
     /// <summary>هل الحساب <paramref name="code"/> هو المجموعة <paramref name="group"/> أو أحد فروعها؟</summary>

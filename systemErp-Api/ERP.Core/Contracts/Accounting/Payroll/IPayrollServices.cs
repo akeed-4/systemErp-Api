@@ -11,6 +11,40 @@ public interface IEmployeeService : ICrudService<EmployeeDto, CreateEmployeeDto,
     Task<EmployeeSummaryDto> GetSummaryAsync(CancellationToken ct = default);
 }
 
+public interface IEmployeeDocumentService
+{
+    Task<List<EmployeeDocumentDto>> ListAsync(Guid employeeId, CancellationToken ct = default);
+    Task<EmployeeDocumentDto> CreateAsync(Guid employeeId, EmployeeDocumentDto dto, CancellationToken ct = default);
+    Task<EmployeeDocumentDto> UpdateAsync(Guid employeeId, Guid id, EmployeeDocumentDto dto, CancellationToken ct = default);
+    Task DeleteAsync(Guid employeeId, Guid id, CancellationToken ct = default);
+}
+
+public interface IEmployeeJobTransactionService
+{
+    Task<List<EmployeeJobTransactionDto>> ListAsync(Guid employeeId, CancellationToken ct = default);
+    Task<EmployeeJobTransactionDto> CreateAsync(Guid employeeId, EmployeeJobTransactionInputDto dto, CancellationToken ct = default);
+}
+
+public interface IEmployeeCustodyService
+{
+    Task<List<EmployeeCustodyDto>> ListAsync(Guid employeeId, CancellationToken ct = default);
+    Task<EmployeeCustodyDto> IssueAsync(Guid employeeId, EmployeeCustodyIssueDto dto, CancellationToken ct = default);
+    Task<EmployeeCustodyDto> ReturnAsync(Guid employeeId, Guid custodyId, EmployeeCustodyReturnDto dto, CancellationToken ct = default);
+}
+
+public interface IEmployeeVehicleService
+{
+    Task<List<EmployeeVehicleAssignmentDto>> ListAsync(Guid employeeId, CancellationToken ct = default);
+    Task<EmployeeVehicleAssignmentDto> AssignAsync(Guid employeeId, EmployeeVehicleAssignmentInputDto dto, CancellationToken ct = default);
+    Task<EmployeeVehicleAssignmentDto> ReturnAsync(Guid employeeId, Guid assignmentId, EmployeeVehicleReturnDto dto, CancellationToken ct = default);
+}
+
+public interface IEmployeeCompensationService
+{
+    Task<List<EmployeeCompensationDto>> ListAsync(Guid employeeId, CancellationToken ct = default);
+    Task<EmployeeCompensationDto> CreateAsync(Guid employeeId, EmployeeCompensationInputDto dto, CancellationToken ct = default);
+}
+
 public interface IDepartmentService : ICrudService<DepartmentDto, CreateDepartmentDto, UpdateDepartmentDto> { }
 
 /// <summary>الحضور اليومي: كشف يوم، استيراد جماعي، وملخص شهري بأثره على المسير.</summary>
@@ -50,4 +84,33 @@ public interface IPayrollService
     Task<PayrollRunDto> ReverseAsync(Guid id, CancellationToken ct = default);
     /// <summary>ملف رواتب مسير مرحّل لرفعه للبنك (حماية الأجور) بصيغة CSV عامة.</summary>
     Task<TextFileDto> GetWageFileAsync(Guid id, CancellationToken ct = default);
+}
+
+/// <summary>صرف مستحقات موظفي مسير مرحّل على دفعات قابلة للمراجعة والترحيل والعكس.</summary>
+public interface IPayrollDisbursementService
+{
+    Task<List<PayrollDisbursementDto>> ListAsync(Guid runId, CancellationToken ct = default);
+    Task<PayrollDisbursementDto> GetAsync(Guid id, CancellationToken ct = default);
+    Task<PayrollDisbursementDto> GetAsync(Guid runId, Guid id, CancellationToken ct = default);
+    Task<PayrollDisbursementDto> CreateDraftAsync(Guid runId, PayrollDisbursementInputDto request, CancellationToken ct = default);
+    Task<PayrollDisbursementDto> ApproveAsync(Guid runId, Guid disbursementId, CancellationToken ct = default);
+    Task<PayrollDisbursementDto> ApproveByIdAsync(Guid disbursementId, CancellationToken ct = default);
+    Task DeleteDraftAsync(Guid runId, Guid disbursementId, CancellationToken ct = default);
+    Task<PayrollDisbursementDto> ReverseAsync(Guid runId, Guid disbursementId, CancellationToken ct = default);
+}
+
+/// <summary>تقارير الموارد البشرية المقيدة ببيانات المنشأة الحالية.</summary>
+public interface IHrReportsService
+{
+    Task<List<HrEmployeeReportDto>> EmployeesAsync(CancellationToken ct = default);
+    Task<List<AttendanceSummaryRowDto>> AttendanceAsync(string period, CancellationToken ct = default);
+    Task<List<HrPayrollReportDto>> PayrollAsync(DateTime from, DateTime to, CancellationToken ct = default);
+    Task<List<HrLeaveReportDto>> LeavesAsync(DateTime from, DateTime to, CancellationToken ct = default);
+}
+
+/// <summary>إعدادات موارد بشرية مؤرخة؛ تُضاف نسخ جديدة ولا تُعدّل السجلات السابقة.</summary>
+public interface IHrPayrollSettingsService
+{
+    Task<List<HrPayrollSettingsDto>> ListAsync(CancellationToken ct = default);
+    Task<HrPayrollSettingsDto> CreateAsync(HrPayrollSettingsInputDto request, CancellationToken ct = default);
 }

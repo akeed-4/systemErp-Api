@@ -189,6 +189,10 @@ public static class ApprovalRegistry
             .Create<PayrollRunRequestDto>(Post, (s, d, ct) => s.PostAsync(d, ct))
             .Act(Approve, (s, id, ct) => s.ApproveAsync(id, ct)).Handler;
 
+        yield return For<IPayrollDisbursementService, PayrollDisbursementDto>("payroll-disbursement", "payroll_disbursement")
+            .Get((s, id, ct) => s.GetAsync(id, ct)).Amount(d => d.Amount)
+            .Act(Approve, (s, id, ct) => s.ApproveByIdAsync(id, ct)).Handler;
+
         yield return For<IEmployeeLoanService, EmployeeLoanDto>("employee-loans", "employee_loan")
             .Get((s, id, ct) => s.GetAsync(id, ct)).Amount(l => l.Amount)
             .Create<CreateEmployeeLoanDto>(Create, (s, d, ct) => s.CreateAsync(d, ct))

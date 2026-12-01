@@ -62,18 +62,18 @@ public class LeaveRequestsController : ErpControllerBase
     public async Task<IActionResult> Balance(Guid employeeId, [FromQuery] DateTime? asOf, CancellationToken ct)
         => Success(await _leaves.GetBalanceAsync(employeeId, asOf, ct));
 
-    [HttpPost]
+    [HttpPost, RequireScreen("hr", ScreenAction.Create)]
     public async Task<IActionResult> Create([FromBody] CreateLeaveRequestDto dto, CancellationToken ct)
     {
         var created = await _leaves.CreateAsync(dto, ct);
         return Created($"{Request.Path}/{created.Id}", ApiResponse<LeaveRequestDto>.Ok(created, Messages.CreatedSuccessfully).WithStatus(201));
     }
 
-    [HttpPut("{id:guid}")]
+    [HttpPut("{id:guid}"), RequireScreen("hr", ScreenAction.Edit)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateLeaveRequestDto dto, CancellationToken ct)
         => Success(await _leaves.UpdateAsync(id, dto, ct), Messages.UpdatedSuccessfully);
 
-    [HttpDelete("{id:guid}")]
+    [HttpDelete("{id:guid}"), RequireScreen("hr", ScreenAction.Delete)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         await _leaves.DeleteAsync(id, ct);

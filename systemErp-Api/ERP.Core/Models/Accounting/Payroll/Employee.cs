@@ -18,6 +18,11 @@ public class Employee : BaseEntity
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public string? Address { get; set; }
+    public string? EmergencyContactName { get; set; }
+    public string? EmergencyContactRelationship { get; set; }
+    public string? EmergencyContactPhone { get; set; }
+    public string? MaritalStatus { get; set; }
+    public string? WorkLocation { get; set; }
 
     // ---------- الهوية والوثائق ----------
     /// <summary>رقم الهوية الوطنية أو الإقامة.</summary>
@@ -27,9 +32,21 @@ public class Employee : BaseEntity
     public DateTime? IdExpiryDate { get; set; }
     public string? PassportNumber { get; set; }
     public DateTime? PassportExpiryDate { get; set; }
+    public string? DrivingLicenseNumber { get; set; }
+    public DateTime? DrivingLicenseExpiryDate { get; set; }
+    public string? MedicalInsuranceProvider { get; set; }
+    public string? MedicalInsuranceNumber { get; set; }
+    public DateTime? MedicalInsuranceExpiryDate { get; set; }
+    public string? WorkPermitNumber { get; set; }
+    public DateTime? WorkPermitExpiryDate { get; set; }
+    public string? VisaType { get; set; }
+    public string? VisaNumber { get; set; }
+    public DateTime? VisaExpiryDate { get; set; }
 
     // ---------- الوظيفة والعقد ----------
     public Guid? DepartmentId { get; set; }
+    public Guid? BranchId { get; set; }
+    public Guid? ManagerEmployeeId { get; set; }
     public string? JobTitle { get; set; }
     public DateTime HireDate { get; set; }
     public string ContractType { get; set; } = EmployeeContractTypes.Unlimited;
@@ -92,4 +109,13 @@ public static class EmployeeContractTypes
     public const string Unlimited = "unlimited";
     public const string Fixed = "fixed";
     public static readonly string[] All = { Unlimited, Fixed };
+}
+
+public static class EmployeeMaritalStatuses
+{
+    public const string Single = "single";
+    public const string Married = "married";
+    public const string Divorced = "divorced";
+    public const string Widowed = "widowed";
+    public static readonly string[] All = { Single, Married, Divorced, Widowed };
 }

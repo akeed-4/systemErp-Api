@@ -52,6 +52,16 @@ public abstract class TestBase
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", api.Token);
         return (int)(await NewHttp().SendAsync(request)).StatusCode;
     }
+
+    protected async Task<(int Status, string Body)> UploadFileWithBodyAsync(Client api, string path, string fileName, byte[] content)
+    {
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(content), "file", fileName);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1" + path) { Content = form };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", api.Token);
+        var response = await NewHttp().SendAsync(request);
+        return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
     /// <summary>
     /// أرشيف بنود المستخلص إلزامي لكل بند له كمية حالية: يرفق مستنداً صغيراً لكل بند منها (قبل التقديم أو تعديل مستخلص قائم).
     /// </summary>

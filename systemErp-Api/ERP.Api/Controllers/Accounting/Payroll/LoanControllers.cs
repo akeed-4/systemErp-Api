@@ -20,7 +20,7 @@ public class EmployeeLoansController : ErpControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct) => Success(await _loans.GetAsync(id, ct));
 
-    [HttpPost]
+    [HttpPost, RequireScreen("hr", ScreenAction.Create)]
     public async Task<IActionResult> Create([FromBody] CreateEmployeeLoanDto dto, CancellationToken ct)
     {
         if (await HoldForApprovalAsync(Approval, ApprovalDocumentCatalog.Create, null, dto, ct) is { } held) return held;
@@ -28,7 +28,7 @@ public class EmployeeLoansController : ErpControllerBase
         return Created($"{Request.Path}/{created.Id}", ApiResponse<EmployeeLoanDto>.Ok(created, Messages.CreatedSuccessfully).WithStatus(201));
     }
 
-    [HttpPut("{id:guid}/schedule")]
+    [HttpPut("{id:guid}/schedule"), RequireScreen("hr", ScreenAction.Edit)]
     public async Task<IActionResult> Reschedule(Guid id, [FromBody] RescheduleEmployeeLoanDto dto, CancellationToken ct)
     {
         if (await HoldForApprovalAsync(Approval, ApprovalDocumentCatalog.Edit, id, dto, ct) is { } held) return held;

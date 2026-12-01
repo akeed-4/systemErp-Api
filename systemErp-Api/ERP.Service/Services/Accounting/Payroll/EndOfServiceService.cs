@@ -166,7 +166,9 @@ public class EndOfServiceService : IEndOfServiceService
         if (lastDay == default || lastDay < employee.HireDate.Date) throw new ValidationFailedException(Messages.EmployeeTerminationBeforeHire);
 
         var years = LeaveBalances.Span(employee.HireDate, lastDay) / DaysPerYear;
-        var wage = employee.BasicSalary + employee.HousingAllowance + employee.TransportAllowance + employee.OtherAllowances;
+        var compensationByEmployee = await EmployeeCompensationResolver.LoadForAsync(_db, new[] { employee.Id }, lastDay, ct);
+        var compensation = EmployeeCompensationResolver.For(employee, compensationByEmployee);
+        var wage = compensation.Package;
         var full = FullAward(years, wage);
         var factor = AwardFactor(r.Reason, years);
 

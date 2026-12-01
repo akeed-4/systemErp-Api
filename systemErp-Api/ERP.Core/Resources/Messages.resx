@@ -361,7 +361,33 @@
   <data name="LoginAmbiguousUseEmail" xml:space="preserve"><value>بيانات الدخول هذه مرتبطة بأكثر من حساب، سجّل الدخول بالبريد الإلكتروني.</value></data>
   <data name="EmailInvalid" xml:space="preserve"><value>البريد الإلكتروني غير صالح.</value></data>
   <data name="EmployeeCodeInUse" xml:space="preserve"><value>رقم الموظف مستخدم مسبقاً.</value></data>
+  <data name="EmployeeMaritalStatusInvalid" xml:space="preserve"><value>الحالة الاجتماعية للموظف غير صالحة.</value></data>
+  <data name="EmployeeManagerInvalid" xml:space="preserve"><value>المدير المباشر يجب أن يكون موظفاً فعّالاً آخر.</value></data>
+  <data name="EmployeeDocumentNotFound" xml:space="preserve"><value>وثيقة الموظف غير موجودة.</value></data>
+  <data name="EmployeeDocumentRequired" xml:space="preserve"><value>نوع الوثيقة واسمها مطلوبان، ويجب ألا تتجاوز حقول الوثيقة أطوالها المسموح بها.</value></data>
+  <data name="EmployeeDocumentDatesInvalid" xml:space="preserve"><value>تاريخ انتهاء الوثيقة يجب أن يكون في أو بعد تاريخ الإصدار.</value></data>
+  <data name="EmployeeJobTransactionInvalid" xml:space="preserve"><value>اختر نوعاً وتاريخاً وسبباً صحيحاً للمعاملة الوظيفية، وتأكد من أطوال الحقول النصية.</value></data>
+  <data name="EmployeeJobTransactionFutureDate" xml:space="preserve"><value>لا تدعم المعاملات الوظيفية ذات تاريخ السريان المستقبلي؛ أدخل تاريخ السريان الفعلي.</value></data>
+  <data name="EmployeeJobTransactionNoChange" xml:space="preserve"><value>يجب أن تتضمن المعاملة تغييراً واحداً على الأقل في بيانات الوظيفة.</value></data>
+  <data name="EmployeePositionRequiresTransaction" xml:space="preserve"><value>يجب تسجيل تغييرات القسم أو الفرع أو المدير أو المسمى الوظيفي كمعاملة وظيفية.</value></data>
+  <data name="EmployeeHasJobTransactions" xml:space="preserve"><value>لا يمكن حذف الموظف لوجود معاملات وظيفية مرتبطة به.</value></data>
+  <data name="EmployeeCustodyInvalid" xml:space="preserve"><value>أدخل اسم العهدة ونوعها وتاريخ تسليم صحيحاً، مع الالتزام بأطوال الحقول.</value></data>
+  <data name="EmployeeCustodySerialInUse" xml:space="preserve"><value>رقم التسلسل مسجل كعهدة نشطة لموظف آخر.</value></data>
+  <data name="EmployeeCustodyAlreadyReturned" xml:space="preserve"><value>تمت إعادة هذه العهدة مسبقاً.</value></data>
+  <data name="EmployeeCustodyEmployeeInactive" xml:space="preserve"><value>لا يمكن تسليم عهدة إلا لموظف على رأس العمل.</value></data>
+  <data name="EmployeeCustodyNotFound" xml:space="preserve"><value>سجل العهدة غير موجود.</value></data>
+  <data name="EmployeeHasCustodyRecords" xml:space="preserve"><value>لا يمكن حذف الموظف لوجود سجلات عهدة مرتبطة به.</value></data>
+  <data name="EmployeeVehicleInvalid" xml:space="preserve"><value>أدخل بيانات مركبة وتاريخ تسليم وقراءة عداد صحيحة.</value></data>
+  <data name="EmployeeVehicleAlreadyAssigned" xml:space="preserve"><value>الموظف أو المركبة لديه تعيين نشط لمركبة أخرى.</value></data>
+  <data name="EmployeeVehicleAlreadyReturned" xml:space="preserve"><value>تمت إعادة هذه المركبة مسبقاً.</value></data>
+  <data name="EmployeeVehicleNotFound" xml:space="preserve"><value>سجل تعيين المركبة غير موجود.</value></data>
+  <data name="EmployeeVehicleEmployeeInactive" xml:space="preserve"><value>لا يمكن تعيين مركبة إلا لموظف على رأس العمل.</value></data>
+  <data name="EmployeeHasVehicleHistory" xml:space="preserve"><value>لا يمكن حذف الموظف لوجود تاريخ تعيين مركبات مرتبط به.</value></data>
+  <data name="EmployeeHasDocuments" xml:space="preserve"><value>لا يمكن حذف الموظف لوجود وثائق مسجلة على ملفه؛ أوقفه أو أنهِ خدمته بدلاً من الحذف.</value></data>
   <data name="EmployeeGosiRateInvalid" xml:space="preserve"><value>نسبة التأمينات بين 0 و 100.</value></data>
+  <data name="EmployeeSalaryRequiresHistory" xml:space="preserve"><value>يجب تسجيل تغييرات الراتب والبدلات ونسب التأمينات كسجل تعويض مؤرخ.</value></data>
+  <data name="EmployeeCompensationInvalid" xml:space="preserve"><value>أدخل تاريخ سريان بعد الالتحاق، وراتباً وبنوداً ونسب تأمينات صحيحة، وسبباً لا يتجاوز الأطوال المسموح بها.</value></data>
+  <data name="EmployeeCompensationDateInUse" xml:space="preserve"><value>يوجد سجل تعويض مسجل بهذا التاريخ؛ أضف سجلاً بتاريخ سريان مختلف.</value></data>
   <data name="EmployeeHasPayroll" xml:space="preserve"><value>لا يمكن حذف الموظف: له {0} مسير رواتب ({1}). أوقفه أو أنهِ خدمته بدلاً من حذفه.</value></data>
   <data name="EmployeeSalaryInvalid" xml:space="preserve"><value>الراتب الأساسي مطلوب، وبنود الراتب لا تكون سالبة.</value></data>
   <data name="EndDateBeforeStart" xml:space="preserve"><value>تاريخ النهاية قبل البداية.</value></data>
@@ -766,7 +792,28 @@
   <data name="PayrollPosted" xml:space="preserve"><value>تم ترحيل مسير الرواتب.</value></data>
   <data name="PayrollReversed" xml:space="preserve"><value>تم عكس مسير الرواتب.</value></data>
   <data name="PayrollRunAlreadyReversed" xml:space="preserve"><value>مسير الرواتب معكوس مسبقاً.</value></data>
+  <data name="PayrollRunHasActiveDisbursements" xml:space="preserve"><value>لا يمكن عكس المسير قبل حذف مسودات الصرف أو عكس دفعاته المرحّلة.</value></data>
   <data name="PayrollRunNotFound" xml:space="preserve"><value>مسير الرواتب غير موجود.</value></data>
+  <data name="PayrollDisbursementAccountChanged" xml:space="preserve"><value>تغيّر حساب طريقة الدفع منذ إعداد مسودة الصرف؛ احذف المسودة وأنشئها من جديد.</value></data>
+  <data name="PayrollDisbursementAccountInvalid" xml:space="preserve"><value>حساب طريقة الدفع غير صالح أو ليس حساب خزينة نشطاً.</value></data>
+  <data name="PayrollDisbursementAmountInvalid" xml:space="preserve"><value>مبلغ الصرف يجب أن يكون أكبر من صفر.</value></data>
+  <data name="PayrollDisbursementDateRequired" xml:space="preserve"><value>تاريخ الصرف مطلوب.</value></data>
+  <data name="PayrollDisbursementEmployeeNotFound" xml:space="preserve"><value>الموظف غير موجود في سطور مسير الرواتب المحدد.</value></data>
+  <data name="PayrollDisbursementExceedsNet" xml:space="preserve"><value>مبلغ الصرف يتجاوز صافي مستحق الموظف بعد احتساب الدفعات والمسودات القائمة.</value></data>
+  <data name="PayrollDisbursementMethodRequired" xml:space="preserve"><value>اختر طريقة دفع نشطة لصرف الراتب.</value></data>
+  <data name="PayrollDisbursementNeedsPostedRun" xml:space="preserve"><value>لا يمكن صرف الرواتب إلا من مسير مرحّل.</value></data>
+  <data name="PayrollDisbursementNotDraft" xml:space="preserve"><value>عملية الصرف ليست مسودة قابلة لهذا الإجراء.</value></data>
+  <data name="PayrollDisbursementNotFound" xml:space="preserve"><value>عملية صرف الراتب غير موجودة.</value></data>
+  <data name="PayrollDisbursementNotReversible" xml:space="preserve"><value>عملية الصرف غير مرحّلة أو لا يوجد لها قيد لعكسه.</value></data>
+  <data name="PayrollDisbursementTextTooLong" xml:space="preserve"><value>المرجع يجب ألا يتجاوز 100 حرف، والملاحظات 1000 حرف.</value></data>
+  <data name="HrReportDateRangeInvalid" xml:space="preserve"><value>نطاق تاريخ التقرير غير صالح.</value></data>
+  <data name="HrPayrollSettingsDateExists" xml:space="preserve"><value>توجد إعدادات رواتب مسجلة بتاريخ السريان نفسه.</value></data>
+  <data name="HrPayrollSettingsInvalid" xml:space="preserve"><value>ساعات العمل بين 1 و24، وعلاوة الإضافي بين 0 و100 بالمئة.</value></data>
+  <data name="HrPayrollSettingsNotesTooLong" xml:space="preserve"><value>ملاحظات إعدادات الموارد البشرية لا تتجاوز 1000 حرف.</value></data>
+  <data name="HrPayrollSettingsSaved" xml:space="preserve"><value>تم حفظ إعدادات الموارد البشرية المؤرخة.</value></data>
+  <data name="PayrollDisbursementDraftSaved" xml:space="preserve"><value>تم حفظ مسودة صرف الراتب.</value></data>
+  <data name="PayrollDisbursementPosted" xml:space="preserve"><value>تم ترحيل صرف الراتب.</value></data>
+  <data name="PayrollDisbursementReversed" xml:space="preserve"><value>تم عكس صرف الراتب.</value></data>
   <data name="PdiConfirmationRequired" xml:space="preserve"><value>يلزم تأكيد اجتياز فحص الاستلام (PDI).</value></data>
   <data name="PerformanceBondRateRange" xml:space="preserve"><value>نسبة ضمان حسن التنفيذ بين 0 و100.</value></data>
   <data name="PeriodEndBeforeStart" xml:space="preserve"><value>نهاية الفترة قبل بدايتها.</value></data>

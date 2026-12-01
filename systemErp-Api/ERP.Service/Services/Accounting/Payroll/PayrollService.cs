@@ -10,9 +10,9 @@ namespace ERP.Service.Services.Accounting;
 
 /// <summary>
 /// مسير الرواتب الشهري. لكل موظف نشط التحق قبل نهاية الشهر:
-/// الإجمالي = الأساسي + السكن + النقل + البدلات الأخرى + إضافات الشهر + أجر العمل الإضافي؛
+/// الإجمالي = التعويض الساري عند نهاية الشهر + إضافات الشهر + أجر العمل الإضافي؛
 /// التأمينات على (الأساسي + السكن) بنسبتَي الموظف والمنشأة؛ الصافي = الإجمالي − خصومات الشهر − حصة الموظف − أقساط السلف.
-/// خصومات الشهر = الخصم اليدوي + خصم الإجازات المعتمدة منقوصة الأجر (أجر اليوم = الراتب الثابت ÷ 30) + خصم الغياب والتأخير.
+/// خصومات الشهر = اليدوية والمتكررة + خصم الإجازات المعتمدة منقوصة الأجر (أجر اليوم = الراتب الثابت ÷ 30) + خصم الغياب والتأخير.
 /// أقساط السلف النشطة التي حلّ شهر خصمها تُطرح من الصافي وتُقفل من رصيد السلفة (ليست مصروفاً).
 /// القيد: مدين الرواتب (الإجمالي − الخصومات) وحصة المنشأة في التأمينات، دائن الرواتب المستحقة (الصافي) والتأمينات المستحقة وسلف الموظفين (الأقساط).
 /// صرف الرواتب وسداد التأمينات بسندات صرف على حسابيهما المستحقين.
@@ -67,7 +67,7 @@ public class PayrollService : IPayrollService
                 Period = draft.Period, Notes = draft.Notes,
                 Adjustments = draft.Lines.Select(l => new PayrollAdjustmentDto { EmployeeId = l.EmployeeId, Additions = l.Additions, Deductions = l.ManualDeductions }).ToList(),
             }, token);
-            if (run.Lines.Count != draft.Lines.Count || run.TotalNet != draft.TotalNet || run.TotalGross != draft.TotalGross)
+            if (run.TotalNet != draft.TotalNet || run.TotalGross != draft.TotalGross || !SamePayrollLines(draft.Lines, run.Lines))
                 throw new ConflictException(Messages.PayrollDraftStale);
 
             run.RunNumber = draft.RunNumber;
@@ -114,6 +114,8 @@ public class PayrollService : IPayrollService
             var run = await _db.Set<PayrollRun>().Include(p => p.Lines).FirstOrDefaultAsync(p => p.Id == id, token)
                 ?? throw new NotFoundException(Messages.PayrollRunNotFound);
             if (run.Status != Posted) throw new ConflictException(Messages.PayrollRunAlreadyReversed);
+            if (await _db.Set<PayrollDisbursement>().AnyAsync(d => d.PayrollRunId == id && d.Status != PayrollDisbursementStatuses.Reversed, token))
+                throw new ConflictException(Messages.PayrollRunHasActiveDisbursements);
             if (run.JournalEntryId.HasValue) await _posting.ReverseAsync(run.JournalEntryId.Value, $"عكس مسير رواتب {run.Period}", token);
             // أقساط السلف المخصومة في المسير تعود إلى أرصدة سلفها
             var repayments = await _db.Set<EmployeeLoanRepayment>().Where(p => p.PayrollRunId == run.Id).ToListAsync(token);
@@ -130,6 +132,7 @@ public class PayrollService : IPayrollService
                 }
             }
             run.Status = Reversed;
+            run.DisbursementVersion++;
             await _db.SaveChangesAsync(token);
             await _audit.LogAsync("reverse", nameof(PayrollRun), run.Id.ToString(), $"{run.RunNumber} {run.Period}", token);
             return Map(run, run.Status);
@@ -233,17 +236,19 @@ public class PayrollService : IPayrollService
         return Map(run, run.Status);
     }
 
-    /// <summary>يحسب المسير من بيانات الموظفين وحضورهم وإجازاتهم وسلفهم وإضافات/خصومات الشهر دون حفظ.</summary>
+    /// <summary>يحسب المسير من التعويض الساري بنهاية الشهر وحضور الموظفين وإجازاتهم وسلفهم وإضافات/خصومات الشهر دون حفظ.</summary>
     private async Task<(PayrollRun Run, List<(Guid LoanId, decimal Amount)> Installments)> BuildAsync(PayrollRunRequestDto r, CancellationToken ct)
     {
         if (!DateTime.TryParseExact(r.Period?.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month))
             throw new ValidationFailedException(Messages.PayrollPeriodInvalid);
         var monthEnd = month.AddMonths(1).AddDays(-1);
+        var attendancePolicy = await HrPayrollPolicyResolver.ForAsync(_db, monthEnd, ct);
         if (r.Adjustments.Any(a => a.Additions < 0 || a.Deductions < 0)) throw new ValidationFailedException(Messages.PayrollAdjustmentInvalid);
         var adjustments = r.Adjustments.GroupBy(a => a.EmployeeId)
             .ToDictionary(g => g.Key, g => (Additions: g.Sum(a => a.Additions), Deductions: g.Sum(a => a.Deductions)));
 
         var employees = await _db.Set<Employee>().AsNoTracking().Where(e => e.Status == EmployeeStatuses.Active && e.HireDate <= monthEnd).OrderBy(e => e.Code).ToListAsync(ct);
+        var compensationByEmployee = await EmployeeCompensationResolver.LoadForAsync(_db, employees.Select(e => e.Id), monthEnd, ct);
         // إجازات معتمدة منقوصة الأجر تقع أيام منها في الشهر
         var unpaidLeaves = (await _db.Set<LeaveRequest>().AsNoTracking()
                 .Where(l => l.Status == LeaveStatuses.Approved && l.PayPercent < 100 && l.StartDate <= monthEnd && l.EndDate >= month).ToListAsync(ct))
@@ -261,7 +266,8 @@ public class PayrollService : IPayrollService
         foreach (var e in employees)
         {
             var (additions, manualDeductions) = adjustments.GetValueOrDefault(e.Id);
-            var package = AttendancePay.Package(e);
+            var compensation = EmployeeCompensationResolver.For(e, compensationByEmployee);
+            var package = AttendancePay.Package(compensation);
             // يوم بنصف أجر يُعدّ نصف يوم بلا أجر؛ الشهر 30 يوماً فلا يتجاوز الخصم الراتب الثابت
             var unpaidDays = Math.Min(LeaveBalances.PayrollMonthDays, unpaidLeaves[e.Id].Sum(l =>
                 LeaveBalances.Span(l.StartDate > month ? l.StartDate : month, l.EndDate < monthEnd ? l.EndDate : monthEnd) * (100 - l.PayPercent) / 100));
@@ -271,13 +277,13 @@ public class PayrollService : IPayrollService
             var absentDays = Math.Min(LeaveBalances.PayrollMonthDays - unpaidDays, records.Count(a => a.Status == AttendanceStatuses.Absent));
             var lateMinutes = records.Sum(a => a.LateMinutes);
             var overtimeHours = records.Sum(a => a.OvertimeHours);
-            var attendanceDeduction = AttendancePay.Deduction(e, absentDays, lateMinutes);
-            var overtimePay = AttendancePay.Overtime(e, overtimeHours);
+            var attendanceDeduction = AttendancePay.Deduction(compensation, absentDays, lateMinutes, attendancePolicy);
+            var overtimePay = AttendancePay.Overtime(compensation, overtimeHours, attendancePolicy);
 
-            var deductions = manualDeductions + leaveDeduction + attendanceDeduction;
+            var deductions = manualDeductions + compensation.RecurringDeductions + leaveDeduction + attendanceDeduction;
             var gross = package + additions + overtimePay;
-            var insurable = e.BasicSalary + e.HousingAllowance;
-            var employeeGosi = DocumentPricing.Round(insurable * e.EmployeeGosiRate / 100);
+            var insurable = compensation.BasicSalary + compensation.HousingAllowance;
+            var employeeGosi = DocumentPricing.Round(insurable * compensation.EmployeeGosiRate / 100);
             var loanDeduction = 0m;
             foreach (var loan in activeLoans[e.Id])
             {
@@ -291,13 +297,18 @@ public class PayrollService : IPayrollService
             run.Lines.Add(new PayrollLine
             {
                 EmployeeId = e.Id, EmployeeCode = e.Code, EmployeeName = e.NameAr, CostCenterId = e.CostCenterId,
-                BasicSalary = e.BasicSalary, HousingAllowance = e.HousingAllowance, TransportAllowance = e.TransportAllowance, OtherAllowances = e.OtherAllowances,
+                BasicSalary = compensation.BasicSalary, HousingAllowance = compensation.HousingAllowance,
+                TransportAllowance = compensation.TransportAllowance, OtherAllowances = compensation.OtherAllowances,
+                RecurringDeductions = compensation.RecurringDeductions,
+                EmployeeGosiRate = compensation.EmployeeGosiRate, EmployerGosiRate = compensation.EmployerGosiRate,
                 Additions = additions, ManualDeductions = manualDeductions, Deductions = deductions,
                 UnpaidLeaveDays = unpaidDays, LeaveDeduction = leaveDeduction,
                 AbsentDays = absentDays, LateMinutes = lateMinutes, AttendanceDeduction = attendanceDeduction,
                 OvertimeHours = overtimeHours, OvertimePay = overtimePay,
+                WorkHoursPerDay = attendancePolicy.WorkHoursPerDay,
+                OvertimeBasicPremiumPercent = attendancePolicy.OvertimeBasicPremiumPercent,
                 LoanDeduction = loanDeduction, Gross = gross, EmployeeGosi = employeeGosi,
-                EmployerGosi = DocumentPricing.Round(insurable * e.EmployerGosiRate / 100), Net = net,
+                EmployerGosi = DocumentPricing.Round(insurable * compensation.EmployerGosiRate / 100), Net = net,
             });
         }
         run.TotalGross = run.Lines.Sum(l => l.Gross); run.TotalDeductions = run.Lines.Sum(l => l.Deductions);
@@ -317,11 +328,33 @@ public class PayrollService : IPayrollService
         {
             EmployeeId = l.EmployeeId, EmployeeCode = l.EmployeeCode, EmployeeName = l.EmployeeName, BasicSalary = l.BasicSalary,
             HousingAllowance = l.HousingAllowance, TransportAllowance = l.TransportAllowance, OtherAllowances = l.OtherAllowances,
+            RecurringDeductions = l.RecurringDeductions, EmployeeGosiRate = l.EmployeeGosiRate, EmployerGosiRate = l.EmployerGosiRate,
             Additions = l.Additions, ManualDeductions = l.ManualDeductions, Deductions = l.Deductions,
             UnpaidLeaveDays = l.UnpaidLeaveDays, LeaveDeduction = l.LeaveDeduction,
             AbsentDays = l.AbsentDays, LateMinutes = l.LateMinutes, AttendanceDeduction = l.AttendanceDeduction,
             OvertimeHours = l.OvertimeHours, OvertimePay = l.OvertimePay,
+            WorkHoursPerDay = l.WorkHoursPerDay, OvertimeBasicPremiumPercent = l.OvertimeBasicPremiumPercent,
             LoanDeduction = l.LoanDeduction, Gross = l.Gross, EmployeeGosi = l.EmployeeGosi, EmployerGosi = l.EmployerGosi, Net = l.Net,
         }).ToList(),
     };
+
+    private static bool SamePayrollLines(ICollection<PayrollLine> first, ICollection<PayrollLine> second)
+    {
+        if (first.Count != second.Count) return false;
+        var current = second.ToDictionary(line => line.EmployeeId);
+        return first.All(line => current.TryGetValue(line.EmployeeId, out var other)
+            && line.EmployeeCode == other.EmployeeCode && line.EmployeeName == other.EmployeeName && line.CostCenterId == other.CostCenterId
+            && line.BasicSalary == other.BasicSalary && line.HousingAllowance == other.HousingAllowance
+            && line.TransportAllowance == other.TransportAllowance && line.OtherAllowances == other.OtherAllowances
+            && line.RecurringDeductions == other.RecurringDeductions
+            && line.EmployeeGosiRate == other.EmployeeGosiRate && line.EmployerGosiRate == other.EmployerGosiRate
+            && line.Additions == other.Additions && line.ManualDeductions == other.ManualDeductions
+            && line.Deductions == other.Deductions && line.UnpaidLeaveDays == other.UnpaidLeaveDays
+            && line.LeaveDeduction == other.LeaveDeduction && line.AbsentDays == other.AbsentDays
+            && line.LateMinutes == other.LateMinutes && line.AttendanceDeduction == other.AttendanceDeduction
+            && line.OvertimeHours == other.OvertimeHours && line.OvertimePay == other.OvertimePay
+            && line.WorkHoursPerDay == other.WorkHoursPerDay && line.OvertimeBasicPremiumPercent == other.OvertimeBasicPremiumPercent
+            && line.LoanDeduction == other.LoanDeduction && line.Gross == other.Gross
+            && line.EmployeeGosi == other.EmployeeGosi && line.EmployerGosi == other.EmployerGosi && line.Net == other.Net);
+    }
 }

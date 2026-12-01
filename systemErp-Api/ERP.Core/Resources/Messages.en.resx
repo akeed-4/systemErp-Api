@@ -353,7 +353,33 @@
   <data name="LoginAmbiguousUseEmail" xml:space="preserve"><value>These sign-in details match more than one account. Sign in with your email instead.</value></data>
   <data name="EmailInvalid" xml:space="preserve"><value>The email address is invalid.</value></data>
   <data name="EmployeeCodeInUse" xml:space="preserve"><value>The employee code is already in use.</value></data>
+  <data name="EmployeeMaritalStatusInvalid" xml:space="preserve"><value>The employee marital status is invalid.</value></data>
+  <data name="EmployeeManagerInvalid" xml:space="preserve"><value>The direct manager must be another active employee.</value></data>
+  <data name="EmployeeDocumentNotFound" xml:space="preserve"><value>Employee document was not found.</value></data>
+  <data name="EmployeeDocumentRequired" xml:space="preserve"><value>Document type and name are required, and document fields must not exceed their allowed lengths.</value></data>
+  <data name="EmployeeDocumentDatesInvalid" xml:space="preserve"><value>Document expiry must be on or after its issue date.</value></data>
+  <data name="EmployeeJobTransactionInvalid" xml:space="preserve"><value>Choose a valid job transaction type, date, and reason; text fields must fit their allowed lengths.</value></data>
+  <data name="EmployeeJobTransactionFutureDate" xml:space="preserve"><value>Future-dated job changes are not supported; use the actual effective date.</value></data>
+  <data name="EmployeeJobTransactionNoChange" xml:space="preserve"><value>The transaction must change at least one job field.</value></data>
+  <data name="EmployeePositionRequiresTransaction" xml:space="preserve"><value>Department, branch, manager, and job title changes must be recorded as a job transaction.</value></data>
+  <data name="EmployeeHasJobTransactions" xml:space="preserve"><value>The employee has job transactions and cannot be deleted.</value></data>
+  <data name="EmployeeCustodyInvalid" xml:space="preserve"><value>Enter a valid item name, type, issue date, and condition within the allowed lengths.</value></data>
+  <data name="EmployeeCustodySerialInUse" xml:space="preserve"><value>This serial number is already assigned as active custody.</value></data>
+  <data name="EmployeeCustodyAlreadyReturned" xml:space="preserve"><value>This custody item has already been returned.</value></data>
+  <data name="EmployeeCustodyEmployeeInactive" xml:space="preserve"><value>Custody can only be issued to an active employee.</value></data>
+  <data name="EmployeeCustodyNotFound" xml:space="preserve"><value>Employee custody record was not found.</value></data>
+  <data name="EmployeeHasCustodyRecords" xml:space="preserve"><value>The employee has custody records and cannot be deleted.</value></data>
+  <data name="EmployeeVehicleInvalid" xml:space="preserve"><value>Enter a valid vehicle, assignment date, and odometer reading.</value></data>
+  <data name="EmployeeVehicleAlreadyAssigned" xml:space="preserve"><value>The employee or vehicle already has an active vehicle assignment.</value></data>
+  <data name="EmployeeVehicleAlreadyReturned" xml:space="preserve"><value>This vehicle assignment has already been returned.</value></data>
+  <data name="EmployeeVehicleNotFound" xml:space="preserve"><value>Employee vehicle assignment was not found.</value></data>
+  <data name="EmployeeVehicleEmployeeInactive" xml:space="preserve"><value>A company vehicle can only be assigned to an active employee.</value></data>
+  <data name="EmployeeHasVehicleHistory" xml:space="preserve"><value>The employee has vehicle assignment history and cannot be deleted.</value></data>
+  <data name="EmployeeHasDocuments" xml:space="preserve"><value>The employee cannot be deleted while documents are attached; deactivate or terminate the employee instead.</value></data>
   <data name="EmployeeGosiRateInvalid" xml:space="preserve"><value>The social insurance rate must be between 0 and 100.</value></data>
+  <data name="EmployeeSalaryRequiresHistory" xml:space="preserve"><value>Salary, allowance, and social insurance rate changes must be recorded as dated compensation history.</value></data>
+  <data name="EmployeeCompensationInvalid" xml:space="preserve"><value>Enter an effective date on or after hire, valid salary components and insurance rates, and a reason within the allowed length.</value></data>
+  <data name="EmployeeCompensationDateInUse" xml:space="preserve"><value>A compensation record already exists for this date; use a different effective date.</value></data>
   <data name="EmployeeHasPayroll" xml:space="preserve"><value>The employee cannot be deleted: they have {0} payroll run(s) ({1}). Deactivate or terminate them instead.</value></data>
   <data name="EmployeeSalaryInvalid" xml:space="preserve"><value>The basic salary is required and salary components cannot be negative.</value></data>
   <data name="EndDateBeforeStart" xml:space="preserve"><value>End date is before the start date.</value></data>
@@ -758,7 +784,28 @@
   <data name="PayrollPosted" xml:space="preserve"><value>Payroll posted.</value></data>
   <data name="PayrollReversed" xml:space="preserve"><value>Payroll reversed.</value></data>
   <data name="PayrollRunAlreadyReversed" xml:space="preserve"><value>The payroll run is already reversed.</value></data>
+  <data name="PayrollRunHasActiveDisbursements" xml:space="preserve"><value>Delete draft disbursements or reverse posted payments before reversing the payroll run.</value></data>
   <data name="PayrollRunNotFound" xml:space="preserve"><value>Payroll run not found.</value></data>
+  <data name="PayrollDisbursementAccountChanged" xml:space="preserve"><value>The payment method account changed after this disbursement draft was created. Delete and recreate the draft.</value></data>
+  <data name="PayrollDisbursementAccountInvalid" xml:space="preserve"><value>The payment account is invalid or is not an active treasury account.</value></data>
+  <data name="PayrollDisbursementAmountInvalid" xml:space="preserve"><value>The disbursement amount must be greater than zero.</value></data>
+  <data name="PayrollDisbursementDateRequired" xml:space="preserve"><value>The payment date is required.</value></data>
+  <data name="PayrollDisbursementEmployeeNotFound" xml:space="preserve"><value>The employee is not present in the selected payroll run.</value></data>
+  <data name="PayrollDisbursementExceedsNet" xml:space="preserve"><value>The disbursement exceeds the employee's net pay after existing payments and drafts.</value></data>
+  <data name="PayrollDisbursementMethodRequired" xml:space="preserve"><value>Select an active payment method to disburse payroll.</value></data>
+  <data name="PayrollDisbursementNeedsPostedRun" xml:space="preserve"><value>Payroll can only be disbursed from a posted run.</value></data>
+  <data name="PayrollDisbursementNotDraft" xml:space="preserve"><value>The disbursement is not a draft eligible for this action.</value></data>
+  <data name="PayrollDisbursementNotFound" xml:space="preserve"><value>Payroll disbursement not found.</value></data>
+  <data name="PayrollDisbursementNotReversible" xml:space="preserve"><value>The disbursement is not posted or has no journal entry to reverse.</value></data>
+  <data name="PayrollDisbursementTextTooLong" xml:space="preserve"><value>The reference cannot exceed 100 characters and notes cannot exceed 1,000 characters.</value></data>
+  <data name="HrReportDateRangeInvalid" xml:space="preserve"><value>The report date range is invalid.</value></data>
+  <data name="HrPayrollSettingsDateExists" xml:space="preserve"><value>HR payroll settings already exist for that effective date.</value></data>
+  <data name="HrPayrollSettingsInvalid" xml:space="preserve"><value>Work hours must be 1–24 and overtime premium 0–100 percent.</value></data>
+  <data name="HrPayrollSettingsNotesTooLong" xml:space="preserve"><value>HR settings notes cannot exceed 1,000 characters.</value></data>
+  <data name="HrPayrollSettingsSaved" xml:space="preserve"><value>Dated HR payroll settings saved.</value></data>
+  <data name="PayrollDisbursementDraftSaved" xml:space="preserve"><value>Payroll disbursement draft saved.</value></data>
+  <data name="PayrollDisbursementPosted" xml:space="preserve"><value>Payroll disbursement posted.</value></data>
+  <data name="PayrollDisbursementReversed" xml:space="preserve"><value>Payroll disbursement reversed.</value></data>
   <data name="PdiConfirmationRequired" xml:space="preserve"><value>Confirmation that the receiving inspection (PDI) passed is required.</value></data>
   <data name="PerformanceBondRateRange" xml:space="preserve"><value>Performance bond rate must be between 0 and 100.</value></data>
   <data name="PeriodEndBeforeStart" xml:space="preserve"><value>The period end is before its start.</value></data>

@@ -19,8 +19,11 @@ public class PayrollRun : BaseEntity
     public Guid? JournalEntryId { get; set; }
     public string Status { get; set; } = "posted"; // draft | posted | reversed
     public string? Notes { get; set; }
+    /// <summary>رمز تزامن لمنع تجاوز صافي مستحقات الموظف عند إنشاء دفعات متزامنة.</summary>
+    public int DisbursementVersion { get; set; }
 
     public virtual ICollection<PayrollLine> Lines { get; set; } = new List<PayrollLine>();
+    public virtual ICollection<PayrollDisbursement> Disbursements { get; set; } = new List<PayrollDisbursement>();
 }
 
 public class PayrollLine : BaseEntity
@@ -33,9 +36,12 @@ public class PayrollLine : BaseEntity
     public decimal HousingAllowance { get; set; }
     public decimal TransportAllowance { get; set; }
     public decimal OtherAllowances { get; set; }
+    public decimal RecurringDeductions { get; set; }
+    public decimal EmployeeGosiRate { get; set; }
+    public decimal EmployerGosiRate { get; set; }
     /// <summary>إضافات الشهر (عمل إضافي، مكافأة).</summary>
     public decimal Additions { get; set; }
-    /// <summary>خصومات الشهر (غياب، سلفة، جزاء).</summary>
+    /// <summary>خصومات الشهر التشغيلية، باستثناء التأمينات وأقساط السلف.</summary>
     public decimal Deductions { get; set; }
     /// <summary>الخصم اليدوي المُدخل في المسير (بلا خصم الإجازات والحضور).</summary>
     public decimal ManualDeductions { get; set; }
@@ -46,6 +52,9 @@ public class PayrollLine : BaseEntity
     public decimal OvertimeHours { get; set; }
     /// <summary>أجر العمل الإضافي، وهو ضمن Gross.</summary>
     public decimal OvertimePay { get; set; }
+    /// <summary>لقطة سياسة أجر الساعة التي احتُسب بها التأخير والعمل الإضافي في هذا المسير.</summary>
+    public int WorkHoursPerDay { get; set; } = 8;
+    public decimal OvertimeBasicPremiumPercent { get; set; } = 50;
     public decimal UnpaidLeaveDays { get; set; }
     public decimal LeaveDeduction { get; set; }
     /// <summary>أقساط السلف المخصومة من الصافي (سداد لا مصروف).</summary>

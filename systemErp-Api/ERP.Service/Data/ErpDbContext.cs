@@ -97,6 +97,13 @@ public class ErpDbContext : DbContext
         (typeof(Employee), nameof(Employee.CostCenterId), typeof(CostCenter)),
         (typeof(CostCenter), nameof(CostCenter.ParentId), typeof(CostCenter)),
         (typeof(Employee), nameof(Employee.DepartmentId), typeof(Department)),
+        (typeof(Employee), nameof(Employee.BranchId), typeof(Branch)),
+        (typeof(Employee), nameof(Employee.ManagerEmployeeId), typeof(Employee)),
+        (typeof(EmployeeDocument), nameof(EmployeeDocument.EmployeeId), typeof(Employee)),
+        (typeof(EmployeeJobTransaction), nameof(EmployeeJobTransaction.EmployeeId), typeof(Employee)),
+        (typeof(EmployeeCustody), nameof(EmployeeCustody.EmployeeId), typeof(Employee)),
+        (typeof(EmployeeVehicleAssignment), nameof(EmployeeVehicleAssignment.EmployeeId), typeof(Employee)),
+        (typeof(EmployeeCompensationHistory), nameof(EmployeeCompensationHistory.EmployeeId), typeof(Employee)),
         (typeof(LeaveRequest), nameof(LeaveRequest.EmployeeId), typeof(Employee)),
         (typeof(LeaveRequest), nameof(LeaveRequest.LeaveTypeId), typeof(LeaveType)),
         (typeof(LeaveAttachment), nameof(LeaveAttachment.LeaveRequestId), typeof(LeaveRequest)),
@@ -2278,6 +2285,88 @@ public class ErpDbContext : DbContext
             e.HasIndex(l => new { l.TenantId, l.Timestamp });
         });
         modelBuilder.Entity<UserRolePermission>().Property(p => p.Scope).HasDefaultValue(DataScope.All);
+        modelBuilder.Entity<EmployeeDocument>(e =>
+        {
+            e.Property(d => d.Type).HasMaxLength(80).IsRequired();
+            e.Property(d => d.Name).HasMaxLength(150).IsRequired();
+            e.Property(d => d.Number).HasMaxLength(100);
+            e.Property(d => d.Issuer).HasMaxLength(150);
+            e.Property(d => d.Notes).HasMaxLength(1000);
+            e.HasIndex(d => new { d.TenantId, d.EmployeeId, d.ExpiryDate });
+        });
+        modelBuilder.Entity<EmployeeJobTransaction>(e =>
+        {
+            e.Property(t => t.Type).HasMaxLength(24).IsRequired();
+            e.Property(t => t.PreviousDepartment).HasMaxLength(200);
+            e.Property(t => t.Department).HasMaxLength(200);
+            e.Property(t => t.PreviousBranch).HasMaxLength(200);
+            e.Property(t => t.Branch).HasMaxLength(200);
+            e.Property(t => t.PreviousManager).HasMaxLength(250);
+            e.Property(t => t.Manager).HasMaxLength(250);
+            e.Property(t => t.PreviousJobTitle).HasMaxLength(150);
+            e.Property(t => t.JobTitle).HasMaxLength(150);
+            e.Property(t => t.Reason).HasMaxLength(500).IsRequired();
+            e.Property(t => t.Notes).HasMaxLength(1000);
+            e.HasIndex(t => new { t.TenantId, t.EmployeeId, t.EffectiveDate });
+        });
+        modelBuilder.Entity<EmployeeCustody>(e =>
+        {
+            e.Property(c => c.Type).HasMaxLength(80).IsRequired();
+            e.Property(c => c.Name).HasMaxLength(150).IsRequired();
+            e.Property(c => c.SerialNumber).HasMaxLength(100);
+            e.Property(c => c.ConditionAtIssue).HasMaxLength(300);
+            e.Property(c => c.ConditionAtReturn).HasMaxLength(300);
+            e.Property(c => c.Notes).HasMaxLength(1000);
+            e.Property(c => c.Status).HasMaxLength(16).IsRequired();
+            e.HasIndex(c => new { c.TenantId, c.EmployeeId, c.Status, c.IssuedAt });
+            e.HasIndex(c => new { c.TenantId, c.SerialNumber }).IsUnique()
+                .HasFilter("[Status] = 'active' AND [SerialNumber] IS NOT NULL");
+        });
+        modelBuilder.Entity<EmployeeVehicleAssignment>(e =>
+        {
+            e.Property(v => v.PlateNumber).HasMaxLength(20).IsRequired();
+            e.Property(v => v.Vin).HasMaxLength(17);
+            e.Property(v => v.Make).HasMaxLength(100).IsRequired();
+            e.Property(v => v.Model).HasMaxLength(100).IsRequired();
+            e.Property(v => v.Notes).HasMaxLength(1000);
+            e.Property(v => v.OdometerAtAssignment).HasPrecision(12, 1);
+            e.Property(v => v.OdometerAtReturn).HasPrecision(12, 1);
+            e.HasIndex(v => new { v.TenantId, v.EmployeeId, v.AssignedAt });
+            e.HasIndex(v => new { v.TenantId, v.PlateNumber }).IsUnique().HasFilter("[ReturnedAt] IS NULL");
+            e.HasIndex(v => new { v.TenantId, v.EmployeeId }).IsUnique().HasFilter("[ReturnedAt] IS NULL");
+        });
+        modelBuilder.Entity<EmployeeCompensationHistory>(e =>
+        {
+            e.Property(h => h.Reason).HasMaxLength(500).IsRequired();
+            e.Property(h => h.Notes).HasMaxLength(1000);
+            e.HasIndex(h => new { h.TenantId, h.EmployeeId, h.EffectiveFrom }).IsUnique();
+        });
+        modelBuilder.Entity<PayrollRun>(e =>
+        {
+            e.Property(r => r.DisbursementVersion).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<HrPayrollSettings>(e =>
+        {
+            e.Property(s => s.OvertimeBasicPremiumPercent).HasPrecision(6, 2);
+            e.Property(s => s.Notes).HasMaxLength(1000);
+            e.HasIndex(s => new { s.TenantId, s.EffectiveFrom }).IsUnique();
+        });
+        modelBuilder.Entity<PayrollDisbursement>(e =>
+        {
+            e.Property(d => d.DisbursementNumber).HasMaxLength(50).IsRequired();
+            e.Property(d => d.EmployeeCode).HasMaxLength(50).IsRequired();
+            e.Property(d => d.EmployeeName).HasMaxLength(200).IsRequired();
+            e.Property(d => d.PaymentMethodCode).HasMaxLength(50).IsRequired();
+            e.Property(d => d.PaymentAccountCode).HasMaxLength(50).IsRequired();
+            e.Property(d => d.Reference).HasMaxLength(100);
+            e.Property(d => d.Notes).HasMaxLength(1000);
+            e.Property(d => d.Status).HasMaxLength(20).IsRequired();
+            e.Property(d => d.Amount).HasPrecision(18, 2);
+            e.HasIndex(d => new { d.TenantId, d.DisbursementNumber }).IsUnique();
+            e.HasIndex(d => new { d.TenantId, d.PayrollRunId, d.EmployeeId, d.Status });
+            e.HasOne(d => d.PayrollRun).WithMany(r => r.Disbursements).HasForeignKey(d => d.PayrollRunId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(d => d.Employee).WithMany().HasForeignKey(d => d.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<ScreenPermissionItem>().Property(p => p.Actions).HasMaxLength(1000);
 
         foreach (var (dep, fk, principal) in References)

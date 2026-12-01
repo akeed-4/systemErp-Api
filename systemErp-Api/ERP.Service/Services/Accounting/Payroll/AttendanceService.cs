@@ -111,19 +111,24 @@ public class AttendanceService : IAttendanceService
         var records = (await _db.Set<AttendanceRecord>().AsNoTracking().Where(r => r.Date >= month && r.Date < next).ToListAsync(ct)).ToLookup(r => r.EmployeeId);
         var ids = records.Select(g => g.Key).ToList();
         var employees = await _db.Set<Employee>().AsNoTracking().Where(e => ids.Contains(e.Id)).OrderBy(e => e.Code).ToListAsync(ct);
+        var asOf = next.AddDays(-1);
+        var compensationByEmployee = await EmployeeCompensationResolver.LoadForAsync(_db, employees.Select(e => e.Id), asOf, ct);
+        var policy = await HrPayrollPolicyResolver.ForAsync(_db, asOf, ct);
         return employees.Select(e =>
         {
             var mine = records[e.Id].ToList();
             var absent = mine.Count(r => r.Status == AttendanceStatuses.Absent);
             var late = mine.Sum(r => r.LateMinutes);
             var overtime = mine.Sum(r => r.OvertimeHours);
+            var compensation = EmployeeCompensationResolver.For(e, compensationByEmployee);
             return new AttendanceSummaryRowDto
             {
                 EmployeeId = e.Id, EmployeeCode = e.Code, EmployeeName = e.NameAr,
                 PresentDays = mine.Count(r => r.Status == AttendanceStatuses.Present), AbsentDays = absent,
                 LeaveDays = mine.Count(r => r.Status == AttendanceStatuses.Leave), OffDays = mine.Count(r => r.Status == AttendanceStatuses.Off),
                 LateMinutes = late, OvertimeHours = overtime,
-                AttendanceDeduction = AttendancePay.Deduction(e, absent, late), OvertimePay = AttendancePay.Overtime(e, overtime),
+                AttendanceDeduction = AttendancePay.Deduction(compensation, absent, late, policy),
+                OvertimePay = AttendancePay.Overtime(compensation, overtime, policy),
             };
         }).ToList();
     }

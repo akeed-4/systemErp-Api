@@ -11,12 +11,29 @@ public class CreateEmployeeDto
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public string? Address { get; set; }
+    public string? EmergencyContactName { get; set; }
+    public string? EmergencyContactRelationship { get; set; }
+    public string? EmergencyContactPhone { get; set; }
+    public string? MaritalStatus { get; set; }
+    public string? WorkLocation { get; set; }
     public string? NationalId { get; set; }
     public string IdType { get; set; } = "national_id";
     public DateTime? IdExpiryDate { get; set; }
     public string? PassportNumber { get; set; }
     public DateTime? PassportExpiryDate { get; set; }
+    public string? DrivingLicenseNumber { get; set; }
+    public DateTime? DrivingLicenseExpiryDate { get; set; }
+    public string? MedicalInsuranceProvider { get; set; }
+    public string? MedicalInsuranceNumber { get; set; }
+    public DateTime? MedicalInsuranceExpiryDate { get; set; }
+    public string? WorkPermitNumber { get; set; }
+    public DateTime? WorkPermitExpiryDate { get; set; }
+    public string? VisaType { get; set; }
+    public string? VisaNumber { get; set; }
+    public DateTime? VisaExpiryDate { get; set; }
     public Guid? DepartmentId { get; set; }
+    public Guid? BranchId { get; set; }
+    public Guid? ManagerEmployeeId { get; set; }
     public string? JobTitle { get; set; }
     public DateTime HireDate { get; set; }
     public string ContractType { get; set; } = "unlimited";
@@ -54,6 +71,125 @@ public class EmployeeDto : CreateEmployeeDto
     public Guid? UserId { get; set; }
 }
 
+public class EmployeeDocumentDto
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Number { get; set; }
+    public DateTime? IssueDate { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public string? Issuer { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class EmployeeJobTransactionInputDto
+{
+    public string Type { get; set; } = string.Empty;
+    public DateTime EffectiveDate { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public Guid? BranchId { get; set; }
+    public Guid? ManagerEmployeeId { get; set; }
+    public string? JobTitle { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+}
+
+public class EmployeeJobTransactionDto
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public DateTime EffectiveDate { get; set; }
+    public string? PreviousDepartment { get; set; }
+    public string? Department { get; set; }
+    public string? PreviousBranch { get; set; }
+    public string? Branch { get; set; }
+    public string? PreviousManager { get; set; }
+    public string? Manager { get; set; }
+    public string? PreviousJobTitle { get; set; }
+    public string? JobTitle { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class EmployeeCustodyIssueDto
+{
+    public string Type { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? SerialNumber { get; set; }
+    public DateTime IssuedAt { get; set; }
+    public string? ConditionAtIssue { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class EmployeeCustodyReturnDto
+{
+    public DateTime ReturnedAt { get; set; }
+    public string? ConditionAtReturn { get; set; }
+}
+
+public class EmployeeCustodyDto : EmployeeCustodyIssueDto
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public DateTime? ReturnedAt { get; set; }
+    public string? ConditionAtReturn { get; set; }
+    public string? Status { get; set; }
+}
+
+public class EmployeeVehicleAssignmentInputDto
+{
+    public string PlateNumber { get; set; } = string.Empty;
+    public string? Vin { get; set; }
+    public string Make { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public int? Year { get; set; }
+    public DateTime? RegistrationExpiryDate { get; set; }
+    public DateTime? InsuranceExpiryDate { get; set; }
+    public DateTime AssignedAt { get; set; }
+    public decimal OdometerAtAssignment { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class EmployeeVehicleReturnDto
+{
+    public DateTime ReturnedAt { get; set; }
+    public decimal OdometerAtReturn { get; set; }
+}
+
+public class EmployeeVehicleAssignmentDto : EmployeeVehicleAssignmentInputDto
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public DateTime? ReturnedAt { get; set; }
+    public decimal? OdometerAtReturn { get; set; }
+}
+
+public class EmployeeCompensationInputDto
+{
+    public DateTime EffectiveFrom { get; set; }
+    public decimal BasicSalary { get; set; }
+    public decimal HousingAllowance { get; set; }
+    public decimal TransportAllowance { get; set; }
+    public decimal OtherAllowances { get; set; }
+    public decimal RecurringDeductions { get; set; }
+    /// <summary>نسب التأمينات المحفوظة في لقطة المسير.</summary>
+    public decimal EmployeeGosiRate { get; set; }
+    public decimal EmployerGosiRate { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+}
+
+public class EmployeeCompensationDto : EmployeeCompensationInputDto
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
 /// <summary>إضافات وخصومات موظف في شهر المسير.</summary>
 public class PayrollAdjustmentDto
 {
@@ -79,8 +215,11 @@ public class PayrollLineDto
     public decimal HousingAllowance { get; set; }
     public decimal TransportAllowance { get; set; }
     public decimal OtherAllowances { get; set; }
+    public decimal RecurringDeductions { get; set; }
+    public decimal EmployeeGosiRate { get; set; }
+    public decimal EmployerGosiRate { get; set; }
     public decimal Additions { get; set; }
-    /// <summary>كل خصومات الشهر: اليدوية مع خصم الإجازة غير المدفوعة.</summary>
+    /// <summary>كل خصومات الشهر: اليدوية والمتكررة وخصم الإجازة غير المدفوعة والحضور.</summary>
     public decimal Deductions { get; set; }
     /// <summary>الخصم اليدوي المُدخل في المسير.</summary>
     public decimal ManualDeductions { get; set; }
@@ -91,6 +230,8 @@ public class PayrollLineDto
     public decimal OvertimeHours { get; set; }
     /// <summary>أجر العمل الإضافي، وهو ضمن Gross.</summary>
     public decimal OvertimePay { get; set; }
+    public int WorkHoursPerDay { get; set; }
+    public decimal OvertimeBasicPremiumPercent { get; set; }
     /// <summary>أيام الإجازة بلا أجر في الشهر (يوم بنصف أجر = نصف يوم).</summary>
     public decimal UnpaidLeaveDays { get; set; }
     /// <summary>خصم الإجازة غير المدفوعة، وهو ضمن Deductions.</summary>
@@ -122,6 +263,42 @@ public class PayrollRunDto
     public List<PayrollLineDto> Lines { get; set; } = new();
 }
 
+public class PayrollDisbursementInputDto
+{
+    public Guid EmployeeId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime PaymentDate { get; set; }
+    public string PaymentMethodCode { get; set; } = string.Empty;
+    public string? Reference { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class HrPayrollSettingsInputDto
+{
+    public DateTime EffectiveFrom { get; set; }
+    public int WorkHoursPerDay { get; set; }
+    public decimal OvertimeBasicPremiumPercent { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class HrPayrollSettingsDto : HrPayrollSettingsInputDto
+{
+    public Guid Id { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class PayrollDisbursementDto : PayrollDisbursementInputDto
+{
+    public Guid Id { get; set; }
+    public string DisbursementNumber { get; set; } = string.Empty;
+    public Guid PayrollRunId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string EmployeeName { get; set; } = string.Empty;
+    public string PaymentAccountCode { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public Guid? JournalEntryId { get; set; }
+}
+
 /// <summary>كشف راتب الموظف في مسير معتمد (مرحّل أو معكوس): سطره في المسير مع رقم المسير وشهره وحالته.</summary>
 public class MyPayslipDto : PayrollLineDto
 {
@@ -131,8 +308,6 @@ public class MyPayslipDto : PayrollLineDto
     public DateTime Date { get; set; }
     /// <summary>posted | reversed (المسودة لا تظهر للموظف قبل اعتمادها).</summary>
     public string Status { get; set; } = string.Empty;
-    /// <summary>حصة الموظف في التأمينات (%) كما في ملفه، لعرضها في الكشف.</summary>
-    public decimal EmployeeGosiRate { get; set; }
 }
 
 /// <summary>رواتب الموظف في البوابة: راتبه الحالي من ملفه، وكشوف رواتبه في المسيرات المعتمدة.</summary>

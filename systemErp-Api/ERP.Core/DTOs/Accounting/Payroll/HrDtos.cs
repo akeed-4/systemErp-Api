@@ -25,8 +25,9 @@ public class EmployeeAlertDto
     public Guid EmployeeId { get; set; }
     public string EmployeeCode { get; set; } = string.Empty;
     public string EmployeeName { get; set; } = string.Empty;
-    /// <summary>id | passport | contract | probation</summary>
+    /// <summary>وثيقة محددة في ملف الموظف أو سجل الوثائق.</summary>
     public string Type { get; set; } = string.Empty;
+    public string? DocumentName { get; set; }
     public DateTime Date { get; set; }
     /// <summary>الأيام المتبقية حتى التاريخ؛ سالب = انتهى.</summary>
     public int DaysLeft { get; set; }

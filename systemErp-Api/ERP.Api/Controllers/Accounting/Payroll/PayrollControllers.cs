@@ -11,10 +11,18 @@ public class EmployeesController : CrudController<EmployeeDto, CreateEmployeeDto
 {
     private const int DefaultAlertDays = 60;
     private readonly IEmployeeService _employees;
+    private readonly IEmployeeDocumentService _documents;
+    private readonly IEmployeeJobTransactionService _jobTransactions;
+    private readonly IEmployeeCustodyService _custody;
+    private readonly IEmployeeVehicleService _vehicles;
+    private readonly IEmployeeCompensationService _compensation;
     private readonly IEmployeePortalService _portal;
-    public EmployeesController(IEmployeeService s, IEmployeePortalService portal) : base(s)
+    public EmployeesController(IEmployeeService s, IEmployeePortalService portal, IEmployeeDocumentService documents,
+        IEmployeeJobTransactionService jobTransactions, IEmployeeCustodyService custody, IEmployeeVehicleService vehicles,
+        IEmployeeCompensationService compensation) : base(s)
     {
-        _employees = s; _portal = portal;
+        _employees = s; _portal = portal; _documents = documents; _jobTransactions = jobTransactions;
+        _custody = custody; _vehicles = vehicles; _compensation = compensation;
     }
 
     /// <summary>
@@ -64,6 +72,64 @@ public class EmployeesController : CrudController<EmployeeDto, CreateEmployeeDto
 
     [HttpGet("summary")]
     public async Task<IActionResult> Summary(CancellationToken ct) => Success(await _employees.GetSummaryAsync(ct));
+
+    [HttpGet("{id:guid}/documents"), RequireScreen("hr", ScreenAction.View)]
+    public async Task<IActionResult> Documents(Guid id, CancellationToken ct) => Success(await _documents.ListAsync(id, ct));
+
+    [HttpPost("{id:guid}/documents"), RequireScreen("hr", ScreenAction.Create)]
+    public async Task<IActionResult> CreateDocument(Guid id, [FromBody] EmployeeDocumentDto dto, CancellationToken ct)
+        => Success(await _documents.CreateAsync(id, dto, ct), Messages.CreatedSuccessfully);
+
+    [HttpPut("{id:guid}/documents/{documentId:guid}"), RequireScreen("hr", ScreenAction.Edit)]
+    public async Task<IActionResult> UpdateDocument(Guid id, Guid documentId, [FromBody] EmployeeDocumentDto dto, CancellationToken ct)
+        => Success(await _documents.UpdateAsync(id, documentId, dto, ct), Messages.UpdatedSuccessfully);
+
+    [HttpDelete("{id:guid}/documents/{documentId:guid}"), RequireScreen("hr", ScreenAction.Delete)]
+    public async Task<IActionResult> DeleteDocument(Guid id, Guid documentId, CancellationToken ct)
+    {
+        await _documents.DeleteAsync(id, documentId, ct);
+        return Success(Messages.DeletedSuccessfully);
+    }
+
+    [HttpGet("{id:guid}/job-transactions"), RequireScreen("hr", ScreenAction.View)]
+    public async Task<IActionResult> JobTransactions(Guid id, CancellationToken ct)
+        => Success(await _jobTransactions.ListAsync(id, ct));
+
+    [HttpPost("{id:guid}/job-transactions"), RequireScreen("hr", ScreenAction.Create)]
+    public async Task<IActionResult> CreateJobTransaction(Guid id, [FromBody] EmployeeJobTransactionInputDto dto, CancellationToken ct)
+        => Success(await _jobTransactions.CreateAsync(id, dto, ct), Messages.CreatedSuccessfully);
+
+    [HttpGet("{id:guid}/custody"), RequireScreen("hr", ScreenAction.View)]
+    public async Task<IActionResult> Custody(Guid id, CancellationToken ct)
+        => Success(await _custody.ListAsync(id, ct));
+
+    [HttpPost("{id:guid}/custody"), RequireScreen("hr", ScreenAction.Create)]
+    public async Task<IActionResult> IssueCustody(Guid id, [FromBody] EmployeeCustodyIssueDto dto, CancellationToken ct)
+        => Success(await _custody.IssueAsync(id, dto, ct), Messages.CreatedSuccessfully);
+
+    [HttpPost("{id:guid}/custody/{custodyId:guid}/return"), RequireScreen("hr", ScreenAction.Edit)]
+    public async Task<IActionResult> ReturnCustody(Guid id, Guid custodyId, [FromBody] EmployeeCustodyReturnDto dto, CancellationToken ct)
+        => Success(await _custody.ReturnAsync(id, custodyId, dto, ct), Messages.UpdatedSuccessfully);
+
+    [HttpGet("{id:guid}/vehicles"), RequireScreen("hr", ScreenAction.View)]
+    public async Task<IActionResult> EmployeeVehicles(Guid id, CancellationToken ct)
+        => Success(await _vehicles.ListAsync(id, ct));
+
+    [HttpPost("{id:guid}/vehicles"), RequireScreen("hr", ScreenAction.Create)]
+    public async Task<IActionResult> AssignVehicle(Guid id, [FromBody] EmployeeVehicleAssignmentInputDto dto, CancellationToken ct)
+        => Success(await _vehicles.AssignAsync(id, dto, ct), Messages.CreatedSuccessfully);
+
+    [HttpPost("{id:guid}/vehicles/{assignmentId:guid}/return"), RequireScreen("hr", ScreenAction.Edit)]
+    public async Task<IActionResult> ReturnVehicle(Guid id, Guid assignmentId, [FromBody] EmployeeVehicleReturnDto dto, CancellationToken ct)
+        => Success(await _vehicles.ReturnAsync(id, assignmentId, dto, ct), Messages.UpdatedSuccessfully);
+
+    [HttpGet("{id:guid}/compensation"), RequireScreen("hr", ScreenAction.View)]
+    public async Task<IActionResult> CompensationHistory(Guid id, CancellationToken ct)
+        => Success(await _compensation.ListAsync(id, ct));
+
+    [HttpPost("{id:guid}/compensation"), RequireScreen("hr", ScreenAction.Create)]
+    public async Task<IActionResult> CreateCompensation(Guid id, [FromBody] EmployeeCompensationInputDto dto, CancellationToken ct)
+        => Success(await _compensation.CreateAsync(id, dto, ct), Messages.CreatedSuccessfully);
 }
 
 [Route("api/v1/departments"), RequireScreen("hr"), RequireModule(PlatformModules.Hr)]
@@ -82,7 +148,7 @@ public class AttendanceController : ErpControllerBase
     [HttpGet("day")]
     public async Task<IActionResult> Day([FromQuery] DateTime date, CancellationToken ct) => Success(await _attendance.GetDayAsync(date, ct));
 
-    [HttpPut("day")]
+    [HttpPut("day"), RequireScreen("hr", ScreenAction.Edit)]
     public async Task<IActionResult> SaveDay([FromBody] SaveAttendanceDayDto request, CancellationToken ct)
         => Success(await _attendance.SaveDayAsync(request, ct), Messages.UpdatedSuccessfully);
 
@@ -99,7 +165,12 @@ public class AttendanceController : ErpControllerBase
 public class PayrollController : ErpControllerBase
 {
     private readonly IPayrollService _payroll;
-    public PayrollController(IPayrollService payroll) => _payroll = payroll;
+    private readonly IPayrollDisbursementService _disbursements;
+    public PayrollController(IPayrollService payroll, IPayrollDisbursementService disbursements)
+    {
+        _payroll = payroll;
+        _disbursements = disbursements;
+    }
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Success(await _payroll.ListAsync(ct));
@@ -111,7 +182,7 @@ public class PayrollController : ErpControllerBase
     public async Task<IActionResult> Preview([FromBody] PayrollRunRequestDto request, CancellationToken ct) => Success(await _payroll.PreviewAsync(request, ct));
 
     /// <summary>يحفظ مسير الشهر مسودة للمراجعة (أو يعيد حساب مسودته).</summary>
-    [HttpPost("draft")]
+    [HttpPost("draft"), RequireScreen("hr", ScreenAction.Create)]
     public async Task<IActionResult> SaveDraft([FromBody] PayrollRunRequestDto request, CancellationToken ct)
         => Success(await _payroll.SaveDraftAsync(request, ct), Messages.PayrollDraftSaved);
 
@@ -123,7 +194,7 @@ public class PayrollController : ErpControllerBase
         return Success(await _payroll.ApproveAsync(id, ct), Messages.PayrollPosted);
     }
 
-    [HttpDelete("{id:guid}")]
+    [HttpDelete("{id:guid}"), RequireScreen("hr", ScreenAction.Delete)]
     public async Task<IActionResult> DeleteDraft(Guid id, CancellationToken ct)
     {
         await _payroll.DeleteDraftAsync(id, ct);
@@ -131,7 +202,7 @@ public class PayrollController : ErpControllerBase
     }
 
     /// <summary>ملف رواتب مسير مرحّل لرفعه للبنك (حماية الأجور).</summary>
-    [HttpGet("{id:guid}/wagefile")]
+    [HttpGet("{id:guid}/wagefile"), RequireScreen("hr", ScreenAction.Export)]
     public async Task<IActionResult> WageFile(Guid id, CancellationToken ct) => Success(await _payroll.GetWageFileAsync(id, ct));
 
     [HttpPost("post"), RequireScreen("hr", ScreenAction.Post, Legacy = ScreenAction.Create)]
@@ -143,4 +214,32 @@ public class PayrollController : ErpControllerBase
 
     [HttpPost("{id:guid}/reverse"), RequireScreen("hr", ScreenAction.Cancel, Legacy = ScreenAction.Create)]
     public async Task<IActionResult> Reverse(Guid id, CancellationToken ct) => Success(await _payroll.ReverseAsync(id, ct), Messages.PayrollReversed);
+
+    [HttpGet("{id:guid}/disbursements"), RequireScreen("hr", ScreenAction.View)]
+    public async Task<IActionResult> Disbursements(Guid id, CancellationToken ct)
+        => Success(await _disbursements.ListAsync(id, ct));
+
+    [HttpPost("{id:guid}/disbursements"), RequireScreen("hr", ScreenAction.Create)]
+    public async Task<IActionResult> CreateDisbursement(Guid id, [FromBody] PayrollDisbursementInputDto request, CancellationToken ct)
+        => Success(await _disbursements.CreateDraftAsync(id, request, ct), Messages.PayrollDisbursementDraftSaved);
+
+    [HttpPost("{id:guid}/disbursements/{disbursementId:guid}/approve"), RequireScreen("hr", ScreenAction.Approve)]
+    public async Task<IActionResult> ApproveDisbursement(Guid id, Guid disbursementId, CancellationToken ct)
+    {
+        await _disbursements.GetAsync(id, disbursementId, ct);
+        if (await HoldForApprovalAsync("payroll-disbursement", ApprovalDocumentCatalog.Approve, disbursementId, null, ct) is { } held)
+            return held;
+        return Success(await _disbursements.ApproveAsync(id, disbursementId, ct), Messages.PayrollDisbursementPosted);
+    }
+
+    [HttpDelete("{id:guid}/disbursements/{disbursementId:guid}"), RequireScreen("hr", ScreenAction.Delete)]
+    public async Task<IActionResult> DeleteDisbursementDraft(Guid id, Guid disbursementId, CancellationToken ct)
+    {
+        await _disbursements.DeleteDraftAsync(id, disbursementId, ct);
+        return Success(Messages.DeletedSuccessfully);
+    }
+
+    [HttpPost("{id:guid}/disbursements/{disbursementId:guid}/reverse"), RequireScreen("hr", ScreenAction.Cancel)]
+    public async Task<IActionResult> ReverseDisbursement(Guid id, Guid disbursementId, CancellationToken ct)
+        => Success(await _disbursements.ReverseAsync(id, disbursementId, ct), Messages.PayrollDisbursementReversed);
 }

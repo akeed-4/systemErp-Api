@@ -25,6 +25,13 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
 
     protected override async Task ValidateAsync(CreateEmployeeDto d, Employee? existing, CancellationToken ct)
     {
+        if (existing != null && (d.DepartmentId != existing.DepartmentId || d.BranchId != existing.BranchId
+            || d.ManagerEmployeeId != existing.ManagerEmployeeId || !string.Equals(d.JobTitle, existing.JobTitle, StringComparison.Ordinal)))
+            throw new ValidationFailedException(Messages.EmployeePositionRequiresTransaction);
+        if (existing != null && (d.BasicSalary != existing.BasicSalary || d.HousingAllowance != existing.HousingAllowance
+            || d.TransportAllowance != existing.TransportAllowance || d.OtherAllowances != existing.OtherAllowances
+            || d.EmployeeGosiRate != existing.EmployeeGosiRate || d.EmployerGosiRate != existing.EmployerGosiRate))
+            throw new ValidationFailedException(Messages.EmployeeSalaryRequiresHistory);
         if (string.IsNullOrWhiteSpace(d.Code) || string.IsNullOrWhiteSpace(d.NameAr))
             throw new ValidationFailedException(Messages.CodeAndArabicNameRequired);
         if (new[] { d.BasicSalary, d.HousingAllowance, d.TransportAllowance, d.OtherAllowances }.Any(v => v < 0) || d.BasicSalary == 0)
@@ -39,9 +46,12 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
         d.Status = string.IsNullOrWhiteSpace(d.Status) ? EmployeeStatuses.Active : d.Status;
         d.IdType = string.IsNullOrWhiteSpace(d.IdType) ? EmployeeIdTypes.NationalId : d.IdType;
         d.ContractType = string.IsNullOrWhiteSpace(d.ContractType) ? EmployeeContractTypes.Unlimited : d.ContractType;
+        d.MaritalStatus = string.IsNullOrWhiteSpace(d.MaritalStatus) ? null : d.MaritalStatus.Trim();
         if (!EmployeeStatuses.All.Contains(d.Status)) throw new ValidationFailedException(Messages.EmployeeStatusInvalid);
         if (!EmployeeIdTypes.All.Contains(d.IdType)) throw new ValidationFailedException(Messages.EmployeeIdTypeInvalid);
         if (!EmployeeContractTypes.All.Contains(d.ContractType)) throw new ValidationFailedException(Messages.EmployeeContractTypeInvalid);
+        if (d.MaritalStatus != null && !EmployeeMaritalStatuses.All.Contains(d.MaritalStatus))
+            throw new ValidationFailedException(Messages.EmployeeMaritalStatusInvalid);
 
         // العقد محدد المدة له نهاية بعد بدايته (أو بعد تاريخ الالتحاق إن لم تُحدَّد بداية)
         var contractStart = d.ContractStartDate ?? d.HireDate;
@@ -66,6 +76,12 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
 
         if (d.DepartmentId.HasValue && !await Db.Set<Department>().AnyAsync(x => x.Id == d.DepartmentId, ct))
             throw new ValidationFailedException(Messages.DepartmentNotFound);
+        if (d.BranchId.HasValue && !await Db.Set<Branch>().AnyAsync(x => x.Id == d.BranchId && x.Status == "active", ct))
+            throw new ValidationFailedException(Messages.BranchNotFound);
+        if (d.ManagerEmployeeId.HasValue
+            && (d.ManagerEmployeeId == existing?.Id
+                || !await Db.Set<Employee>().AnyAsync(x => x.Id == d.ManagerEmployeeId && x.Status == EmployeeStatuses.Active, ct)))
+            throw new ValidationFailedException(Messages.EmployeeManagerInvalid);
         if (await Db.Set<Employee>().AnyAsync(e => e.Code == d.Code && (existing == null || e.Id != existing.Id), ct))
             throw new ConflictException(Messages.EmployeeCodeInUse);
     }
@@ -93,6 +109,14 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
             throw new ConflictException(string.Format(Messages.EmployeeHasPayroll, runs.Count, string.Join("، ", runs.Take(5))));
         if (await Db.Set<LeaveRequest>().AnyAsync(l => l.EmployeeId == e.Id, ct))
             throw new ConflictException(Messages.EmployeeHasLeaves);
+        if (await Db.Set<EmployeeDocument>().AnyAsync(d => d.EmployeeId == e.Id, ct))
+            throw new ConflictException(Messages.EmployeeHasDocuments);
+        if (await Db.Set<EmployeeJobTransaction>().AnyAsync(t => t.EmployeeId == e.Id, ct))
+            throw new ConflictException(Messages.EmployeeHasJobTransactions);
+        if (await Db.Set<EmployeeCustody>().AnyAsync(c => c.EmployeeId == e.Id, ct))
+            throw new ConflictException(Messages.EmployeeHasCustodyRecords);
+        if (await Db.Set<EmployeeVehicleAssignment>().AnyAsync(v => v.EmployeeId == e.Id, ct))
+            throw new ConflictException(Messages.EmployeeHasVehicleHistory);
         if (await Db.Set<EmployeeLoan>().AnyAsync(l => l.EmployeeId == e.Id, ct) || await Db.Set<EndOfServiceSettlement>().AnyAsync(s => s.EmployeeId == e.Id, ct))
             throw new ConflictException(Messages.EmployeeHasLoansOrSettlement);
         if (await OperationalLinksAsync(e.Id, ct) is { Count: > 0 } links)
@@ -105,6 +129,7 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
             requisition.RequestedByEmployeeId = null;
         // التكلفة المعيارية إعداد: المستندات ثبّتت تكلفتها على أسطرها
         Db.RemoveRange(await Db.Set<EmployeeStandardCostRate>().Where(r => r.EmployeeId == e.Id).ToListAsync(ct));
+        Db.RemoveRange(await Db.Set<EmployeeCompensationHistory>().Where(h => h.EmployeeId == e.Id).ToListAsync(ct));
         // سجلات الحضور تُحذف مع الموظف: لا أثر مالي لها ما دام بلا مسيرات
         Db.RemoveRange(await Db.Set<AttendanceRecord>().Where(a => a.EmployeeId == e.Id).ToListAsync(ct));
         await HrLinks.ReleaseLinkedUserAsync(Db, e, ct);
@@ -143,7 +168,23 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
         return Task.CompletedTask;
     }
 
-    protected override Task OnCreatedAsync(Employee entity, CancellationToken ct) => HrLinks.SyncEmployeeAsync(Db, entity.Id, ct);
+    protected override async Task OnCreatedAsync(Employee entity, CancellationToken ct)
+    {
+        Db.Add(new EmployeeCompensationHistory
+        {
+            EmployeeId = entity.Id,
+            EffectiveFrom = entity.HireDate.Date,
+            BasicSalary = entity.BasicSalary,
+            HousingAllowance = entity.HousingAllowance,
+            TransportAllowance = entity.TransportAllowance,
+            OtherAllowances = entity.OtherAllowances,
+            EmployeeGosiRate = entity.EmployeeGosiRate,
+            EmployerGosiRate = entity.EmployerGosiRate,
+            Reason = "initial_hire",
+        });
+        await Db.SaveChangesAsync(ct);
+        await HrLinks.SyncEmployeeAsync(Db, entity.Id, ct);
+    }
     protected override Task OnUpdatedAsync(Employee entity, CancellationToken ct) => HrLinks.SyncEmployeeAsync(Db, entity.Id, ct, _terminatedNow);
 
     public async Task<List<EmployeeAlertDto>> GetExpiringAsync(int days, CancellationToken ct = default)
@@ -153,9 +194,18 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
         var employees = await Db.Set<Employee>().AsNoTracking()
             .Where(e => e.Status == EmployeeStatuses.Active
                 && ((e.IdExpiryDate != null && e.IdExpiryDate <= limit) || (e.PassportExpiryDate != null && e.PassportExpiryDate <= limit)
+                    || (e.DrivingLicenseExpiryDate != null && e.DrivingLicenseExpiryDate <= limit)
+                    || (e.MedicalInsuranceExpiryDate != null && e.MedicalInsuranceExpiryDate <= limit)
+                    || (e.WorkPermitExpiryDate != null && e.WorkPermitExpiryDate <= limit)
+                    || (e.VisaExpiryDate != null && e.VisaExpiryDate <= limit)
                     || (e.ContractEndDate != null && e.ContractEndDate <= limit)
                     || (e.ProbationEndDate != null && e.ProbationEndDate >= today && e.ProbationEndDate <= limit)))
-            .Select(e => new { e.Id, e.Code, e.NameAr, e.IdExpiryDate, e.PassportExpiryDate, e.ContractEndDate, e.ProbationEndDate })
+            .Select(e => new
+            {
+                e.Id, e.Code, e.NameAr, e.IdExpiryDate, e.PassportExpiryDate, e.DrivingLicenseExpiryDate,
+                e.MedicalInsuranceExpiryDate, e.WorkPermitExpiryDate, e.ContractEndDate, e.ProbationEndDate,
+                e.VisaExpiryDate,
+            })
             .ToListAsync(ct);
 
         var alerts = new List<EmployeeAlertDto>();
@@ -172,8 +222,54 @@ public class EmployeeService : CrudService<Employee, EmployeeDto, CreateEmployee
             }
             Add("id", e.IdExpiryDate);
             Add("passport", e.PassportExpiryDate);
+            Add("driving_license", e.DrivingLicenseExpiryDate);
+            Add("medical_insurance", e.MedicalInsuranceExpiryDate);
+            Add("work_permit", e.WorkPermitExpiryDate);
+            Add("visa", e.VisaExpiryDate);
             Add("contract", e.ContractEndDate);
             Add("probation", e.ProbationEndDate, includeExpired: false); // فترة تجربة انتهت ليست تنبيهاً
+        }
+        var expiringDocuments = await (
+                from d in Db.Set<EmployeeDocument>().AsNoTracking()
+                join e in Db.Set<Employee>().AsNoTracking() on d.EmployeeId equals e.Id
+                where d.ExpiryDate != null && d.ExpiryDate <= limit && e.Status == EmployeeStatuses.Active
+                select new { d.EmployeeId, e.Code, e.NameAr, d.Name, d.ExpiryDate })
+            .ToListAsync(ct);
+        alerts.AddRange(expiringDocuments.Where(d => d.ExpiryDate.HasValue).Select(d => new EmployeeAlertDto
+        {
+            EmployeeId = d.EmployeeId, EmployeeCode = d.Code, EmployeeName = d.NameAr,
+            Type = "employee_document", DocumentName = d.Name, Date = d.ExpiryDate!.Value.Date,
+            DaysLeft = (d.ExpiryDate.Value.Date - today).Days,
+        }));
+        var expiringVehicles = await (
+                from v in Db.Set<EmployeeVehicleAssignment>().AsNoTracking()
+                join e in Db.Set<Employee>().AsNoTracking() on v.EmployeeId equals e.Id
+                where v.ReturnedAt == null && e.Status == EmployeeStatuses.Active
+                    && ((v.RegistrationExpiryDate != null && v.RegistrationExpiryDate <= limit)
+                        || (v.InsuranceExpiryDate != null && v.InsuranceExpiryDate <= limit))
+                select new
+                {
+                    v.EmployeeId, e.Code, e.NameAr, v.PlateNumber, v.RegistrationExpiryDate, v.InsuranceExpiryDate,
+                })
+            .ToListAsync(ct);
+        foreach (var vehicle in expiringVehicles)
+        {
+            void AddVehicleAlert(string type, DateTime? date)
+            {
+                if (date == null || date.Value.Date > limit) return;
+                alerts.Add(new EmployeeAlertDto
+                {
+                    EmployeeId = vehicle.EmployeeId,
+                    EmployeeCode = vehicle.Code,
+                    EmployeeName = vehicle.NameAr,
+                    Type = type,
+                    DocumentName = vehicle.PlateNumber,
+                    Date = date.Value.Date,
+                    DaysLeft = (date.Value.Date - today).Days,
+                });
+            }
+            AddVehicleAlert("vehicle_registration", vehicle.RegistrationExpiryDate);
+            AddVehicleAlert("vehicle_insurance", vehicle.InsuranceExpiryDate);
         }
         return alerts.OrderBy(a => a.Date).ThenBy(a => a.EmployeeCode).ToList();
     }

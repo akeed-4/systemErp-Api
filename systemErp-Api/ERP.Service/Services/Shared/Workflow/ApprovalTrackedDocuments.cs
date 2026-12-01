@@ -155,6 +155,9 @@ public static class ApprovalTrackedDocuments
             rejected: S(LeaveStatuses.Rejected), returned: S(LeaveStatuses.NeedsInfo), notifyRequester: false),
         Doc<PayrollRun>("payroll_run", "hr", "مسير رواتب", "Payroll run",
             nameof(PayrollRun.Status), S("draft"), S("posted"), r => r.RunNumber, _ => "/payroll", amount: r => r.TotalNet),
+        Doc<PayrollDisbursement>("payroll_disbursement", "hr", "صرف راتب", "Payroll disbursement",
+            nameof(PayrollDisbursement.Status), S(PayrollDisbursementStatuses.Draft), S(PayrollDisbursementStatuses.Posted),
+            d => d.DisbursementNumber, _ => "/payroll", amount: d => d.Amount),
 
         // ---------- المخزون ----------
         // خدمة الجرد تُبلغ مقدّمه بالقرار بنفسها (أو محرك السياسات إن انطبقت سياسة)

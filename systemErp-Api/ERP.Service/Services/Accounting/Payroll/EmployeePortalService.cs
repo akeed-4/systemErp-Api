@@ -219,7 +219,6 @@ public class EmployeePortalService : IEmployeePortalService
             {
                 var slip = Mapper.Map<MyPayslipDto>(s.line);
                 slip.RunId = s.Id; slip.RunNumber = s.RunNumber; slip.Period = s.Period; slip.Date = s.Date; slip.Status = s.Status;
-                slip.EmployeeGosiRate = me.EmployeeGosiRate;
                 return slip;
             }).ToList(),
         };

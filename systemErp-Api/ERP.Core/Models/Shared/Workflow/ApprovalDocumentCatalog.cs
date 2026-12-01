@@ -87,6 +87,7 @@ public static class ApprovalDocumentCatalog
 
         // الموارد البشرية
         new("payroll", "hr", "مسير رواتب", "Payroll run", new[] { Approve, Post }),
+        new("payroll_disbursement", "hr", "صرف راتب", "Payroll disbursement", new[] { Approve }),
         new("employee_loan", "hr", "سلفة موظف", "Employee loan", new[] { Create, Edit, Cancel }),
         new("end_of_service", "hr", "مكافأة نهاية خدمة", "End of service", new[] { Post }),
 

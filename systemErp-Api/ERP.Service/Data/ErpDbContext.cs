@@ -2285,6 +2285,12 @@ public class ErpDbContext : DbContext
         // مراجع الحسابات بالمعرّف الثابت (docs/accountid-migration): علاقة مركبة (TenantId, XAccountId) ← Account(TenantId, Id)
         // فلا يُربط سجل بحساب منشأة أخرى. الحقل nullable أثناء الانتقال؛ الرمز القديم باقٍ للعرض.
         modelBuilder.Entity<Account>().HasAlternateKey(nameof(BaseEntity.TenantId), nameof(BaseEntity.Id));
+        // فئة الأصل الثابت لها مجمع إهلاك واحد ومصروف إهلاك واحد (FixedAssetAccounts): ضمان أخير ضد التكرار مع التزامن.
+        // النوع والوسم نصّان بلا طول (nvarchar(max)) فيُستخدمان في المرشّح لا في مفتاح الفهرس.
+        modelBuilder.Entity<Account>().HasIndex(a => new { a.TenantId, a.LinkedEntityId }, "IX_Account_FixedAssetCategory_Accumulated").IsUnique()
+            .HasFilter("[LinkedEntityType] = N'FixedAssetAccount' AND [Type] = N'Asset'");
+        modelBuilder.Entity<Account>().HasIndex(a => new { a.TenantId, a.LinkedEntityId }, "IX_Account_FixedAssetCategory_Expense").IsUnique()
+            .HasFilter("[LinkedEntityType] = N'FixedAssetAccount' AND [Type] = N'Expense'");
         foreach (var reference in AccountReferences.All)
             foreach (var type in modelBuilder.Model.GetEntityTypes()
                          .Where(t => !t.IsOwned() && t.BaseType == null && reference.Entity.IsAssignableFrom(t.ClrType)).ToList())

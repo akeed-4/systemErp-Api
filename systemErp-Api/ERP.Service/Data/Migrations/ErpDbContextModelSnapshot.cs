@@ -117,6 +117,14 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId", "ParentAccountId");
 
+                    b.HasIndex(new[] { "TenantId", "LinkedEntityId" }, "IX_Account_FixedAssetCategory_Accumulated")
+                        .IsUnique()
+                        .HasFilter("[LinkedEntityType] = N'FixedAssetAccount' AND [Type] = N'Asset'");
+
+                    b.HasIndex(new[] { "TenantId", "LinkedEntityId" }, "IX_Account_FixedAssetCategory_Expense")
+                        .IsUnique()
+                        .HasFilter("[LinkedEntityType] = N'FixedAssetAccount' AND [Type] = N'Expense'");
+
                     b.ToTable("Account");
                 });
 

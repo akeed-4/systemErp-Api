@@ -21,10 +21,7 @@ public sealed partial class ProjectService
         {
             var project = await LoadProjectAsync(id, token);
             EnsureProjectEditable(project);
-            var settings = await _db.Set<ProjectFinancialSettings>().AsNoTracking().Where(s => s.ProjectId == id)
-                .OrderByDescending(s => s.VersionNumber).FirstOrDefaultAsync(token)
-                ?? throw new ValidationFailedException("Save the project's financial settings before adding an advance.");
-            if (!settings.AdvanceEnabled) throw new ValidationFailedException("Advances are disabled in this project's financial settings.");
+            var settings = await EnsureDefaultSettingsAsync(project, token);
             if (settings.DefaultVatRate is null) throw new ValidationFailedException("Configure the project VAT rate before adding an advance.");
             if (dto.AmountBeforeVat <= 0) throw new ValidationFailedException("Advance amount must be positive.");
             var advance = new ProjectAdvance

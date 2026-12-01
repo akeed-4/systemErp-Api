@@ -2343,6 +2343,7 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="LinkedAccountCodeOutsideGroup" xml:space="preserve"><value>Account code {0} must start with the code of an existing account inside group {1} (not linked to another customer/supplier/bank).</value></data>
   <data name="CostCenterCodesExhausted" xml:space="preserve"><value>All available codes under cost center ({0}) have been used.</value></data>
   <data name="AccountLinkedToFixedAsset" xml:space="preserve"><value>The account belongs to a fixed asset; it is deleted together with the asset from the Fixed Assets screen.</value></data>
+  <data name="AccountLinkedToProject" xml:space="preserve"><value>The account belongs to a project and is created with it automatically; it cannot be deleted on its own (projects are cancelled, not deleted).</value></data>
   <data name="CannotDeleteFixedAssetWithEntries" xml:space="preserve"><value>Cannot delete the asset because it has accounting history (acquisition, depreciation, disposal or entries on its accounts). Dispose of the asset instead.</value></data>
   <data name="LabelBranch" xml:space="preserve"><value>Branch</value></data>
   <data name="BranchCodeInUse" xml:space="preserve"><value>The branch code is already in use.</value></data>
@@ -2621,4 +2622,19 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="PaymentMethodChoiceRequired" xml:space="preserve"><value>Please choose a payment method before saving the document.</value></data>
   <data name="ItemRequiredBeforeQuantity" xml:space="preserve"><value>Please choose the item before entering the quantity.</value></data>
   <data name="InvoiceAlreadyDelivered" xml:space="preserve"><value>A delivery note cannot be created because the invoice has already been delivered.</value></data>
+  <data name="FixedAssetCategoryAccountInvalid" xml:space="preserve"><value>Account {0} cannot hold fixed assets: it must be a posting (sub) asset account under Tangible Fixed Assets.</value></data>
+  <data name="CannotChangeAssetAccountAfterEntries" xml:space="preserve"><value>The asset account cannot be changed after the acquisition or depreciation entry has been posted.</value></data>
+  <data name="FixedAssetCategoryHasHistory" xml:space="preserve"><value>Cannot proceed: the depreciation accounts of asset category {0} have entries or are used by registered assets.</value></data>
+  <data name="AccountLinkedToFixedAssetCategory" xml:space="preserve"><value>The account belongs to a fixed asset category (its accumulated depreciation or depreciation expense); it is deleted only with the category account.</value></data>
+  <data name="AccountUsedByFixedAsset" xml:space="preserve"><value>Cannot proceed because the account is used by registered fixed assets.</value></data>
+  <data name="FixedAssetPairNameFollowsCategory" xml:space="preserve"><value>This account's name follows asset category {0}; rename the category to change it.</value></data>
+  <data name="FixedAssetPairMustStayInGroup" xml:space="preserve"><value>A depreciation account linked to an asset category must stay under account {0}.</value></data>
+  <data name="FixedAssetAccountMustStayInGroup" xml:space="preserve"><value>A fixed asset account can only be moved under another fixed asset account (under account {0}).</value></data>
+  <data name="FixedAssetLinkNothingSelected" xml:space="preserve"><value>Select an accumulated depreciation or depreciation expense account to link.</value></data>
+  <data name="FixedAssetCategoryAlreadyLinked" xml:space="preserve"><value>Asset category {0} is already linked to account {1} for this role.</value></data>
+  <data name="FixedAssetLinkOutsideGroup" xml:space="preserve"><value>Account {0} is not a sub-account under account {1}.</value></data>
+  <data name="FixedAssetLinkWrongClassification" xml:space="preserve"><value>Account {0} does not fit this role: accumulated depreciation is a credit-nature asset account and depreciation expense is a debit-nature expense account.</value></data>
+  <data name="FixedAssetLinkMustBePosting" xml:space="preserve"><value>Account {0} is a group or has sub-accounts; only posting accounts can be linked.</value></data>
+  <data name="FixedAssetLinkAlreadyLinked" xml:space="preserve"><value>Account {0} is already linked to an entity, an asset or another asset category.</value></data>
+  <data name="FixedAssetLinkUsedByOtherAsset" xml:space="preserve"><value>Account {0} is used by assets registered under another category; it cannot be linked to this one.</value></data>
 </root>

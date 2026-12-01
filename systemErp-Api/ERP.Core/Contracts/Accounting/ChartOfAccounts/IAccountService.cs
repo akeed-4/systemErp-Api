@@ -37,4 +37,11 @@ public interface IAccountService : ICrudService<AccountDto, CreateAccountDto, Up
     /// </summary>
     Task<string?> ChangeLinkedAccountCodeAsync(LinkedEntityType type, Guid entityId, string? currentCode, string? requestedCode, CancellationToken ct = default);
     Task<(Guid Id, string Code)> CreateLinkedChildAccountAsync(string parentCode, LinkedEntityType type, Guid entityId, string nameAr, string nameEn, CancellationToken ct = default);
+
+    /// <summary>فحص حسابات فئات الأصول الثابتة (121) وحسابي إهلاك كل منها، والحسابات القابلة للربط اليدوي. لا يكتب شيئاً.</summary>
+    Task<FixedAssetAccountsReportDto> FixedAssetAccountsReportAsync(CancellationToken ct = default);
+    /// <summary>ينشئ حسابي الإهلاك الناقصين لكل فئة قائمة (لا يكرر ولا يمس الأرصدة أو القيود).</summary>
+    Task<FixedAssetAccountsReportDto> EnsureFixedAssetAccountsAsync(CancellationToken ct = default);
+    /// <summary>يربط حساباً قائماً تحت مجمع الإهلاك و/أو مصروف الإهلاك بفئة أصل.</summary>
+    Task<FixedAssetAccountsReportDto> LinkFixedAssetAccountsAsync(LinkFixedAssetAccountsRequest request, CancellationToken ct = default);
 }

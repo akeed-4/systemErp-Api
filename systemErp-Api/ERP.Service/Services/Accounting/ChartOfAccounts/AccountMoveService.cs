@@ -23,10 +23,12 @@ public class AccountMoveService : IAccountMoveService
     private readonly ICurrentUser _user;
     private readonly IAuditService _audit;
     private readonly IAccountReferenceIntegrityService _integrity;
+    private readonly IAccountService _accounts;
 
-    public AccountMoveService(ErpDbContext db, ITransactionRunner tx, ICurrentUser user, IAuditService audit, IAccountReferenceIntegrityService integrity)
+    public AccountMoveService(ErpDbContext db, ITransactionRunner tx, ICurrentUser user, IAuditService audit, IAccountReferenceIntegrityService integrity,
+        IAccountService accounts)
     {
-        _db = db; _tx = tx; _user = user; _audit = audit; _integrity = integrity;
+        _db = db; _tx = tx; _user = user; _audit = audit; _integrity = integrity; _accounts = accounts;
     }
 
     private sealed record Plan(AccountMovePreviewDto Preview, Account Root, Account NewParent, List<Account> Subtree, Dictionary<Guid, (string Code, int Level)> Target);
@@ -88,6 +90,9 @@ public class AccountMoveService : IAccountMoveService
             await _audit.LogAsync("ACCOUNT_MOVED", nameof(Account), root.Id.ToString(),
                 $"نقل الحساب {log.OldCode} إلى {log.NewCode} تحت {plan.NewParent.Code} ({changes.Count} حساب)", token);
 
+            // حساب حركة صار تحت الأصول الثابتة المادية (فئة أصل): يُنشأ الناقص من حسابي إهلاكه في معاملة النقل
+            foreach (var account in plan.Subtree) await FixedAssetAccounts.EnsureAsync(_db, _accounts, account, token);
+
             plan.Preview.IntegrityPassed = true;
             plan.Preview.CanMove = true;
             plan.Preview.MoveLogId = log.Id;
@@ -136,6 +141,8 @@ public class AccountMoveService : IAccountMoveService
         if (seen.Contains(newParent.Id)) problems.Add(Messages.AccountMoveIntoOwnSubtree);
         if (!newParent.IsGroup) problems.Add(Messages.ParentAccountMustBeGroup);
         if (newParent.Type != root.Type) problems.Add(Messages.AccountTypeMustMatchParent);
+        // الأصول الثابتة: الفئة لا تخرج من الأصول الثابتة المادية، وحسابا الإهلاك المرتبطان يبقيان تحت مجموعتيهما
+        problems.AddRange(FixedAssetAccounts.MoveProblems(_db, chart, root, newParent, subtree));
 
         var newCode = request.NewCode?.Trim();
         if (string.IsNullOrEmpty(newCode))

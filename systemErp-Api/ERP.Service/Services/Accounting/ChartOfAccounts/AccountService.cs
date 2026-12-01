@@ -13,6 +13,10 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
     private const int LinkedChildMaxWidth = 6;
 
     private readonly INumberSequenceService _numbers;
+    /// <summary>حسابا إهلاك فئة أصل بلا أثر محاسبي يُحذفان مع تحويلها إلى رئيسي (FixedAssetAccounts.DroppablePairAsync).</summary>
+    private List<Account> _fixedAssetPairToDrop = new();
+    /// <summary>أول حساب فرعي تحت الأصول الثابتة المادية وهي حساب حركة غير مستخدم: تصير رئيسية.</summary>
+    private Account? _fixedAssetsGroupToConvert;
 
     public AccountService(ErpDbContext db, INumberSequenceService numbers) : base(db) { _numbers = numbers; }
 
@@ -25,6 +29,8 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
 
     protected override async Task ValidateAsync(CreateAccountDto dto, Account? existing, CancellationToken ct)
     {
+        _fixedAssetPairToDrop = new();
+        _fixedAssetsGroupToConvert = null;
         // حساب جديد مباشرة تحت البنوك (110) أو الصناديق (111): رمزه من تسلسل مجموعته الموحد (1103...، 1112...) داخل معاملة الإنشاء،
         // ولو أُرسل برمز (لا ترقيم يدوي في المجموعتين)
         if (existing == null && await TreasuryAccounts.IsNumberedGroupAsync(Db, dto.ParentCode, ct))
@@ -46,9 +52,15 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
                 ?? throw new ValidationFailedException(Messages.ParentAccountNotFound);
             if (parent.Type != dto.Type) throw new ValidationFailedException(Messages.AccountTypeMustMatchParent);
             if (existing != null && dto.ParentCode == existing.Code) throw new ValidationFailedException(Messages.AccountCannotBeOwnParent);
-            // الحساب يُعرَّف تحت حساب رئيسي فقط (ومن له أبناء قائمون رئيسي فعلاً)
+            // الحساب يُعرَّف تحت حساب رئيسي فقط (ومن له أبناء قائمون رئيسي فعلاً). الأصول الثابتة المادية (121) حساب حركة في الشجرة
+            // الافتراضية: أول فئة أصل تحتها تجعلها رئيسية ما دامت غير مستخدمة مباشرة (لا قيود ولا أصول ولا إعداد عليها)
             if (!parent.IsGroup && !await Db.Set<Account>().AnyAsync(a => a.ParentCode == parent.Code, ct))
-                throw new ValidationFailedException(Messages.ParentAccountMustBeGroup);
+            {
+                if (existing != null || parent.Code != FixedAssetAccounts.GroupCode(Db) || !await CanHoldSubAccountsAsync(parent.Code, ct))
+                    throw new ValidationFailedException(Messages.ParentAccountMustBeGroup);
+                _fixedAssetsGroupToConvert = parent;
+                _fixedAssetPairToDrop = await FixedAssetAccounts.DroppablePairAsync(Db, parent, ct);
+            }
         }
 
         // رئيسي أو فرعي: الرئيسي تجميعي لا يُرحَّل عليه، والفرعي حساب حركة بلا أبناء
@@ -89,6 +101,29 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
             // مركز جديد يُشترط نشاطه؛ المركز المحفوظ مسبقاً يبقى وإن أُوقف بعدها (الترحيل يرفضه هناك)
             await CostCenterRules.EnsureUsableAsync(Db, new Guid?[] { center }, ct, requireActive: existing?.DefaultCostCenterId != center);
         }
+
+        if (existing != null) await ValidateFixedAssetChangeAsync(dto, existing, isGroup, ct);
+    }
+
+    /// <summary>
+    /// قواعد الأصول الثابتة عند التعديل: اسم حساب الإهلاك المرتبط يتبع فئته، وحسابات الفئات والإهلاك لا تخرج من مجموعاتها،
+    /// وتحويل فئة إلى رئيسي يحذف حسابي إهلاكها إن لم يكن لهما أثر (وإلا 409) ولا يجوز إن سُجِّلت عليها أصول.
+    /// </summary>
+    private async Task ValidateFixedAssetChangeAsync(CreateAccountDto dto, Account existing, bool isGroup, CancellationToken ct)
+    {
+        if (FixedAssetAccounts.IsLinked(existing) && dto.NameAr?.Trim() != existing.NameAr)
+        {
+            var category = await Db.Set<Account>().Where(a => a.Id == existing.LinkedEntityId).Select(a => a.Code).FirstOrDefaultAsync(ct);
+            throw new ValidationFailedException(string.Format(Messages.FixedAssetPairNameFollowsCategory, category));
+        }
+        if ((dto.ParentCode ?? string.Empty) != (existing.ParentCode ?? string.Empty))
+            await FixedAssetAccounts.EnsureParentAllowedAsync(Db, existing, dto.ParentCode, ct);
+        if (isGroup && !existing.IsGroup)
+        {
+            if (await Db.Set<FixedAsset>().AnyAsync(f => f.AssetAccountId == existing.Id, ct))
+                throw new ConflictException(Messages.AccountUsedByFixedAsset);
+            _fixedAssetPairToDrop = await FixedAssetAccounts.DroppablePairAsync(Db, existing, ct);
+        }
     }
 
     protected override async Task OnCreatingAsync(Account entity, CreateAccountDto dto, CancellationToken ct)
@@ -102,7 +137,19 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         else if (await AutoPartyTypeAsync(dto, ct) is { } type) await CreatePartyAsync(entity, type, dto, ct);
         // صندوق جديد تحت الصندوق/النقدية (111): طريقة دفع نقدية باسمه مرتبطة بحسابه
         else if (await CashBoxPaymentMethods.IsCashBoxAsync(Db, entity, ct)) await CashBoxPaymentMethods.EnsureForNewBoxAsync(Db, entity, ct);
+
+        // الأصول الثابتة: الطبيعة من المجموعة (الأصل مدين، مجمع الإهلاك دائن، مصروف الإهلاك مدين) لا مما أرسلته الواجهة
+        if (FixedAssetAccounts.NatureUnder(Db, await FixedAssetAccounts.ParentsAsync(Db, ct), dto.ParentCode) is bool debit) entity.IsDebitNature = debit;
+        if (_fixedAssetsGroupToConvert is { } group)
+        {
+            (await Db.Set<Account>().FirstAsync(a => a.Id == group.Id, ct)).IsGroup = true;
+            if (_fixedAssetPairToDrop.Count > 0) Db.RemoveRange(_fixedAssetPairToDrop);
+        }
     }
+
+    /// <summary>حساب حركة جديد تحت الأصول الثابتة المادية (فئة أصل): يُنشأ له مجمع إهلاكه ومصروف إهلاكه في المعاملة نفسها.</summary>
+    protected override async Task OnCreatedAsync(Account entity, CancellationToken ct)
+        => await FixedAssetAccounts.EnsureAsync(Db, this, entity, ct);
 
     /// <summary>
     /// نوع الكيان الذي يُنشأ تلقائياً للحساب الجديد من موقعه في الشجرة (سلسلة الآباء حتى مجموعة العملاء أو الموردين أو البنوك الفعلية)،
@@ -210,6 +257,30 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
         await CashBoxPaymentMethods.SyncAsync(Db, oldCode, original.GetValue<string>(nameof(Account.NameAr)), entity, ct);
         // الإعدادات المربوطة بالرقم القديم (أدوار الترحيل، حسابات المواقع، المعرض) تتبع الرقم الجديد
         if (oldCode != entity.Code) await AccountCodeReferences.RenameAsync(Db, oldCode, entity.Code, ct);
+        await SyncFixedAssetAccountsAsync(entity, nameChanged, original.GetValue<string?>(nameof(Account.ParentCode)), ct);
+    }
+
+    /// <summary>
+    /// حسابا إهلاك الفئة بعد تعديلها: اسم الحساب المرتبط ثابت على اسم فئته، وتغيير اسم الفئة يعيد تسميتهما، وتحويلها إلى رئيسي
+    /// يحذفهما (بعد التحقق)، ودخول حساب حركة إلى الأصول الثابتة المادية ينشئهما. الرموز لا تتغير (الربط بالمعرّف).
+    /// </summary>
+    private async Task SyncFixedAssetAccountsAsync(Account entity, bool nameChanged, string? oldParentCode, CancellationToken ct)
+    {
+        var original = Db.Entry(entity).OriginalValues;
+        if (FixedAssetAccounts.IsLinked(entity))
+        {
+            entity.NameAr = original.GetValue<string>(nameof(Account.NameAr));
+            entity.NameEn = original.GetValue<string>(nameof(Account.NameEn));
+            return;
+        }
+        if (_fixedAssetPairToDrop.Count > 0)
+        {
+            Db.RemoveRange(_fixedAssetPairToDrop);
+            return;
+        }
+        if (nameChanged) await FixedAssetAccounts.RenameAsync(Db, entity, ct);
+        var becamePosting = original.GetValue<bool>(nameof(Account.IsGroup)) && !entity.IsGroup;
+        if (oldParentCode != entity.ParentCode || becamePosting) await FixedAssetAccounts.EnsureAsync(Db, this, entity, ct);
     }
 
     /// <summary>هل الحساب <paramref name="code"/> هو المجموعة <paramref name="group"/> أو أحد فروعها؟</summary>
@@ -261,6 +332,16 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
             throw new ConflictException(Messages.CannotDeleteAccountWithEntries);
         if (entity.LinkedEntityType is LinkedEntityType.FixedAsset)
             throw new ConflictException(Messages.AccountLinkedToFixedAsset);
+        if (entity.LinkedEntityType is LinkedEntityType.Project)
+            throw new ConflictException(Messages.AccountLinkedToProject);
+        // الأصول الثابتة: حسابا إهلاك الفئة لا يُحذفان منفردين، وحساب تستخدمه أصول مسجلة لا يُحذف،
+        // وحذف الفئة يحذف حسابي إهلاكها معها ما لم يكن لهما أثر محاسبي (قيود أو أصول)
+        if (FixedAssetAccounts.IsLinked(entity))
+            throw new ConflictException(Messages.AccountLinkedToFixedAssetCategory);
+        if (await Db.Set<FixedAsset>().AnyAsync(f => f.AssetAccountId == entity.Id || f.AccumulatedDepreciationAccountId == entity.Id
+                || f.DepreciationExpenseAccountId == entity.Id, ct))
+            throw new ConflictException(Messages.AccountUsedByFixedAsset);
+        if (await FixedAssetAccounts.DroppablePairAsync(Db, entity, ct) is { Count: > 0 } pair) Db.RemoveRange(pair);
         // حساب عميل/مورد/بنك بلا حركات (لا قيود — فُحصت أعلاه — ولا مستندات أو سجلات تشير إليه أو إلى كيانه):
         // يُحذف مع كيانه في المعاملة نفسها، فلا يبقى كيان بلا حساب ولا حساب بلا كيان
         if (await LinkedPartyAccounts.OwnerOfAsync(Db, entity, entity.Code, ct) is { } owner)
@@ -420,6 +501,15 @@ public class AccountService : CrudService<Account, AccountDto, CreateAccountDto,
             .Where(p => p.PropertyType == typeof(string) && p.Name.EndsWith("AccountCode", StringComparison.Ordinal))
             .Any(p => (string?)p.GetValue(settings) == code);
     }
+
+    public Task<FixedAssetAccountsReportDto> FixedAssetAccountsReportAsync(CancellationToken ct = default)
+        => FixedAssetAccounts.ReportAsync(Db, this, ct);
+
+    public Task<FixedAssetAccountsReportDto> EnsureFixedAssetAccountsAsync(CancellationToken ct = default)
+        => new TransactionRunner(Db).RunAsync(token => FixedAssetAccounts.EnsureAllAsync(Db, this, token), ct);
+
+    public Task<FixedAssetAccountsReportDto> LinkFixedAssetAccountsAsync(LinkFixedAssetAccountsRequest request, CancellationToken ct = default)
+        => new TransactionRunner(Db).RunAsync(token => FixedAssetAccounts.LinkAsync(Db, this, request, token), ct);
 
     public async Task<(Guid Id, string Code)> CreateLinkedChildAccountAsync(string parentCode, LinkedEntityType type, Guid entityId,
         string nameAr, string nameEn, CancellationToken ct = default)

@@ -41,6 +41,19 @@ public class AccountsController : CrudController<AccountDto, CreateAccountDto, U
     [HttpPost("reference-integrity/run"), RequireScreen("accounts", ScreenAction.Edit)]
     public async Task<IActionResult> RunReferenceIntegrity(CancellationToken ct) => Success(await _integrity.RunAsync(ct));
 
+    /// <summary>فحص حسابات فئات الأصول الثابتة (تحت 121) وحسابي إهلاك كل منها، والحسابات القابلة للربط اليدوي. لا يغيّر شيئاً.</summary>
+    [HttpGet("fixed-asset-accounts")]
+    public async Task<IActionResult> FixedAssetAccounts(CancellationToken ct) => Success(await _accounts.FixedAssetAccountsReportAsync(ct));
+
+    /// <summary>ينشئ حسابي الإهلاك الناقصين لكل فئة أصل قائمة دون تكرار، ولا يمس الأرصدة أو القيود.</summary>
+    [HttpPost("fixed-asset-accounts"), RequireScreen("accounts", ScreenAction.Edit)]
+    public async Task<IActionResult> EnsureFixedAssetAccounts(CancellationToken ct) => Success(await _accounts.EnsureFixedAssetAccountsAsync(ct));
+
+    /// <summary>يربط حساباً يدوياً قائماً تحت مجمع الإهلاك و/أو مصروف الإهلاك بفئة أصل (اسمه يتبع الفئة بعدها).</summary>
+    [HttpPost("fixed-asset-accounts/link"), RequireScreen("accounts", ScreenAction.Edit)]
+    public async Task<IActionResult> LinkFixedAssetAccounts([FromBody] LinkFixedAssetAccountsRequest request, CancellationToken ct)
+        => Success(await _accounts.LinkFixedAssetAccountsAsync(request, ct));
+
     [HttpGet("tree")]
     public async Task<IActionResult> Tree(CancellationToken ct) => Success(await _accounts.GetTreeAsync(ct));
 

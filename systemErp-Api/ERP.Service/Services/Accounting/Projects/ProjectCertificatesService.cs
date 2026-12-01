@@ -33,7 +33,8 @@ public sealed partial class ProjectService
             if (await _db.Set<ProgressCertificate>().AnyAsync(c => c.ProjectId == id &&
                 (c.Status == ProjectCertificateStatuses.Draft || c.Status == ProjectCertificateStatuses.Submitted || c.Status == ProjectCertificateStatuses.UnderReview || c.Status == ProjectCertificateStatuses.Returned), token))
                 throw new ConflictException("This project already has an open certificate.");
-            var settings = await CurrentSettingsAsync(id, token);
+            // مشروع سابق للتأسيس الآلي: يُنشأ إعداده الافتراضي وحساباته الآن
+            var settings = await EnsureDefaultSettingsAsync(project, token);
             var cert = new ProgressCertificate
             {
                 ProjectId = id, SequenceNumber = (await _db.Set<ProgressCertificate>().Where(c => c.ProjectId == id).Select(c => (int?)c.SequenceNumber).MaxAsync(token) ?? 0) + 1,
@@ -141,9 +142,6 @@ public sealed partial class ProjectService
         cert.VatRate = cert.TaxableAmount == 0 ? 0 : Round(cert.VatAmount / cert.TaxableAmount * 100m);
     }
 
-    private async Task<ProjectFinancialSettings> CurrentSettingsAsync(Guid projectId, CancellationToken ct)
-        => await _db.Set<ProjectFinancialSettings>().Include(s => s.DeductionRules).Where(s => s.ProjectId == projectId).OrderByDescending(s => s.VersionNumber).FirstOrDefaultAsync(ct)
-           ?? throw new ValidationFailedException("Configure project financial settings before creating certificates.");
     private async Task<ProjectFinancialSettings> SettingsVersionAsync(Guid projectId, int version, CancellationToken ct)
         => await _db.Set<ProjectFinancialSettings>().Include(s => s.DeductionRules).FirstOrDefaultAsync(s => s.ProjectId == projectId && s.VersionNumber == version, ct)
            ?? throw new ConflictException("The financial settings version used by this certificate is unavailable.");

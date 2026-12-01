@@ -2351,6 +2351,7 @@
   <data name="LinkedAccountCodeOutsideGroup" xml:space="preserve"><value>رمز الحساب {0} يجب أن يبدأ برمز حساب قائم داخل مجموعة {1} (غير مرتبط بعميل/مورد/بنك آخر).</value></data>
   <data name="CostCenterCodesExhausted" xml:space="preserve"><value>امتلأت أرقام المراكز المتاحة تحت المركز ({0}).</value></data>
   <data name="AccountLinkedToFixedAsset" xml:space="preserve"><value>الحساب مخصص لأصل ثابت؛ يُحذف مع الأصل من شاشة الأصول الثابتة.</value></data>
+  <data name="AccountLinkedToProject" xml:space="preserve"><value>الحساب مخصص لمشروع ويُنشأ معه آلياً؛ لا يُحذف منفرداً (المشروع يُلغى ولا يُحذف).</value></data>
   <data name="CannotDeleteFixedAssetWithEntries" xml:space="preserve"><value>لا يمكن حذف الأصل لأن له أثراً في الدفاتر (قيد اقتناء أو إهلاك أو استبعاد أو قيود على حساباته). استبعد الأصل بدلاً من حذفه.</value></data>
   <data name="LabelBranch" xml:space="preserve"><value>الفرع</value></data>
   <data name="BranchCodeInUse" xml:space="preserve"><value>كود الفرع مستخدم مسبقاً.</value></data>
@@ -2629,4 +2630,19 @@
   <data name="PaymentMethodChoiceRequired" xml:space="preserve"><value>يرجى اختيار طريقة الدفع قبل حفظ المستند</value></data>
   <data name="ItemRequiredBeforeQuantity" xml:space="preserve"><value>يرجى اختيار الصنف أولاً قبل إدخال الكمية</value></data>
   <data name="InvoiceAlreadyDelivered" xml:space="preserve"><value>لا يمكن إنشاء بيان تسليم، لأن الفاتورة مسلّمة مسبقاً</value></data>
+  <data name="FixedAssetCategoryAccountInvalid" xml:space="preserve"><value>الحساب {0} لا يصلح حساباً لأصل ثابت: يجب أن يكون حساب حركة (فرعياً) من نوع الأصول تحت الأصول الثابتة المادية.</value></data>
+  <data name="CannotChangeAssetAccountAfterEntries" xml:space="preserve"><value>لا يمكن تغيير حساب الأصل بعد ترحيل قيد اقتنائه أو إهلاكه.</value></data>
+  <data name="FixedAssetCategoryHasHistory" xml:space="preserve"><value>لا يمكن تنفيذ العملية: حسابا إهلاك فئة الأصل {0} عليهما قيود أو تستخدمهما أصول مسجلة.</value></data>
+  <data name="AccountLinkedToFixedAssetCategory" xml:space="preserve"><value>الحساب مرتبط بفئة أصل ثابت (مجمع إهلاكها أو مصروف إهلاكها)؛ لا يُحذف منفرداً ويُحذف مع حساب الفئة فقط.</value></data>
+  <data name="AccountUsedByFixedAsset" xml:space="preserve"><value>لا يمكن تنفيذ العملية لأن الحساب مستخدم في أصول ثابتة مسجلة.</value></data>
+  <data name="FixedAssetPairNameFollowsCategory" xml:space="preserve"><value>اسم هذا الحساب يتبع اسم فئة الأصل {0}؛ عدّل اسم الفئة لتغييره.</value></data>
+  <data name="FixedAssetPairMustStayInGroup" xml:space="preserve"><value>حساب الإهلاك المرتبط بفئة أصل يبقى تحت الحساب {0}.</value></data>
+  <data name="FixedAssetAccountMustStayInGroup" xml:space="preserve"><value>حساب الأصل الثابت لا يُنقل إلا تحت حساب أصول ثابتة آخر (تحت الحساب {0}).</value></data>
+  <data name="FixedAssetLinkNothingSelected" xml:space="preserve"><value>اختر حساب مجمع الإهلاك أو حساب مصروف الإهلاك للربط.</value></data>
+  <data name="FixedAssetCategoryAlreadyLinked" xml:space="preserve"><value>فئة الأصل {0} مرتبطة مسبقاً بالحساب {1} لهذا الدور.</value></data>
+  <data name="FixedAssetLinkOutsideGroup" xml:space="preserve"><value>الحساب {0} ليس حساباً فرعياً تحت الحساب {1}.</value></data>
+  <data name="FixedAssetLinkWrongClassification" xml:space="preserve"><value>تصنيف الحساب {0} لا يناسب هذا الدور: مجمع الإهلاك حساب أصول دائن الطبيعة، ومصروف الإهلاك حساب مصروفات مدين الطبيعة.</value></data>
+  <data name="FixedAssetLinkMustBePosting" xml:space="preserve"><value>الحساب {0} رئيسي أو له حسابات فرعية؛ يُربط حساب الحركة فقط.</value></data>
+  <data name="FixedAssetLinkAlreadyLinked" xml:space="preserve"><value>الحساب {0} مرتبط مسبقاً بكيان أو بأصل أو بفئة أصل أخرى.</value></data>
+  <data name="FixedAssetLinkUsedByOtherAsset" xml:space="preserve"><value>الحساب {0} مستخدم لأصول مسجلة على فئة أخرى؛ لا يُربط بهذه الفئة.</value></data>
 </root>

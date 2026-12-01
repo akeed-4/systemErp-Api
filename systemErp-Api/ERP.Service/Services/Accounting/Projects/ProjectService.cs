@@ -1,5 +1,6 @@
 using DevExtreme.AspNet.Data;
 using DevExtreme.AspNet.Data.ResponseModel;
+using ERP.Core.Contracts.Accounting;
 using ERP.Core.Contracts.Accounting.Projects;
 using ERP.Core.Contracts.Shared;
 using ERP.Core.DTOs.Accounting.Projects;
@@ -27,11 +28,12 @@ public sealed partial class ProjectService : IProjectService
     private readonly ICurrentUser _user;
     private readonly IPermissionService _permissions;
     private readonly IAuditService _audit;
+    private readonly IAccountService _accounts;
 
     public ProjectService(ErpDbContext db, INumberSequenceService numbers, ITransactionRunner tx, ICurrentUser user,
-        IPermissionService permissions, IAuditService audit)
+        IPermissionService permissions, IAuditService audit, IAccountService accounts)
     {
-        _db = db; _numbers = numbers; _tx = tx; _user = user; _permissions = permissions; _audit = audit;
+        _db = db; _numbers = numbers; _tx = tx; _user = user; _permissions = permissions; _audit = audit; _accounts = accounts;
     }
 
     private string? UserName => _user.Name ?? _user.Email;
@@ -111,6 +113,8 @@ public sealed partial class ProjectService : IProjectService
             };
             _db.Add(project);
             await _db.SaveChangesAsync(token);
+            // حسابات المشروع وإعداده المالي الأول آلياً في معاملة التأسيس نفسها: لا مشروع بلا حسابات
+            await EnsureDefaultSettingsAsync(project, token);
             return await GetAsync(project.Id, token);
         }, ct);
 
@@ -130,6 +134,7 @@ public sealed partial class ProjectService : IProjectService
             project.EndDate = DateOnly(dto.EndDate); project.DeliveryDate = DateOnly(dto.DeliveryDate); project.ContractValue = dto.ContractValue;
             project.CurrencyCode = dto.CurrencyCode.Trim().ToUpperInvariant(); project.CostCenterId = dto.CostCenterId;
             project.AssignedToUserId = dto.AssignedToUserId; project.Notes = Clean(dto.Notes); project.Version = Guid.NewGuid();
+            await RenameProjectAccountsAsync(project, token);
             await _db.SaveChangesAsync(token);
             return await GetAsync(id, token);
         }, ct);
@@ -223,6 +228,11 @@ public sealed partial class ProjectService : IProjectService
             if (dto.DeductionRules.Select(r => r.Type).Distinct(StringComparer.Ordinal).Count() != dto.DeductionRules.Count
                 || dto.DeductionRules.Any(r => !ProjectDeductionTypes.All.Contains(r.Type, StringComparer.Ordinal)))
                 throw new ValidationFailedException("Deduction types must be unique and supported.");
+            // الحسابات آلية: الحقل الفارغ يأخذ حساب المشروع المُنشأ له (أو حساب العميل/العقود)، والمحدد صراحةً يبقى كما هو
+            var auto = await EnsureProjectAccountsAsync(project, token);
+            dto.CustomerAccountId ??= auto.Customer; dto.RevenueAccountId ??= auto.Revenue;
+            dto.AdvanceAccountId ??= auto.Advance; dto.AdvanceRecoveryAccountId ??= auto.Advance;
+            foreach (var r in dto.DeductionRules) r.AccountId ??= DeductionAccount(r.Type, auto);
             foreach (var accountId in new[] { dto.CustomerAccountId, dto.RevenueAccountId, dto.AdvanceAccountId, dto.AdvanceRecoveryAccountId }
                          .Concat(dto.DeductionRules.Select(r => r.AccountId)).Where(x => x.HasValue).Select(x => x!.Value).Distinct())
                 await EnsurePostingAccountAsync(accountId, token);

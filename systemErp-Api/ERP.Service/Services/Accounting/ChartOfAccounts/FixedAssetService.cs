@@ -14,8 +14,12 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     private Guid? _warehouseFilter;
     private readonly IAccountService _accounts;
     private Guid? _previousCostCenterId;
-    /// <summary>عند الإنشاء: لم يُحدَّد حساب مجمع الإهلاك/مصروفه، فيُنشأ للأصل حساب مخصص تحت الحساب الافتراضي.</summary>
-    private bool _dedicateAccumulated, _dedicateExpense;
+    /// <summary>
+    /// حسابا الإهلاك من فئة الأصل (FixedAssetAccounts): الأصل الجديد بلا حسابين محددين، أو تغيّرت فئته وبقي حساباه كما هما.
+    /// الحساب العام (122/523) احتياطي إن كان مستخدماً مباشرة فلا تُنشأ تحته فروع.
+    /// </summary>
+    private bool _categoryAccumulated, _categoryExpense;
+    private Guid _generalAccumulated, _generalExpense;
     private List<Account> _accountsToDelete = new();
 
     public FixedAssetService(ErpDbContext db, IAuditService audit, IAccountingPostingService posting, IAccountService accounts) : base(db)
@@ -84,25 +88,35 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
             if (status != "active") throw new ValidationFailedException(Messages.WarehouseInactive);
         }
 
-        // بلا حسابات محددة: حسابات الأصول الثابتة المادية ومجمع الإهلاك ومصروف الإهلاك الافتراضية في الشجرة.
-        var noExpenseAccount = dto.DepreciationExpenseAccountId is null || dto.DepreciationExpenseAccountId == Guid.Empty;
-        _dedicateAccumulated = existing == null && dto.AccumulatedDepreciationAccountId == Guid.Empty;
-        _dedicateExpense = existing == null && noExpenseAccount;
-        if (dto.AssetAccountId == Guid.Empty || dto.AccumulatedDepreciationAccountId == Guid.Empty || noExpenseAccount)
-        {
-            var defaults = new[] { DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense };
-            await DefaultAccounts.EnsureAsync(Db, ct, defaults);
-            // حسابات النظام برموزها الحالية (المربوطة بمعرّفها)، مفهرسة برمزها الافتراضي
-            var current = await SystemAccounts.CodesAsync(Db, ct, defaults);
-            var byCode = await Db.Set<Account>().Where(a => current.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
-            var ids = defaults.Zip(current).ToDictionary(x => x.First, x => byCode[x.Second]);
-            if (dto.AssetAccountId == Guid.Empty) dto.AssetAccountId = ids[DefaultAccounts.FixedAssets];
-            if (dto.AccumulatedDepreciationAccountId == Guid.Empty) dto.AccumulatedDepreciationAccountId = ids[DefaultAccounts.AccumulatedDepreciation];
-            if (noExpenseAccount) dto.DepreciationExpenseAccountId = ids[DefaultAccounts.DepreciationExpense];
-        }
+        // حسابات النظام: الأصول الثابتة المادية ومجمع الإهلاك ومصروف الإهلاك (تُنشأ إن نقصت)، برموزها الحالية المربوطة بمعرّفها
+        var defaults = new[] { DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense };
+        await DefaultAccounts.EnsureAsync(Db, ct, defaults);
+        var current = await SystemAccounts.CodesAsync(Db, ct, defaults);
+        var byCode = await Db.Set<Account>().Where(a => current.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+        var ids = defaults.Zip(current).ToDictionary(x => x.First, x => byCode[x.Second]);
+        (_generalAccumulated, _generalExpense) = (ids[DefaultAccounts.AccumulatedDepreciation], ids[DefaultAccounts.DepreciationExpense]);
 
-        if (!await Db.Set<Account>().AnyAsync(a => a.Id == dto.AssetAccountId, ct))
-            throw new ValidationFailedException(Messages.AssetAccountNotFound);
+        // حساب الأصل (فئته): المرسَل، أو الحالي عند التعديل، أو الأصول الثابتة المادية للأصل الجديد إن بقيت حساب حركة
+        if (dto.AssetAccountId == Guid.Empty) dto.AssetAccountId = existing?.AssetAccountId ?? ids[DefaultAccounts.FixedAssets];
+        var categoryChanged = existing == null || dto.AssetAccountId != existing.AssetAccountId;
+        var noExpenseAccount = dto.DepreciationExpenseAccountId is null || dto.DepreciationExpenseAccountId == Guid.Empty;
+        _categoryAccumulated = categoryChanged && (dto.AccumulatedDepreciationAccountId == Guid.Empty || dto.AccumulatedDepreciationAccountId == existing?.AccumulatedDepreciationAccountId);
+        // الأصل القديم بلا حساب مصروف إهلاك يأخذ مصروف إهلاك فئته عند تعديله
+        _categoryExpense = (categoryChanged && (noExpenseAccount || dto.DepreciationExpenseAccountId == existing?.DepreciationExpenseAccountId))
+            || (noExpenseAccount && existing is { DepreciationExpenseAccountId: null });
+        if (dto.AccumulatedDepreciationAccountId == Guid.Empty) dto.AccumulatedDepreciationAccountId = existing?.AccumulatedDepreciationAccountId ?? _generalAccumulated;
+        if (noExpenseAccount) dto.DepreciationExpenseAccountId = existing?.DepreciationExpenseAccountId ?? _generalExpense;
+
+        var assetAccount = await Db.Set<Account>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == dto.AssetAccountId, ct)
+            ?? throw new ValidationFailedException(Messages.AssetAccountNotFound);
+        if (categoryChanged)
+        {
+            // فئة جديدة: حساب حركة تحت الأصول الثابتة المادية. أصل له قيد اقتناء أو إهلاك مرحَّل لا تتغير فئته (رصيده على حسابها)
+            if (!await FixedAssetAccounts.IsAssetAccountAsync(Db, assetAccount, ct))
+                throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryAccountInvalid, assetAccount.Code));
+            if (existing != null && (existing.AcquisitionJournalEntryId != null || await Db.Set<FixedAssetDepreciation>().AnyAsync(d => d.FixedAssetId == existing.Id, ct)))
+                throw new ConflictException(Messages.CannotChangeAssetAccountAfterEntries);
+        }
         if (!await Db.Set<Account>().AnyAsync(a => a.Id == dto.AccumulatedDepreciationAccountId, ct))
             throw new ValidationFailedException(Messages.AccumulatedDepreciationAccountNotFound);
         if (!await Db.Set<Account>().AnyAsync(a => a.Id == dto.DepreciationExpenseAccountId, ct))
@@ -117,7 +131,7 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     /// </summary>
     protected override async Task OnCreatingAsync(FixedAsset e, CreateFixedAssetDto dto, CancellationToken ct)
     {
-        await CreateDedicatedAccountsAsync(e, ct);
+        await ResolveCategoryAccountsAsync(e, ct);
         if (AccountRef.Of(dto.AcquisitionAccountCode, dto.AcquisitionAccountId) is not { } funding) return;
         var ids = new[] { e.AssetAccountId, e.AccumulatedDepreciationAccountId };
         var codes = await Db.Set<Account>().AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Code, ct);
@@ -137,29 +151,23 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     }
 
     /// <summary>
-    /// حسابا الأصل المخصصان: مجمع إهلاكه تحت مجمع الإهلاك (122) ومصروف إهلاكه تحت مصروف الإهلاك (523)، مرتبطان بمعرّف الأصل،
-    /// ويُحفظ معرّفاهما على الأصل. حساب حدّده الطلب صراحةً يُستخدم كما هو. داخل معاملة الأصل فلا يبقى حساب بلا أصل.
+    /// حسابا إهلاك الأصل من فئته: مجمع إهلاك الفئة ومصروف إهلاكها المشتركان، يُنشأ الناقص منهما دون تكرار (FixedAssetAccounts.EnsureAsync)
+    /// ويُحفظ معرّفاهما على الأصل. حساب حدّده الطلب صراحةً يُستخدم كما هو. داخل معاملة الأصل.
     /// </summary>
     /// <remarks>
-    /// المحرك يرفض الترحيل على حساب له فروع: إن كان الحساب الافتراضي مستخدماً مباشرة (أصول قديمة عليه أو قيود أو إعداد)
-    /// يبقى الأصل الجديد عليه كما كان، فلا يتعطل إهلاك الأصول القائمة ولا قيودها.
+    /// المحرك يرفض الترحيل على حساب له فروع: إن كان مجمع الإهلاك أو مصروفه مستخدماً مباشرة (أصول قديمة عليه أو قيود أو إعداد)
+    /// يبقى الأصل عليه كما كان، فلا يتعطل إهلاك الأصول القائمة ولا قيودها.
     /// </remarks>
-    private async Task CreateDedicatedAccountsAsync(FixedAsset e, CancellationToken ct)
+    private async Task ResolveCategoryAccountsAsync(FixedAsset e, CancellationToken ct)
     {
-        if (_dedicateAccumulated && await _accounts.CanHoldSubAccountsAsync(SystemAccounts.Code(Db, DefaultAccounts.AccumulatedDepreciation), ct))
-        {
-            var (nameAr, nameEn) = AccumulatedNames(e);
-            e.AccumulatedDepreciationAccountId = (await _accounts.CreateLinkedChildAccountAsync(
-                SystemAccounts.Code(Db, DefaultAccounts.AccumulatedDepreciation), LinkedEntityType.FixedAsset, e.Id, nameAr, nameEn, ct)).Id;
-        }
-        if (_dedicateExpense && await _accounts.CanHoldSubAccountsAsync(SystemAccounts.Code(Db, DefaultAccounts.DepreciationExpense), ct))
-        {
-            var (nameAr, nameEn) = ExpenseNames(e);
-            e.DepreciationExpenseAccountId = (await _accounts.CreateLinkedChildAccountAsync(
-                SystemAccounts.Code(Db, DefaultAccounts.DepreciationExpense), LinkedEntityType.FixedAsset, e.Id, nameAr, nameEn, ct)).Id;
-        }
+        if (!_categoryAccumulated && !_categoryExpense) return;
+        var category = await Db.Set<Account>().FirstAsync(a => a.Id == e.AssetAccountId, ct);
+        var (accumulated, expense) = await FixedAssetAccounts.EnsureAsync(Db, _accounts, category, ct);
+        if (_categoryAccumulated) e.AccumulatedDepreciationAccountId = accumulated ?? _generalAccumulated;
+        if (_categoryExpense) e.DepreciationExpenseAccountId = expense ?? _generalExpense;
     }
 
+    /// <summary>أسماء حسابات الأصول القديمة المخصصة لكل أصل (<see cref="LinkedEntityType.FixedAsset"/>): لم تعد تُنشأ، وتبقى تتبع اسم أصلها.</summary>
     private static (string Ar, string En) AccumulatedNames(FixedAsset e)
         => ($"مجمع إهلاك {e.NameAr} ({e.AssetCode})", $"Accumulated Depreciation - {EnglishName(e)} ({e.AssetCode})");
 
@@ -173,7 +181,8 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
     /// </summary>
     protected override async Task OnUpdatingAsync(FixedAsset e, UpdateFixedAssetDto dto, CancellationToken ct)
     {
-        // الدور من نوع الحساب: المصروف = مصروف الإهلاك، وغيره = مجمع الإهلاك (يعيد الحساب المخصص لأصل فُرِّغ حقله أيضاً)
+        await ResolveCategoryAccountsAsync(e, ct);
+        // حسابات الأصل القديمة المخصصة له تبقى عليه. الدور من نوع الحساب: المصروف = مصروف الإهلاك، وغيره = مجمع الإهلاك (يعيد الحساب المخصص لأصل فُرِّغ حقله أيضاً)
         var dedicated = await DedicatedAccountsQuery(e.Id).ToListAsync(ct);
         if (dedicated.FirstOrDefault(a => a.Type != AccountCategory.Expense) is { } accumulated)
         {

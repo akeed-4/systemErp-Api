@@ -29,13 +29,13 @@ public sealed partial class ProjectService
         var penalty = settings.ContractAccountRef(nameof(AccountingSettings.ContractPenaltiesExpenseAccountCode));
         var other = settings.ContractAccountRef(nameof(AccountingSettings.ContractOtherDeductionsAccountCode));
 
-        var label = $"{project.Name} ({project.ProjectNumber})";
+        var (label, labelEn) = AccountLabels(project);
         var revenue = await DedicatedAccountAsync(project, settings.SalesRevenue(), AccountCategory.Revenue,
-            $"إيرادات مشروع {label}", $"Project Revenue - {label}", ct);
+            $"إيرادات مشروع {label}", $"Project Revenue - {labelEn}", ct);
         var advance = await DedicatedAccountAsync(project, advanceRole.Code, AccountCategory.Liability,
-            $"دفعات مقدمة مشروع {label}", $"Project Advances - {label}", ct);
+            $"دفعات مقدمة مشروع {label}", $"Project Advances - {labelEn}", ct);
         var retention = await DedicatedAccountAsync(project, retentionRole.Code, AccountCategory.Asset,
-            $"محتجزات مشروع {label}", $"Project Retentions - {label}", ct);
+            $"محتجزات مشروع {label}", $"Project Retentions - {labelEn}", ct);
 
         var customer = await _db.Set<Customer>().AsNoTracking().Where(c => c.Id == project.CustomerId)
             .Select(c => new { c.AccountId, c.AccountCode }).FirstOrDefaultAsync(ct);
@@ -65,20 +65,25 @@ public sealed partial class ProjectService
     /// <summary>إعادة تسمية حسابات المشروع بعد تغيير اسمه (الأرقام لا تتغير).</summary>
     private async Task RenameProjectAccountsAsync(Project project, CancellationToken ct)
     {
-        var label = $"{project.Name} ({project.ProjectNumber})";
+        var (label, labelEn) = AccountLabels(project);
         var accounts = await _db.Set<Account>()
             .Where(a => a.LinkedEntityType == LinkedEntityType.Project && a.LinkedEntityId == project.Id).ToListAsync(ct);
         foreach (var a in accounts)
         {
             (a.NameAr, a.NameEn) = a.Type switch
             {
-                AccountCategory.Revenue => ($"إيرادات مشروع {label}", $"Project Revenue - {label}"),
-                AccountCategory.Liability => ($"دفعات مقدمة مشروع {label}", $"Project Advances - {label}"),
-                AccountCategory.Asset => ($"محتجزات مشروع {label}", $"Project Retentions - {label}"),
+                AccountCategory.Revenue => ($"إيرادات مشروع {label}", $"Project Revenue - {labelEn}"),
+                AccountCategory.Liability => ($"دفعات مقدمة مشروع {label}", $"Project Advances - {labelEn}"),
+                AccountCategory.Asset => ($"محتجزات مشروع {label}", $"Project Retentions - {labelEn}"),
                 _ => (a.NameAr, a.NameEn),
             };
         }
     }
+
+    /// <summary>الاسم العربي للحسابات العربية، والإنجليزي (أو العربي عند غيابه) للإنجليزية.</summary>
+    private static (string Ar, string En) AccountLabels(Project project)
+        => ($"{project.Name} ({project.ProjectNumber})",
+            $"{(string.IsNullOrWhiteSpace(project.NameEn) ? project.Name : project.NameEn)} ({project.ProjectNumber})");
 
     /// <summary>
     /// الإعداد الافتراضي (الإصدار 1) لمشروع بلا إعدادات ولا شاشة لها: ضريبة 15٪، مراجعة واعتماد المستخلص، الدفعات المقدمة مسموحة،

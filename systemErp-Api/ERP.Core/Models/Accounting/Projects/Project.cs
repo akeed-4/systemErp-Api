@@ -56,7 +56,10 @@ public class Project : BaseEntity, IScopedRecord
     public Guid? CreatedByUserId { get; set; }
     public Guid? AssignedToUserId { get; set; }
     public string ProjectNumber { get; set; } = string.Empty;
+    /// <summary>الاسم العربي (الأساسي والمطلوب).</summary>
     public string Name { get; set; } = string.Empty;
+    /// <summary>الاسم الإنجليزي اختياري؛ عند غيابه تعرض الواجهة الاسم العربي وتُسمّى الحسابات الإنجليزية به.</summary>
+    public string? NameEn { get; set; }
     public string? Description { get; set; }
     public Guid CustomerId { get; set; }
     public string CustomerName { get; set; } = string.Empty;

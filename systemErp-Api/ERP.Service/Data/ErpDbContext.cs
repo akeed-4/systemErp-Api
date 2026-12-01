@@ -1379,6 +1379,7 @@ public class ErpDbContext : DbContext
         {
             e.Property(x => x.ProjectNumber).HasMaxLength(50).IsRequired();
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.NameEn).HasMaxLength(200);
             e.Property(x => x.Description).HasMaxLength(2000);
             e.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
             e.Property(x => x.CustomerVatNumber).HasMaxLength(50);

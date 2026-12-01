@@ -5,6 +5,7 @@ namespace ERP.Core.DTOs.Accounting.Projects;
 public sealed class SaveProjectDto
 {
     public string Name { get; set; } = string.Empty;
+    public string? NameEn { get; set; }
     public string? Description { get; set; }
     public Guid CustomerId { get; set; }
     public string? ContractNumber { get; set; }
@@ -29,6 +30,7 @@ public class ProjectListRowDto
     public Guid Id { get; set; }
     public string ProjectNumber { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    public string? NameEn { get; set; }
     public Guid CustomerId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public string? ContractNumber { get; set; }

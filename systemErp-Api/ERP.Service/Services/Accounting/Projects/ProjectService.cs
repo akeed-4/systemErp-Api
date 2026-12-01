@@ -66,7 +66,7 @@ public sealed partial class ProjectService : IProjectService
             var collected = collectedByProject.GetValueOrDefault(p.Id);
             return new ProjectListRowDto
             {
-                Id = p.Id, ProjectNumber = p.ProjectNumber, Name = p.Name, CustomerId = p.CustomerId, CustomerName = p.CustomerName,
+                Id = p.Id, ProjectNumber = p.ProjectNumber, Name = p.Name, NameEn = p.NameEn, CustomerId = p.CustomerId, CustomerName = p.CustomerName,
                 ContractNumber = p.ContractNumber, ContractValue = p.ContractValue, CurrencyCode = p.CurrencyCode, CertifiedWorkValue = work,
                 ApprovedCertificates = certified.GetValueOrDefault(p.Id)?.Count ?? 0, InvoicedAmount = invoiceTotal,
                 CollectedAmount = collected, CollectionBalance = Math.Max(0, invoiceTotal - collected),
@@ -83,7 +83,7 @@ public sealed partial class ProjectService : IProjectService
         var row = (await LoadSingleRowAsync(p, ct));
         return new ProjectDto
         {
-            Id = row.Id, ProjectNumber = row.ProjectNumber, Name = row.Name, CustomerId = row.CustomerId, CustomerName = row.CustomerName,
+            Id = row.Id, ProjectNumber = row.ProjectNumber, Name = row.Name, NameEn = p.NameEn, CustomerId = row.CustomerId, CustomerName = row.CustomerName,
             ContractNumber = row.ContractNumber, ContractValue = row.ContractValue, CertifiedWorkValue = row.CertifiedWorkValue,
             ApprovedCertificates = row.ApprovedCertificates, InvoicedAmount = row.InvoicedAmount, CollectedAmount = row.CollectedAmount,
             CollectionBalance = row.CollectionBalance, CompletionPercent = row.CompletionPercent, Status = row.Status,
@@ -106,7 +106,7 @@ public sealed partial class ProjectService : IProjectService
                 ProjectNumber = await _numbers.NextAsync(ProjectNumberKey, "PRJ-", token),
                 CreatedByUserId = _user.UserId,
                 AssignedToUserId = dto.AssignedToUserId,
-                Name = dto.Name.Trim(), Description = Clean(dto.Description), CustomerId = customer.Id,
+                Name = dto.Name.Trim(), NameEn = Clean(dto.NameEn), Description = Clean(dto.Description), CustomerId = customer.Id,
                 CustomerName = customer.NameAr, CustomerVatNumber = customer.VatNumber,
                 ContractNumber = Clean(dto.ContractNumber), PurchaseOrderNumber = Clean(dto.PurchaseOrderNumber),
                 AgreementId = dto.AgreementId, ContractDate = DateOnly(dto.ContractDate), StartDate = DateOnly(dto.StartDate),
@@ -130,7 +130,7 @@ public sealed partial class ProjectService : IProjectService
             if (dto.Version.HasValue && dto.Version != project.Version) throw new ConflictException("The project was changed by another user. Reload and retry.");
             await ValidateProjectAsync(dto, id, token);
             var customer = await _db.Set<Customer>().AsNoTracking().FirstAsync(c => c.Id == dto.CustomerId, token);
-            project.Name = dto.Name.Trim(); project.Description = Clean(dto.Description); project.CustomerId = customer.Id;
+            project.Name = dto.Name.Trim(); project.NameEn = Clean(dto.NameEn); project.Description = Clean(dto.Description); project.CustomerId = customer.Id;
             project.CustomerName = customer.NameAr; project.CustomerVatNumber = customer.VatNumber;
             project.ContractNumber = Clean(dto.ContractNumber); project.PurchaseOrderNumber = Clean(dto.PurchaseOrderNumber);
             project.AgreementId = dto.AgreementId; project.ContractDate = DateOnly(dto.ContractDate); project.StartDate = DateOnly(dto.StartDate);
@@ -277,6 +277,7 @@ public sealed partial class ProjectService : IProjectService
     private async Task ValidateProjectAsync(SaveProjectDto dto, Guid? excludeId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(dto.Name) || dto.Name.Trim().Length > 200) throw new ValidationFailedException("Project name is required and must be at most 200 characters.");
+        if (dto.NameEn?.Trim().Length > 200) throw new ValidationFailedException("Project English name must be at most 200 characters.");
         if (dto.CustomerId == Guid.Empty || !await _db.Set<Customer>().AnyAsync(c => c.Id == dto.CustomerId && c.Status == "active", ct))
             throw new ValidationFailedException("Select an active customer.");
         if (dto.ContractValue < 0) throw new ValidationFailedException("Contract value cannot be negative.");
@@ -337,7 +338,7 @@ public sealed partial class ProjectService : IProjectService
         var work = certs.Sum(c => c.CurrentWorkValue);
         return new ProjectListRowDto
         {
-            Id = p.Id, ProjectNumber = p.ProjectNumber, Name = p.Name, CustomerId = p.CustomerId, CustomerName = p.CustomerName,
+            Id = p.Id, ProjectNumber = p.ProjectNumber, Name = p.Name, NameEn = p.NameEn, CustomerId = p.CustomerId, CustomerName = p.CustomerName,
             ContractNumber = p.ContractNumber, ContractValue = p.ContractValue, CurrencyCode = p.CurrencyCode, CertifiedWorkValue = work, ApprovedCertificates = certs.Count,
             InvoicedAmount = invoiceTotal, CollectedAmount = collected, CollectionBalance = Math.Max(0, invoiceTotal - collected),
             CompletionPercent = p.ContractValue > 0 ? Math.Min(100m, work / p.ContractValue * 100m) : 0m, Status = p.Status,

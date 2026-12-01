@@ -31,6 +31,17 @@ public class FixedAssetsController : CrudController<FixedAssetDto, CreateFixedAs
         [FromQuery] string? period, [FromQuery] PaginationParams query, CancellationToken ct)
         => Success(await _depreciation.ListAsync(fixedAssetId, costCenterId, warehouseId, period, query, ct));
 
+    /// <summary>تقرير استهلاك الأصول الثابتة لفترة محددة أو لكامل عمر الأصول.</summary>
+    [HttpGet("consumption-report")]
+    public async Task<IActionResult> ConsumptionReport([FromQuery] DateTime? from, [FromQuery] DateTime? to,
+        [FromQuery] bool hideZero, CancellationToken ct)
+        => Success(await _assets.ConsumptionReportAsync(new FixedAssetConsumptionRequestDto
+        {
+            From = from,
+            To = to,
+            HideZero = hideZero
+        }, ct));
+
     /// <summary>معاينة إهلاك الفترة: مبلغ وحالة كل أصل دون إنشاء قيد.</summary>
     [HttpPost("depreciation/preview"), RequireScreen("accounts", ScreenAction.View)]
     public async Task<IActionResult> PreviewDepreciation([FromBody] DepreciationRunRequestDto request, CancellationToken ct)

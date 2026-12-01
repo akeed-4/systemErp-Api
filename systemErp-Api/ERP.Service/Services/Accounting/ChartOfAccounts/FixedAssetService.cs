@@ -36,6 +36,150 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
         return ListAsync(p, ct);
     }
 
+    public async Task<FixedAssetConsumptionReportDto> ConsumptionReportAsync(FixedAssetConsumptionRequestDto request, CancellationToken ct = default)
+    {
+        var from = request.From?.Date;
+        var to = request.To?.Date;
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+            throw new ValidationFailedException("تاريخ البداية أكبر من تاريخ النهاية");
+
+        var assets = await Db.Set<FixedAsset>().AsNoTracking()
+            .OrderBy(a => a.AssetCode)
+            .ToListAsync(ct);
+        var assetIds = assets.Select(a => a.Id).ToList();
+        var records = await Db.Set<FixedAssetDepreciation>().AsNoTracking()
+            .Where(d => assetIds.Contains(d.FixedAssetId))
+            .ToListAsync(ct);
+        var accountIds = assets.Select(a => a.AssetAccountId).Distinct().ToList();
+        var accounts = await Db.Set<Account>().AsNoTracking()
+            .Where(a => accountIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, ct);
+
+        var startPeriod = from.HasValue
+            ? from.Value.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+        var endPeriod = to.HasValue
+            ? to.Value.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+
+        var rows = new List<FixedAssetConsumptionRowDto>();
+        foreach (var asset in assets)
+        {
+            var purchasedInRange = (!from.HasValue || asset.PurchaseDate.Date >= from.Value)
+                && (!to.HasValue || asset.PurchaseDate.Date <= to.Value);
+            var purchasedBeforeRange = from.HasValue && asset.PurchaseDate.Date < from.Value;
+            var disposedInRange = asset.DisposedAt.HasValue
+                && (!from.HasValue || asset.DisposedAt.Value.Date >= from.Value)
+                && (!to.HasValue || asset.DisposedAt.Value.Date <= to.Value);
+            var include = (!to.HasValue || asset.PurchaseDate.Date <= to.Value);
+            if (from.HasValue && asset.DisposedAt.HasValue && asset.DisposedAt.Value.Date < from.Value)
+                include = false;
+            if (!include) continue;
+
+            var assetRecords = records.Where(d => d.FixedAssetId == asset.Id).ToList();
+            var openingAccumulated = startPeriod == null
+                ? 0m
+                : assetRecords.Where(d => string.CompareOrdinal(d.Period, startPeriod) < 0).Sum(d => d.Amount);
+            var periodRecords = assetRecords.Where(d =>
+                (startPeriod == null || string.CompareOrdinal(d.Period, startPeriod) >= 0)
+                && (endPeriod == null || string.CompareOrdinal(d.Period, endPeriod) <= 0)).ToList();
+            var fullPeriodDepreciation = periodRecords
+                .Where(d => asset.PurchaseDate.Date < (from ?? asset.PurchaseDate.Date))
+                .Sum(d => d.Amount);
+            var additionsDepreciation = periodRecords
+                .Where(d => purchasedInRange)
+                .Sum(d => d.Amount);
+            if (!from.HasValue) fullPeriodDepreciation = periodRecords.Sum(d => d.Amount);
+
+            var closingAccumulated = endPeriod == null
+                ? (asset.AccumulatedDepreciation ?? asset.PurchaseCost - asset.CurrentBookValue)
+                : (asset.AccumulatedDepreciation ?? asset.PurchaseCost - asset.CurrentBookValue)
+                    - assetRecords.Where(d => string.CompareOrdinal(d.Period, endPeriod) > 0).Sum(d => d.Amount);
+            closingAccumulated = Math.Round(Math.Max(0m, closingAccumulated), 2);
+
+            var openingCost = purchasedBeforeRange ? asset.PurchaseCost : 0m;
+            var additions = purchasedInRange ? asset.PurchaseCost : 0m;
+            var disposals = disposedInRange ? asset.PurchaseCost : 0m;
+            var disposedBeforeOrAtEnd = asset.DisposedAt.HasValue
+                && (!to.HasValue || asset.DisposedAt.Value.Date <= to.Value);
+            var closingCost = disposedBeforeOrAtEnd
+                ? 0m
+                : openingCost + additions - disposals;
+            if (!from.HasValue)
+            {
+                openingCost = 0m;
+                additions = asset.PurchaseCost;
+                disposals = disposedInRange ? asset.PurchaseCost : 0m;
+                closingCost = disposals == asset.PurchaseCost ? 0m : asset.PurchaseCost;
+            }
+
+            var disposedAccumulated = disposedInRange
+                ? assetRecords.Where(d => endPeriod == null || string.CompareOrdinal(d.Period, endPeriod) <= 0).Sum(d => d.Amount)
+                : 0m;
+            var disposedBookValue = disposedInRange
+                ? Math.Max(0m, asset.PurchaseCost - disposedAccumulated)
+                : 0m;
+
+            accounts.TryGetValue(asset.AssetAccountId, out var account);
+            var row = new FixedAssetConsumptionRowDto
+            {
+                FixedAssetId = asset.Id,
+                AssetCode = asset.AssetCode,
+                AccountCode = account?.Code ?? string.Empty,
+                AccountNameAr = account?.NameAr ?? string.Empty,
+                AccountNameEn = account?.NameEn ?? string.Empty,
+                NameAr = asset.NameAr,
+                NameEn = asset.NameEn,
+                OpeningCost = openingCost,
+                PurchaseDate = asset.PurchaseDate,
+                DepreciationRate = asset.DepreciationRate,
+                Additions = additions,
+                Disposals = disposals,
+                ClosingCost = closingCost,
+                OpeningAccumulatedDepreciation = openingAccumulated,
+                FullPeriodDepreciation = fullPeriodDepreciation,
+                AssetAndAdditionsDepreciation = additionsDepreciation,
+                DisposedAccumulatedDepreciation = disposedAccumulated,
+                DisposedBookValue = disposedBookValue,
+                ClosingAccumulatedDepreciation = closingAccumulated,
+                CurrentBookValue = closingAccumulated >= asset.PurchaseCost ? 0m : asset.PurchaseCost - closingAccumulated
+            };
+            if (disposedInRange) row.CurrentBookValue = 0m;
+
+            var isZero = row.OpeningCost == 0m && row.Additions == 0m && row.Disposals == 0m
+                && row.ClosingCost == 0m && row.OpeningAccumulatedDepreciation == 0m
+                && row.FullPeriodDepreciation == 0m && row.AssetAndAdditionsDepreciation == 0m
+                && row.DisposedAccumulatedDepreciation == 0m && row.DisposedBookValue == 0m
+                && row.ClosingAccumulatedDepreciation == 0m && row.CurrentBookValue == 0m;
+            if (!request.HideZero || !isZero) rows.Add(row);
+        }
+
+        decimal Sum(Func<FixedAssetConsumptionRowDto, decimal> selector) =>
+            rows.Sum(r => selector(r));
+        var totals = new FixedAssetConsumptionTotalsDto
+        {
+            OpeningCost = Sum(r => r.OpeningCost),
+            Additions = Sum(r => r.Additions),
+            Disposals = Sum(r => r.Disposals),
+            ClosingCost = Sum(r => r.ClosingCost),
+            OpeningAccumulatedDepreciation = Sum(r => r.OpeningAccumulatedDepreciation),
+            FullPeriodDepreciation = Sum(r => r.FullPeriodDepreciation),
+            AssetAndAdditionsDepreciation = Sum(r => r.AssetAndAdditionsDepreciation),
+            DisposedAccumulatedDepreciation = Sum(r => r.DisposedAccumulatedDepreciation),
+            DisposedBookValue = Sum(r => r.DisposedBookValue),
+            ClosingAccumulatedDepreciation = Sum(r => r.ClosingAccumulatedDepreciation),
+            CurrentBookValue = Sum(r => r.CurrentBookValue)
+        };
+        return new FixedAssetConsumptionReportDto
+        {
+            From = from,
+            To = to,
+            HideZero = request.HideZero,
+            Rows = rows,
+            Totals = totals
+        };
+    }
+
     protected override IQueryable<FixedAsset> ApplyFilters(IQueryable<FixedAsset> q, PaginationParams p)
     {
         if (_costCenterFilter.HasValue) q = q.Where(a => a.CostCenterId == _costCenterFilter);

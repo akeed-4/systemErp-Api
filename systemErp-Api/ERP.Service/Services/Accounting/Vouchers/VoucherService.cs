@@ -297,6 +297,7 @@ public class VoucherService : IVoucherService
             if (voucher.DepositStatus == "applied") throw new ConflictException("عربون مخصوم من فاتورة بيع؛ لا يُحذف. يُصحَّح بمرتجع الفاتورة.");
             if (voucher.DepositVehicleId.HasValue && voucher.DepositStatus != "open") throw new ConflictException(Messages.DepositNotOpen);
             if (voucher.JournalEntryId.HasValue) await _posting.DeleteEntryAsync(voucher.JournalEntryId.Value, token);
+            await DocumentAttachmentService.RemoveForOwnersAsync(_db, VoucherReceiptAttachmentOwner.Type, new[] { id }, token);
             _db.RemoveRange(voucher.PaymentSplits);
             _db.RemoveRange(voucher.Allocations); // الفواتير الموزَّع عليها تعود بمتبقّيها
             _db.Remove(voucher);

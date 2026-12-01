@@ -340,8 +340,6 @@ public class TailoringOrderService : ITailoringOrderService
             if (o.Status != St.Draft) throw new ConflictException(Messages.TailoringOrderNotDraft);
             var lines = await _db.Set<TailoringOrderLine>().AsNoTracking().Where(l => l.OrderId == id).OrderBy(l => l.SortOrder).ToListAsync(token);
             if (lines.Count == 0) throw new ValidationFailedException(Messages.TailoringOrderNoLines);
-            var noMeasure = lines.FirstOrDefault(l => l.MeasurementVersionId == null);
-            if (noMeasure != null) throw new ValidationFailedException(string.Format(Messages.TailoringOrderMeasurementRequired, noMeasure.SortOrder, noMeasure.GarmentTypeName));
             var noProduct = lines.FirstOrDefault(l => l.ProductId == null);
             if (noProduct != null) throw new ValidationFailedException(string.Format(Messages.TailoringOrderServiceItemRequired, noProduct.GarmentTypeName));
 

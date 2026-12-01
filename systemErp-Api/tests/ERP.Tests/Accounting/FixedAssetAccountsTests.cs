@@ -101,6 +101,36 @@ public class FixedAssetAccountsTests : TestBase
             return account.Id;
         });
 
+    /// <summary>
+    /// منشأة قديمة قبل تأسيس مجموعات الأصول رئيسية: 121 و122 و523 حسابات حركة (الأصل بلا فئة على 121، والإهلاك على الحسابين العامين).
+    /// </summary>
+    private Task<bool> LegacyPostingDefaultsAsync(Client api)
+        => WithDbAsync(api.TenantId, async db =>
+        {
+            foreach (var a in await db.Set<Account>().Where(a => a.Code == "121" || a.Code == "122" || a.Code == "523").ToListAsync())
+                a.IsGroup = false;
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+    [Fact]
+    public async Task The_default_chart_has_the_fixed_asset_groups_ready_for_categories()
+    {
+        var api = await NewTenantAsync();
+        var center = await CenterAsync(api);
+        foreach (var code in new[] { "121", "122", "523" })
+            Assert.True((await ByCodeAsync(api, code))["isGroup"]!.GetValue<bool>());
+        Assert.Equal((0, 0, 0), (await ChildCountAsync(api, "121"), await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
+
+        // أصل بلا فئة يُرفض (121 رئيسي)، وعلى فئة معرّفة يُقبل بحسابيها
+        var missing = await api.Post("/fixedassets", Asset("FA-1", center));
+        Assert.Equal(400, missing.Status);
+        Assert.Contains("121", missing.Body!["message"].S());
+        var furniture = await CategoryAsync(api, "12101", "الأثاث");
+        Assert.Equal(201, (await api.Post("/fixedassets", Asset("FA-1", center, furniture))).Status);
+        Assert.Equal((1, 1), (await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
+    }
+
     [Fact]
     public async Task Creating_a_category_creates_its_two_linked_accounts_and_assets_share_them()
     {
@@ -112,7 +142,7 @@ public class FixedAssetAccountsTests : TestBase
         Assert.Equal(201, created.Status);
         var cars = created.Data!["id"].G();
         Assert.True(created.Data["isDebitNature"]!.GetValue<bool>());
-        Assert.True((await ByCodeAsync(api, "121"))["isGroup"]!.GetValue<bool>()); // أول فئة تجعل 121 رئيسياً
+        Assert.True((await ByCodeAsync(api, "121"))["isGroup"]!.GetValue<bool>()); // 121 رئيسي من التأسيس
 
         var status = StatusOf(await ReportAsync(api), cars);
         var accumulated = await AccountAsync(api, status["accumulated"]!["id"].S());
@@ -147,7 +177,7 @@ public class FixedAssetAccountsTests : TestBase
         Assert.Equal((2, 1), (await ChildCountAsync(api, "122"), await ChildCountAsync(api, "523")));
         Assert.Equal(2, StatusOf(await ReportAsync(api), cars)["assetCount"]!.GetValue<int>());
 
-        // حساب الأصل حساب حركة تحت 121: لا الرئيسي 121 بعد أن صار رئيسياً، ولا مجموعة، ولا حساب خارجها
+        // حساب الأصل حساب حركة تحت 121: لا الرئيسي 121، ولا مجموعة، ولا حساب خارجها
         Assert.Equal(400, (await api.Post("/fixedassets", Asset("FA-3", center))).Status);
         Assert.Equal(400, (await api.Post("/fixedassets", Asset("FA-3", center, (await ByCodeAsync(api, "12102"))["id"].G()))).Status);
         Assert.Equal(400, (await api.Post("/fixedassets", Asset("FA-3", center, (await ByCodeAsync(api, "1111"))["id"].G()))).Status);
@@ -164,7 +194,8 @@ public class FixedAssetAccountsTests : TestBase
         var api = await NewTenantAsync();
         var center = await CenterAsync(api);
 
-        // منشأة بلا فئات: 121 حساب حركة يُعامل فئةً، والأصول المتزامنة تشترك في حسابين فقط
+        // منشأة قديمة بلا فئات: 121 حساب حركة يُعامل فئةً، والأصول المتزامنة تشترك في حسابين فقط
+        await LegacyPostingDefaultsAsync(api);
         var results = await Task.WhenAll(Enumerable.Range(1, 8).Select(i => api.Post("/fixedassets", Asset($"FA-{i}", center))));
         Assert.All(results, r => Assert.Equal(201, r.Status));
         Assert.Single(results.Select(r => r.Data!["accumulatedDepreciationAccountId"].S()).Distinct());
@@ -372,6 +403,7 @@ public class FixedAssetAccountsTests : TestBase
     {
         var api = await NewTenantAsync();
         var center = await CenterAsync(api);
+        await LegacyPostingDefaultsAsync(api);
         var shared122 = (await api.Get("/accounts/ByCode/122")).Data!["id"].S();
         var shared523 = (await api.Get("/accounts/ByCode/523")).Data!["id"].S();
 
@@ -406,7 +438,7 @@ public class FixedAssetAccountsTests : TestBase
     {
         var api = await NewTenantAsync();
         var center = await CenterAsync(api);
-        var asset = (await api.Post("/fixedassets", Asset("FA-1", center))).Data!;
+        var asset = (await api.Post("/fixedassets", Asset("FA-1", center, await CategoryAsync(api, "12101", "السيارات")))).Data!;
         var assetId = asset["id"].G();
         // حسابا أصل قديمان مخصصان له (النموذج السابق): يُحوَّل حسابا الأصل إليهما مباشرة في قاعدة البيانات
         var (accumulated, expense) = await WithDbAsync(api.TenantId, async db =>

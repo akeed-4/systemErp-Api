@@ -167,8 +167,8 @@ public class AccountingGapsTests : TestBase
     private static async Task<Guid> SeedCostCenterAsync(Client api, string code)
         => (await api.Post("/costcenters", new { code, nameAr = "مركز " + code, nameEn = code, isActive = true })).Data!["id"].G();
 
-    private static object Asset(string code, Guid center, decimal cost, decimal rate, decimal salvage = 0, decimal? book = null)
-        => new { assetCode = code, nameAr = "أصل " + code, nameEn = code, purchaseDate = "2026-01-10", purchaseCost = cost, currentBookValue = book ?? cost, depreciationRate = rate, salvageValue = salvage, costCenterId = center };
+    private static object Asset(Guid category, string code, Guid center, decimal cost, decimal rate, decimal salvage = 0, decimal? book = null)
+        => new { assetCode = code, nameAr = "أصل " + code, nameEn = code, purchaseDate = "2026-01-10", purchaseCost = cost, currentBookValue = book ?? cost, depreciationRate = rate, salvageValue = salvage, costCenterId = center, assetAccountId = category };
 
     private static Task<Res> Depreciate(Client api, string period, Guid asset) => api.Post("/fixedassets/depreciation/post", new { period, assetIds = new[] { asset } });
 
@@ -176,10 +176,11 @@ public class AccountingGapsTests : TestBase
     public async Task Depreciation_is_based_on_cost_less_salvage_and_never_goes_below_it()
     {
         var api = await NewTenantAsync();
+        var category = await AssetCategoryAsync(api);
         var center = await SeedCostCenterAsync(api, "MNT");
-        Assert.Equal(400, (await api.Post("/fixedassets", Asset("FA-0", center, 1000, 20, salvage: 1500))).Status); // تخريدية فوق التكلفة
+        Assert.Equal(400, (await api.Post("/fixedassets", Asset(category, "FA-0", center, 1000, 20, salvage: 1500))).Status); // تخريدية فوق التكلفة
 
-        var asset = (await api.Post("/fixedassets", Asset("FA-1", center, 12000, 100, salvage: 2000, book: 2900))).Data!["id"].G();
+        var asset = (await api.Post("/fixedassets", Asset(category, "FA-1", center, 12000, 100, salvage: 2000, book: 2900))).Data!["id"].G();
         Assert.Equal(833.33m, (await Depreciate(api, "2026-01", asset)).Data!["totalAmount"].D()); // (12000 − 2000) ÷ 12
         Assert.Equal(66.67m, (await Depreciate(api, "2026-02", asset)).Data!["totalAmount"].D());  // المتبقي فوق التخريدية فقط
         Assert.Equal(2000, (await api.Get($"/fixedassets/{asset}")).Data!["currentBookValue"].D());
@@ -190,8 +191,9 @@ public class AccountingGapsTests : TestBase
     public async Task Reversing_a_depreciation_run_restores_the_asset_and_only_from_the_assets_screen()
     {
         var api = await NewTenantAsync();
+        var category = await AssetCategoryAsync(api);
         var center = await SeedCostCenterAsync(api, "MNT");
-        var asset = (await api.Post("/fixedassets", Asset("FA-1", center, 12000, 10))).Data!["id"].G(); // 100 شهرياً
+        var asset = (await api.Post("/fixedassets", Asset(category, "FA-1", center, 12000, 10))).Data!["id"].G(); // 100 شهرياً
         var first = (await Depreciate(api, "2026-01", asset)).Data!["journalEntryId"].S();
         var second = (await Depreciate(api, "2026-02", asset)).Data!["journalEntryId"].S();
 
@@ -213,9 +215,10 @@ public class AccountingGapsTests : TestBase
     public async Task Cost_centers_can_be_edited_and_only_unused_ones_deleted()
     {
         var api = await NewTenantAsync();
+        var category = await AssetCategoryAsync(api);
         var used = await SeedCostCenterAsync(api, "MNT");
         var unused = await SeedCostCenterAsync(api, "TMP");
-        Assert.Equal(201, (await api.Post("/fixedassets", Asset("FA-1", used, 12000, 10))).Status);
+        Assert.Equal(201, (await api.Post("/fixedassets", Asset(category, "FA-1", used, 12000, 10))).Status);
 
         // التعديل: الاسم والحالة، والكود لا يتكرر
         var edited = await api.Put($"/costcenters/{used}", new { code = "MNT", nameAr = "الصيانة", nameEn = "Maintenance", isActive = false });
@@ -235,8 +238,9 @@ public class AccountingGapsTests : TestBase
     public async Task Disposing_an_asset_removes_it_from_the_books_and_books_the_gain_or_loss()
     {
         var api = await NewTenantAsync();
+        var category = await AssetCategoryAsync(api);
         var center = await SeedCostCenterAsync(api, "MNT");
-        var asset = (await api.Post("/fixedassets", Asset("FA-1", center, 12000, 10))).Data!["id"].G();
+        var asset = (await api.Post("/fixedassets", Asset(category, "FA-1", center, 12000, 10))).Data!["id"].G();
         Assert.Equal(200, (await Depreciate(api, "2026-01", asset)).Status); // قيمة دفترية 11900
 
         Assert.Equal(400, (await api.Post($"/fixedassets/{asset}/dispose", new { date = "2026-02-15", proceeds = 9000 })).Status); // بيع بلا حساب خزينة
@@ -250,17 +254,17 @@ public class AccountingGapsTests : TestBase
         decimal Debit(string code) => lines.Where(l => l!["accountCode"].S() == code).Sum(l => l!["debit"].D());
         decimal Credit(string code) => lines.Where(l => l!["accountCode"].S() == code).Sum(l => l!["credit"].D());
         Assert.Equal(100, Debit((await AssetAccountsAsync(api, asset)).Accumulated)); Assert.Equal(9000, Debit("1111")); Assert.Equal(2900, Debit("525")); // خسارة = 11900 − 9000
-        Assert.Equal(12000, Credit("121"));
+        Assert.Equal(12000, Credit(TestAssetCategory));
         Assert.Equal(center, lines.Single(l => l!["accountCode"].S() == "525")!["costCenterId"].G());
 
         // أصل مستبعد: لا إهلاك ولا تعديل ولا استبعاد ثانٍ، وقيده لا يُعكس من شاشة القيود
         Assert.Equal(400, (await Depreciate(api, "2026-02", asset)).Status);
-        Assert.Equal(409, (await api.Put($"/fixedassets/{asset}", Asset("FA-1", center, 12000, 10))).Status);
+        Assert.Equal(409, (await api.Put($"/fixedassets/{asset}", Asset(category, "FA-1", center, 12000, 10))).Status);
         Assert.Equal(409, (await api.Post($"/fixedassets/{asset}/dispose", new { proceeds = 0 })).Status);
         Assert.Equal(409, (await api.Post($"/journalentries/{disposed.Data["disposalJournalEntryId"].S()}/reverse")).Status);
 
         // بيع بأعلى من القيمة الدفترية: ربح استبعاد
-        var gainAsset = (await api.Post("/fixedassets", Asset("FA-2", center, 5000, 10, book: 1000))).Data!["id"].G();
+        var gainAsset = (await api.Post("/fixedassets", Asset(category, "FA-2", center, 5000, 10, book: 1000))).Data!["id"].G();
         var sold = await api.Post($"/fixedassets/{gainAsset}/dispose", new { date = "2026-03-01", proceeds = 1500, treasuryAccountCode = "1111" });
         Assert.Equal(500, await BalanceAsync(api, "422"));
         Assert.Equal(200, sold.Status);
@@ -353,25 +357,26 @@ public class AccountingGapsTests : TestBase
     public async Task Registering_an_asset_with_a_funding_account_posts_its_acquisition_entry()
     {
         var api = await NewTenantAsync();
+        var category = await AssetCategoryAsync(api);
         var center = await SeedCostCenterAsync(api, "MNT");
-        object Funded(string code, decimal cost, decimal book, string? account) => new { assetCode = code, nameAr = "أصل " + code, nameEn = code, purchaseDate = "2026-01-10", purchaseCost = cost, currentBookValue = book, depreciationRate = 10, costCenterId = center, acquisitionAccountCode = account };
+        object Funded(string code, decimal cost, decimal book, string? account) => new { assetAccountId = category, assetCode = code, nameAr = "أصل " + code, nameEn = code, purchaseDate = "2026-01-10", purchaseCost = cost, currentBookValue = book, depreciationRate = 10, costCenterId = center, acquisitionAccountCode = account };
 
         // شراء نقدي: مدين الأصل، دائن الصندوق
         var bought = await api.Post("/fixedassets", Funded("FA-1", 12000, 12000, "1111"));
         Assert.Equal(201, bought.Status);
         Assert.NotNull(bought.Data!["acquisitionJournalEntryId"]);
-        Assert.Equal(12000, await BalanceAsync(api, "121")); Assert.Equal(-12000, await BalanceAsync(api, "1111"));
+        Assert.Equal(12000, await BalanceAsync(api, TestAssetCategory)); Assert.Equal(-12000, await BalanceAsync(api, "1111"));
 
         // أصل قائم يُدخَل بتكلفته ومجمع إهلاكه مقابل الأرصدة الافتتاحية بقيمته الدفترية
         var existing = await api.Post("/fixedassets", Funded("FA-2", 5000, 3000, "33"));
         Assert.Equal(201, existing.Status);
         var accumulated = (await AssetAccountsAsync(api, existing.Data!["id"].G())).Accumulated; // مجمع إهلاك الأصل المخصص له
-        Assert.Equal(17000, await BalanceAsync(api, "121")); Assert.Equal(2000, await BalanceAsync(api, accumulated)); Assert.Equal(3000, await BalanceAsync(api, "33"));
+        Assert.Equal(17000, await BalanceAsync(api, TestAssetCategory)); Assert.Equal(2000, await BalanceAsync(api, accumulated)); Assert.Equal(3000, await BalanceAsync(api, "33"));
 
         // بلا حساب تمويل: لا قيد (الاقتناء مقيَّد خارج شاشة الأصول)
         var manual = await api.Post("/fixedassets", Funded("FA-3", 900, 900, null));
         Assert.Null(manual.Data!["acquisitionJournalEntryId"]);
-        Assert.Equal(17000, await BalanceAsync(api, "121"));
+        Assert.Equal(17000, await BalanceAsync(api, TestAssetCategory));
 
         // التكلفة المقيَّدة لا تُعدَّل من نموذج الأصل، وباقي البيانات تُعدَّل
         var id = bought.Data["id"].S();
@@ -381,7 +386,7 @@ public class AccountingGapsTests : TestBase
 
         // استبعاده الآن يصفّر حساب الأصل فعلاً
         Assert.Equal(200, (await api.Post($"/fixedassets/{id}/dispose", new { date = "2026-02-01", proceeds = 12000, treasuryAccountCode = "1111" })).Status);
-        Assert.Equal(5000, await BalanceAsync(api, "121")); Assert.Equal(0, await BalanceAsync(api, "1111"));
+        Assert.Equal(5000, await BalanceAsync(api, TestAssetCategory)); Assert.Equal(0, await BalanceAsync(api, "1111"));
         var (d, c) = Totals(await api.Get("/reports/TrialBalance")); Assert.Equal(d, c);
     }
 

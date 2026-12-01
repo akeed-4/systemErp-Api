@@ -23,6 +23,21 @@ public abstract class TestBase
         return (await CodeOf("accumulatedDepreciationAccountId"), await CodeOf("depreciationExpenseAccountId"));
     }
 
+    /// <summary>رمز فئة الأصول الافتراضية في الاختبارات (حساب حركة تحت الأصول الثابتة المادية 121).</summary>
+    protected const string TestAssetCategory = "12101";
+
+    /// <summary>
+    /// فئة أصل ثابت (حساب حركة تحت 121 الرئيسي، ومعه حسابا إهلاكها): الأصل يُسجَّل على فئة. تُنشأ مرة لكل منشأة ثم تُقرأ.
+    /// </summary>
+    protected static async Task<Guid> AssetCategoryAsync(Client api, string code = TestAssetCategory, string nameAr = "المعدات")
+    {
+        var existing = await api.Get($"/accounts/ByCode/{code}");
+        if (existing.Status == 200) return existing.Data!["id"].G();
+        var created = await api.Post("/accounts", new { code, nameAr, nameEn = "Equipment", type = "asset", parentCode = "121", isDebitNature = true, isGroup = false });
+        Assert.Equal(201, created.Status);
+        return created.Data!["id"].G();
+    }
+
     /// <summary>ملف PDF صغير صالح (توقيع %PDF) للمرفقات.</summary>
     protected static readonly byte[] SmallPdf = "%PDF-1.4 medical report"u8.ToArray();
 

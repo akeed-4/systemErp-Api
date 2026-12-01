@@ -144,11 +144,11 @@ public class AgreementDeliveryContractTests : TestBase
     {
         var api = await NewTenantAsync();
         var center = (await api.Post("/costcenters", new { code = "CC-1", nameAr = "الإدارة" })).Data!["id"].S();
-        var fa = await api.Post("/fixedassets", new { assetCode = "FA-1", nameAr = "خادم", nameEn = "Server", purchaseDate = DateTime.UtcNow, purchaseCost = 1000, currentBookValue = 1000, depreciationRate = 20, costCenterId = center });
+        var fa = await api.Post("/fixedassets", new { assetAccountId = await AssetCategoryAsync(api), assetCode = "FA-1", nameAr = "خادم", nameEn = "Server", purchaseDate = DateTime.UtcNow, purchaseCost = 1000, currentBookValue = 1000, depreciationRate = 20, costCenterId = center });
         Assert.Equal(201, fa.Status);
-        var asset = (await api.Get("/accounts/ByCode/121")).Data!;
+        var asset = (await api.Get($"/accounts/ByCode/{TestAssetCategory}")).Data!; // فئة الأصل تحت 121 الرئيسي
         Assert.Equal(asset["id"].S(), fa.Data!["assetAccountId"].S());
-        // مجمع الإهلاك: حساب مخصص للأصل تحت 122 يرث طبيعته الدائنة (حساب مقابل للأصل)
+        // مجمع الإهلاك: حساب فئة الأصل تحت 122 يرث طبيعته الدائنة (حساب مقابل للأصل)
         var dep = (await api.Get($"/accounts/{fa.Data["accumulatedDepreciationAccountId"].S()}")).Data!;
         Assert.Equal("122", dep["parentCode"].S());
         Assert.False(dep["isDebitNature"]!.GetValue<bool>());

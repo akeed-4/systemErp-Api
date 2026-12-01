@@ -2631,6 +2631,7 @@
   <data name="ItemRequiredBeforeQuantity" xml:space="preserve"><value>يرجى اختيار الصنف أولاً قبل إدخال الكمية</value></data>
   <data name="InvoiceAlreadyDelivered" xml:space="preserve"><value>لا يمكن إنشاء بيان تسليم، لأن الفاتورة مسلّمة مسبقاً</value></data>
   <data name="FixedAssetCategoryAccountInvalid" xml:space="preserve"><value>الحساب {0} لا يصلح حساباً لأصل ثابت: يجب أن يكون حساب حركة (فرعياً) من نوع الأصول تحت الأصول الثابتة المادية.</value></data>
+  <data name="FixedAssetCategoryRequired" xml:space="preserve"><value>اختر فئة الأصل: حساب فرعي تحت الحساب {0} (مثل السيارات أو الأثاث). عرّف الفئة من شجرة الحسابات إن لم تكن موجودة.</value></data>
   <data name="CannotChangeAssetAccountAfterEntries" xml:space="preserve"><value>لا يمكن تغيير حساب الأصل بعد ترحيل قيد اقتنائه أو إهلاكه.</value></data>
   <data name="FixedAssetCategoryHasHistory" xml:space="preserve"><value>لا يمكن تنفيذ العملية: حسابا إهلاك فئة الأصل {0} عليهما قيود أو تستخدمهما أصول مسجلة.</value></data>
   <data name="AccountLinkedToFixedAssetCategory" xml:space="preserve"><value>الحساب مرتبط بفئة أصل ثابت (مجمع إهلاكها أو مصروف إهلاكها)؛ لا يُحذف منفرداً ويُحذف مع حساب الفئة فقط.</value></data>

@@ -89,7 +89,7 @@ public class EquipmentManagementTests : TestBase
         var asset = await api.Post("/fixedassets", new
         {
             assetCode = "FA-EQ1", nameAr = "حفار", nameEn = "Excavator", purchaseDate = "2026-01-10", purchaseCost = 300000, currentBookValue = 300000,
-            depreciationRate = 20, costCenterId = center,
+            depreciationRate = 20, costCenterId = center, assetAccountId = await AssetCategoryAsync(api),
         });
         Ok(asset, "asset");
         var assetId = asset.Data!["id"].G();

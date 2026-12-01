@@ -19,8 +19,8 @@ public static class DefaultAccounts
     public const string InventoryGroup = "114";  // الأب: حسابات مخزون المواقع الفرعية تحته (114001...)
     public const string Inventory = "1141";
     public const string VehicleInventory = "1142";
-    public const string FixedAssets = "121";          // الأصول الثابتة المادية (الحساب الافتراضي لأصل جديد)
-    public const string AccumulatedDepreciation = "122"; // مجمع الإهلاك
+    public const string FixedAssets = "121";          // الأصول الثابتة المادية: رئيسي، فئات الأصول (السيارات، الأثاث...) حسابات حركة تحته
+    public const string AccumulatedDepreciation = "122"; // مجمع الإهلاك: رئيسي، مجمع إهلاك كل فئة تحته
     public const string Payables = "211";        // الأب: حسابات الموردين الفرعية تحته
     public const string AccruedLandedCosts = "212"; // مستحقات جمارك وموانئ (تكاليف محمّلة على المركبات)
     public const string OutputVat = "213";
@@ -45,7 +45,7 @@ public static class DefaultAccounts
     public const string CashOverage = "421";        // زيادة نقدية الصندوق عند إغلاق الوردية
     public const string PettyCashExpenses = "521";  // المصروفات النثرية المصروفة من درج الكاشير
     public const string CashShortage = "522";       // عجز نقدية الصندوق عند إغلاق الوردية
-    public const string DepreciationExpense = "523"; // مصروف إهلاك الأصول الثابتة (الحساب الافتراضي لأصل جديد)
+    public const string DepreciationExpense = "523"; // مصروف إهلاك الأصول الثابتة: رئيسي، مصروف إهلاك كل فئة تحته
     public const string CustomerDeposits = "216";    // عربونات عملاء السيارات (خصم دائن حتى يُطبَّق على فاتورة البيع)
     public const string PurchasedServices = "524";   // خدمات ومصروفات مشتراة بفاتورة (بنود غير مخزنية)
     public const string GoodsNotReceived = "1145";   // بضاعة مشتراة لم تُستلم: فاتورة شراء «غير مستلمة» حتى يُدخلها بيان الاستلام
@@ -144,10 +144,16 @@ public static class DefaultAccounts
     /// <summary>مجموعات الكيانات: تُنشأ تحتها حسابات العملاء والموردين والبنوك والمواقع آلياً فهي رئيسية ولو كانت فارغة.</summary>
     public static readonly string[] EntityGroups = { Banks, CashBoxes, Receivables, InventoryGroup, Payables };
 
+    /// <summary>
+    /// مجموعات الأصول الثابتة رئيسية من التأسيس ولو كانت فارغة: يعرّف المستخدم فئات الأصول تحت 121، وينشئ الخادم حسابي إهلاك كل فئة
+    /// تحت 122 و523 (FixedAssetAccounts). المنشآت القديمة التي بقيت فيها حسابات حركة تتحول عند أول فئة ما لم تكن مستخدمة مباشرة.
+    /// </summary>
+    public static readonly string[] FixedAssetGroups = { FixedAssets, AccumulatedDepreciation, DepreciationExpense };
+
     // تصنيف حسابات النقدية بسلسلة الآباء لا ببداية الرمز: TreasuryAccounts
 
     private static readonly HashSet<string> GroupCodes =
-        Chart.Select(a => a.Parent).OfType<string>().Concat(EntityGroups).ToHashSet();
+        Chart.Select(a => a.Parent).OfType<string>().Concat(EntityGroups).Concat(FixedAssetGroups).ToHashSet();
 
     /// <summary>هل حساب الشجرة الافتراضية رئيسي (أب في الشجرة أو مجموعة كيانات).</summary>
     public static bool IsGroup(string code) => GroupCodes.Contains(code);

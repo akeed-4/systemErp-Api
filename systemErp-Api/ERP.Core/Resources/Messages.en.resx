@@ -2623,6 +2623,7 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="ItemRequiredBeforeQuantity" xml:space="preserve"><value>Please choose the item before entering the quantity.</value></data>
   <data name="InvoiceAlreadyDelivered" xml:space="preserve"><value>A delivery note cannot be created because the invoice has already been delivered.</value></data>
   <data name="FixedAssetCategoryAccountInvalid" xml:space="preserve"><value>Account {0} cannot hold fixed assets: it must be a posting (sub) asset account under Tangible Fixed Assets.</value></data>
+  <data name="FixedAssetCategoryRequired" xml:space="preserve"><value>Choose the asset category: a sub-account under account {0} (such as Vehicles or Furniture). Define it in the chart of accounts if it does not exist.</value></data>
   <data name="CannotChangeAssetAccountAfterEntries" xml:space="preserve"><value>The asset account cannot be changed after the acquisition or depreciation entry has been posted.</value></data>
   <data name="FixedAssetCategoryHasHistory" xml:space="preserve"><value>Cannot proceed: the depreciation accounts of asset category {0} have entries or are used by registered assets.</value></data>
   <data name="AccountLinkedToFixedAssetCategory" xml:space="preserve"><value>The account belongs to a fixed asset category (its accumulated depreciation or depreciation expense); it is deleted only with the category account.</value></data>

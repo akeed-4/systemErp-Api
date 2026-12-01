@@ -22,6 +22,12 @@ WITH ranked AS (
 )
 UPDATE ranked SET [LinkedEntityType] = N'General', [LinkedEntityId] = NULL WHERE rn > 1;");
 
+            // مجموعات الأصول الثابتة رئيسية في القوالب المزروعة (DefaultAccounts.FixedAssetGroups): الأصول الثابتة المادية ومجمع الإهلاك
+            // ومصروف الإهلاك. حسابات المنشآت القائمة لا تُمس (تتحول عند أول فئة ما لم تكن مستخدمة مباشرة).
+            migrationBuilder.Sql(@"
+UPDATE [ChartTemplateAccount] SET [IsGroup] = 1
+WHERE [Code] IN (N'121', N'122', N'523') AND [IsGroup] = 0;");
+
             migrationBuilder.CreateIndex(
                 name: "IX_Account_FixedAssetCategory_Accumulated",
                 table: "Account",

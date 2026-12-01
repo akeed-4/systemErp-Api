@@ -96,7 +96,7 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
         var ids = defaults.Zip(current).ToDictionary(x => x.First, x => byCode[x.Second]);
         (_generalAccumulated, _generalExpense) = (ids[DefaultAccounts.AccumulatedDepreciation], ids[DefaultAccounts.DepreciationExpense]);
 
-        // حساب الأصل (فئته): المرسَل، أو الحالي عند التعديل، أو الأصول الثابتة المادية للأصل الجديد إن بقيت حساب حركة
+        // حساب الأصل (فئته): المرسَل، أو الحالي عند التعديل، أو الأصول الثابتة المادية للأصل الجديد إن بقيت حساب حركة (منشأة قديمة)
         if (dto.AssetAccountId == Guid.Empty) dto.AssetAccountId = existing?.AssetAccountId ?? ids[DefaultAccounts.FixedAssets];
         var categoryChanged = existing == null || dto.AssetAccountId != existing.AssetAccountId;
         var noExpenseAccount = dto.DepreciationExpenseAccountId is null || dto.DepreciationExpenseAccountId == Guid.Empty;
@@ -111,6 +111,9 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
             ?? throw new ValidationFailedException(Messages.AssetAccountNotFound);
         if (categoryChanged)
         {
+            // 121 رئيسي (الشجرة الافتراضية): الأصل يُسجَّل على فئة يختارها المستخدم تحته
+            if (assetAccount.Id == ids[DefaultAccounts.FixedAssets] && !await FixedAssetAccounts.IsAssetAccountAsync(Db, assetAccount, ct))
+                throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryRequired, assetAccount.Code));
             // فئة جديدة: حساب حركة تحت الأصول الثابتة المادية. أصل له قيد اقتناء أو إهلاك مرحَّل لا تتغير فئته (رصيده على حسابها)
             if (!await FixedAssetAccounts.IsAssetAccountAsync(Db, assetAccount, ct))
                 throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryAccountInvalid, assetAccount.Code));

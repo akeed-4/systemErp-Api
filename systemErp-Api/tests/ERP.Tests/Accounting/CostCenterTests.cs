@@ -224,21 +224,22 @@ public class CostCenterTests : TestBase
     }
 
     // ---------- الأصول الثابتة وثبات القيود التاريخية ----------
-    private static object Asset(Guid center) => new { assetCode = "FA-1", nameAr = "أصل", nameEn = "Asset", purchaseDate = "2026-01-10", purchaseCost = 12000,
+    private static object Asset(Guid category, Guid center) => new { assetAccountId = category, assetCode = "FA-1", nameAr = "أصل", nameEn = "Asset", purchaseDate = "2026-01-10", purchaseCost = 12000,
         currentBookValue = 12000, depreciationRate = 10, salvageValue = 0, costCenterId = center };
 
     [Fact]
     public async Task Changing_an_asset_center_or_account_settings_later_does_not_rewrite_posted_depreciation()
     {
         var api = await NewTenantAsync();
+        var category = await AssetCategoryAsync(api);
         var a = await CenterAsync(api, "A"); var b = await CenterAsync(api, "B");
-        var asset = (await api.Post("/fixedassets", Asset(a))).Data!["id"].G();
+        var asset = (await api.Post("/fixedassets", Asset(category, a))).Data!["id"].G();
         var first = await api.Post("/fixedassets/depreciation/post", new { period = "2026-01", assetIds = new[] { asset } });
         Assert.Equal(200, first.Status);
         var firstEntry = first.Data!["journalEntryId"].S();
 
         // المركز الافتراضي للأصل يتغيّر، ومجمع الإهلاك يصبح «غير مستخدم» ومصروفه «إلزامي»
-        Assert.Equal(200, (await api.Put($"/fixedassets/{asset}", Asset(b))).Status);
+        Assert.Equal(200, (await api.Put($"/fixedassets/{asset}", Asset(category, b))).Status);
         var (accumulated, expense) = await AssetAccountsAsync(api, asset); // حسابا الأصل المخصصان تحت 122 و523
         Assert.Equal(200, (await SetPolicyAsync(api, accumulated, "none")).Status);
         Assert.Equal(200, (await SetPolicyAsync(api, expense, "required")).Status);

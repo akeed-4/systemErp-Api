@@ -76,7 +76,7 @@ public class ProjectResourceCoverageTests : TestBase
     private static async Task<Guid> AssetAsync(Client api, string contractId, string code)
     {
         var center = (await api.Get($"/commercialcontracts/{contractId}")).Data!["costCenterId"].G();
-        var r = await api.Post("/fixedassets", new { assetCode = code, nameAr = "رافعة " + code, nameEn = code, purchaseDate = "2025-01-10", purchaseCost = 100000, currentBookValue = 100000, depreciationRate = 10, costCenterId = center });
+        var r = await api.Post("/fixedassets", new { assetAccountId = await AssetCategoryAsync(api), assetCode = code, nameAr = "رافعة " + code, nameEn = code, purchaseDate = "2025-01-10", purchaseCost = 100000, currentBookValue = 100000, depreciationRate = 10, costCenterId = center });
         Ok(r, "asset");
         return r.Data!["id"].G();
     }

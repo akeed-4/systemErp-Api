@@ -166,7 +166,19 @@ public class TailoringDeliveryService : ITailoringDeliveryService
             var revenue = (await PostingAccounts.SiteRefsAsync(_db, o.WarehouseId, token)).Sales ?? settings.SalesRevenueRef(isReturn: false);
             var note = $"تسليم {d.DeliveryNumber} - أمر تفصيل {o.OrderNumber}";
 
-            if (!a.SettlementOnly)
+            // أمر فُوتر مباشرة من فواتير الخياطة: التسليم لا يفوتر ما فُوتر (المكتمل يُسلَّم بلا فاتورة، والجزئي لا يتجاوز المتبقي)
+            var billedDirectly = await _db.Set<InvoiceBase>().AsNoTracking()
+                .AnyAsync(i => i.ReferenceType == TailoringBilling.ReferenceType && i.ReferenceId == o.Id && !i.IsReturn, token);
+            var invoiceDelivery = !a.SettlementOnly;
+            if (billedDirectly && invoiceDelivery)
+            {
+                var remaining = DocumentPricing.Round(o.GrandTotal - (await TailoringBilling.InvoicedAsync(_db, new[] { o.Id }, null, token))[o.Id]);
+                if (remaining <= 0.01m) invoiceDelivery = false;
+                else if (a.TotalAmount - remaining > 0.01m)
+                    throw new ConflictException(string.Format(Messages.TailoringOrderInvoiceExceedsRemaining, o.OrderNumber, remaining.ToString("0.00")));
+            }
+
+            if (invoiceDelivery)
             {
                 var customer = await _db.Set<Customer>().AsNoTracking().FirstAsync(c => c.Id == o.CustomerId, token);
                 var title = note + (a.AdvanceRecovery > 0

@@ -2567,6 +2567,8 @@
   <data name="TailoringOrderNotFound" xml:space="preserve"><value>أمر التفصيل غير موجود.</value></data>
   <data name="TailoringOrderNotDraft" xml:space="preserve"><value>الأمر ليس مسودة؛ يُعدَّل ويُؤكَّد ويُحذف في المسودة فقط.</value></data>
   <data name="TailoringOrderNotConfirmed" xml:space="preserve"><value>العملية لأمر مؤكد قائم فقط.</value></data>
+  <data name="TailoringOrderInvoiceCustomerMismatch" xml:space="preserve"><value>عميل الفاتورة يجب أن يكون عميل أمر التفصيل نفسه.</value></data>
+  <data name="TailoringOrderInvoiceExceedsRemaining" xml:space="preserve"><value>إجمالي الفاتورة يتجاوز المتبقي بلا فوترة على أمر التفصيل {0} ({1}).</value></data>
   <data name="TailoringOrderNoLines" xml:space="preserve"><value>أضف تشكيلة واحدة على الأقل.</value></data>
   <data name="TailoringOrderTooManyLines" xml:space="preserve"><value>الحد الأقصى {0} تشكيلة في الأمر.</value></data>
   <data name="TailoringOrderInvalid" xml:space="preserve"><value>بيانات الأمر غير صالحة (الكمية أو المبالغ أو الأولوية أو مصدر القماش).</value></data>

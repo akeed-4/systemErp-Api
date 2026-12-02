@@ -129,6 +129,8 @@ public class TailoringOrderDto
     public string CustomerName { get; set; } = string.Empty;
     public string? CustomerPhone { get; set; }
     public Guid? WarehouseId { get; set; }
+    /// <summary>اسم موقع الأمر (لطباعة الخياطة).</summary>
+    public string? WarehouseName { get; set; }
     public DateTime OrderDate { get; set; }
     public DateTime? ExpectedDeliveryDate { get; set; }
     public string Priority { get; set; } = TailoringPriorities.Normal;
@@ -174,6 +176,7 @@ public class TailoringOrderDto
 public class TailoringPaymentDto
 {
     /// <summary>advance | delivery</summary>
+    /// <summary>advance | delivery | invoice (مرتبطة بالأمر مباشرة)</summary>
     public string Kind { get; set; } = "advance";
     public Guid InvoiceId { get; set; }
     public string InvoiceNumber { get; set; } = string.Empty;
@@ -220,4 +223,58 @@ public class TailoringAdvanceRequestDto
 public class TailoringReasonDto
 {
     public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>أمر تفصيل مستحق الفوترة (تبويب فواتير الخياطة): المتبقي بلا فوترة بعد العربون والفواتير السابقة، محسوب في الخادم.</summary>
+public class TailoringBillableOrderDto
+{
+    public Guid Id { get; set; }
+    public string OrderNumber { get; set; } = string.Empty;
+    public DateTime OrderDate { get; set; }
+    public Guid CustomerId { get; set; }
+    public string CustomerName { get; set; } = string.Empty;
+    public string? CustomerPhone { get; set; }
+    public string Status { get; set; } = string.Empty;
+    /// <summary>وصف التفصيل: أنواع الألبسة بكمياتها.</summary>
+    public string Description { get; set; } = string.Empty;
+    public int PieceCount { get; set; }
+    public decimal GrandTotal { get; set; }
+    public decimal AdvanceAmount { get; set; }
+    /// <summary>المفوتر سابقاً (العربون والتسليمات والفواتير المرتبطة، ناقص مرتجعاتها).</summary>
+    public decimal InvoicedTotal { get; set; }
+    public decimal Remaining { get; set; }
+    /// <summary>unbilled | partial</summary>
+    public string BillingStatus { get; set; } = string.Empty;
+}
+
+/// <summary>أمر مستحق التحصيل (تبويب سندات الخياطة): المتبقي على فواتيره الآجلة المرحّلة، محسوب في الخادم.</summary>
+public class TailoringCollectibleOrderDto
+{
+    public Guid Id { get; set; }
+    public string OrderNumber { get; set; } = string.Empty;
+    public DateTime OrderDate { get; set; }
+    public Guid CustomerId { get; set; }
+    public string CustomerName { get; set; } = string.Empty;
+    public string? CustomerPhone { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public int PieceCount { get; set; }
+    public decimal GrandTotal { get; set; }
+    public decimal AdvanceAmount { get; set; }
+    /// <summary>المفوتر (العربون والتسليمات والفواتير المرتبطة، ناقص مرتجعاتها).</summary>
+    public decimal InvoicedTotal { get; set; }
+    /// <summary>المحصّل من المفوتر (نقداً أو بسندات موزعة).</summary>
+    public decimal PaidTotal { get; set; }
+    /// <summary>المستحق التحصيل على الفواتير المفتوحة.</summary>
+    public decimal Outstanding { get; set; }
+    /// <summary>unpaid | partial</summary>
+    public string PaymentStatus { get; set; } = string.Empty;
+    public List<TailoringOpenInvoiceDto> Invoices { get; set; } = new();
+}
+
+public class TailoringOpenInvoiceDto
+{
+    public Guid InvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public decimal AmountDue { get; set; }
 }

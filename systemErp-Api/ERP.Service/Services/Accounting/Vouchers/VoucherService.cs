@@ -36,14 +36,38 @@ public class VoucherService : IVoucherService
             .Skip((p.NormalizedPage - 1) * p.NormalizedSize).Take(p.NormalizedSize).ToListAsync(ct);
         return new PagedResult<VoucherDto>
         {
-            Items = items.Select(Mapper.Map<VoucherDto>).ToList(),
+            Items = await WithSiteNamesAsync(items, ct),
             TotalCount = total, PageNumber = p.NormalizedPage, PageSize = p.NormalizedSize,
         };
     }
 
     public async Task<VoucherDto> GetAsync(Guid id, CancellationToken ct = default)
-        => Mapper.Map<VoucherDto>(await _db.Set<Voucher>().AsNoTracking().Include(v => v.PaymentSplits).Include(v => v.Allocations).FirstOrDefaultAsync(v => v.Id == id, ct)
-            ?? throw new NotFoundException(Messages.VoucherNotFound));
+        => (await WithSiteNamesAsync(new List<Voucher>
+        {
+            await _db.Set<Voucher>().AsNoTracking().Include(v => v.PaymentSplits).Include(v => v.Allocations).FirstOrDefaultAsync(v => v.Id == id, ct)
+                ?? throw new NotFoundException(Messages.VoucherNotFound),
+        }, ct))[0];
+
+    /// <summary>
+    /// اسم الموقع للطباعة (عرض فقط، لا أثر على القيد ولا الخزينة): موقع السند إن وُجد، وإلا موقع أول فاتورة وُزِّع عليها
+    /// (سند قبض أمر التفصيل يتبع موقع فواتير الأمر).
+    /// </summary>
+    private async Task<List<VoucherDto>> WithSiteNamesAsync(List<Voucher> vouchers, CancellationToken ct)
+    {
+        var dtos = vouchers.Select(Mapper.Map<VoucherDto>).ToList();
+        var invoiceIds = vouchers.Where(v => v.WarehouseId == null).SelectMany(v => v.Allocations.Select(a => a.InvoiceId)).Distinct().ToList();
+        var invoiceSites = invoiceIds.Count == 0 ? new Dictionary<Guid, Guid>()
+            : await _db.Set<InvoiceBase>().AsNoTracking().Where(i => invoiceIds.Contains(i.Id) && i.WarehouseId != null)
+                .ToDictionaryAsync(i => i.Id, i => i.WarehouseId!.Value, ct);
+        var sites = vouchers.Select(v => v.WarehouseId ?? v.Allocations.Select(a => invoiceSites.TryGetValue(a.InvoiceId, out var s) ? s : (Guid?)null)
+            .FirstOrDefault(s => s != null)).ToList();
+        var siteIds = sites.OfType<Guid>().Distinct().ToList();
+        if (siteIds.Count == 0) return dtos;
+        var names = await _db.Set<Warehouse>().AsNoTracking().Where(w => siteIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.NameAr, ct);
+        for (var i = 0; i < dtos.Count; i++)
+            if (sites[i] is Guid site) dtos[i].SiteName = names.GetValueOrDefault(site);
+        return dtos;
+    }
 
     public Task<VoucherDto> CreateAsync(CreateVoucherDto r, CancellationToken ct = default)
         => _tx.RunAsync(async token =>

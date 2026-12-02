@@ -1265,7 +1265,24 @@ public class TradeInvoiceEngine
 
     /// <summary>مستند تجاري مصدر (عرض سعر، أمر بيع/شراء، طلب شراء): ارتباطه يبقى مع تعديل فاتورته، وحذفها يفكّه.</summary>
     private static bool IsCommercialSource(string? referenceType)
-        => referenceType is "quotation" or "sales_order" or "purchase_order" or "material_requisition";
+        => referenceType is "quotation" or "sales_order" or "purchase_order" or "material_requisition" or TailoringBilling.ReferenceType;
+
+    /// <summary>
+    /// فاتورة مرتبطة بأمر تفصيل (إصدارها من شاشة فواتير الخياطة): لا تتجاوز المتبقي بلا فوترة على الأمر ولعميله نفسه.
+    /// التعديل لا يعيد إرسال المرجع، فيُقرأ من الفاتورة المحفوظة.
+    /// </summary>
+    private async Task EnsureTailoringOrderBillingAsync(InvoiceBase invoice, CreateInvoiceDto r, bool isReturn, CancellationToken ct)
+    {
+        if (isReturn || r.SystemGenerated) return;
+        var (refType, refId) = (r.ReferenceType, r.ReferenceId);
+        if (refType == null && r.ExistingInvoiceId is Guid existing
+            && await _db.Set<InvoiceBase>().AsNoTracking().Where(i => i.Id == existing)
+                .Select(i => new { i.ReferenceType, i.ReferenceId }).FirstOrDefaultAsync(ct) is { } saved)
+            (refType, refId) = (saved.ReferenceType, saved.ReferenceId);
+        if (refType != TailoringBilling.ReferenceType) return;
+        if (refId is not Guid orderId || invoice.Kind != InvoiceKind.Sales) throw new ValidationFailedException(Messages.InvalidDocumentType);
+        await TailoringBilling.EnsureCanBillAsync(_db, orderId, invoice.PartyId, invoice.GrandTotal, r.ExistingInvoiceId, ct);
+    }
 
     /// <summary>
     /// المسودة المرتبطة بمستند تُعدَّل منه (نقطة بيع، عقد، مرتجع)؛ أما المحوَّلة من مستند تجاري فتُعدَّل وتُرحَّل وتُحذف
@@ -1803,6 +1820,7 @@ public class TradeInvoiceEngine
         invoice.ExciseTaxTotal = priced.ExciseTaxTotal;
         invoice.VatTotal = priced.VatTotal;
         invoice.GrandTotal = priced.GrandTotal;
+        await EnsureTailoringOrderBillingAsync(invoice, r, isReturn, ct);
         invoice.ZatcaStatus = ZatcaSubmissionStatus.NotSubmitted;
         // خيار الشاشة «إرسال للهيئة»؛ إن لم يُرسل فبحسب إعداد المنشأة (الإرسال التلقائي عند الحفظ)
         invoice.SendToZatca = isSales && (r.SendToZatca

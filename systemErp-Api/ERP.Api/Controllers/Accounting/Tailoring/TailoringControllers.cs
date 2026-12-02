@@ -130,6 +130,14 @@ public class TailoringOrdersController : ErpControllerBase
     [HttpGet("load"), RequireScreen(Screen, ScreenAction.View)]
     public async Task<IActionResult> Load(DataSourceLoadOptions loadOptions, CancellationToken ct) => Ok(await _orders.LoadAsync(loadOptions, ct));
 
+    /// <summary>أوامر مستحقة الفوترة لتبويب «أوامر التفصيل المستحقة» في فواتير الخياطة.</summary>
+    [HttpGet("billable"), RequireScreen(Screen, ScreenAction.View)]
+    public async Task<IActionResult> Billable([FromQuery] string? search, CancellationToken ct) => Success(await _orders.BillableAsync(search, ct));
+
+    /// <summary>أوامر مستحقة التحصيل لتبويب «أوامر التفصيل المستحقة» في سندات الخياطة.</summary>
+    [HttpGet("collectible"), RequireScreen(Screen, ScreenAction.View)]
+    public async Task<IActionResult> Collectible([FromQuery] string? search, CancellationToken ct) => Success(await _orders.CollectibleAsync(search, ct));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct) => Success(await _orders.GetAsync(id, ct));
 

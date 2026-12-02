@@ -2559,6 +2559,8 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="TailoringOrderNotFound" xml:space="preserve"><value>Tailoring order not found.</value></data>
   <data name="TailoringOrderNotDraft" xml:space="preserve"><value>The order is not a draft; only drafts can be edited, confirmed or deleted.</value></data>
   <data name="TailoringOrderNotConfirmed" xml:space="preserve"><value>This operation requires an open confirmed order.</value></data>
+  <data name="TailoringOrderInvoiceCustomerMismatch" xml:space="preserve"><value>The invoice customer must be the tailoring order customer.</value></data>
+  <data name="TailoringOrderInvoiceExceedsRemaining" xml:space="preserve"><value>The invoice total exceeds the uninvoiced remainder of tailoring order {0} ({1}).</value></data>
   <data name="TailoringOrderNoLines" xml:space="preserve"><value>Add at least one garment configuration.</value></data>
   <data name="TailoringOrderTooManyLines" xml:space="preserve"><value>An order can have at most {0} configurations.</value></data>
   <data name="TailoringOrderInvalid" xml:space="preserve"><value>Invalid order data (quantity, amounts, priority or fabric source).</value></data>

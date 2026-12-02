@@ -56,6 +56,76 @@ public class TailoringOrderService : ITailoringOrderService
             EntityLoader.Desc(nameof(TailoringOrderRowDto.OrderDate)), EntityLoader.Desc(nameof(TailoringOrderRowDto.OrderNumber)));
     }
 
+    public async Task<List<TailoringBillableOrderDto>> BillableAsync(string? search, CancellationToken ct = default)
+    {
+        var q = _db.Set<TailoringOrder>().AsNoTracking().Where(o => o.Status != St.Draft && o.Status != St.Cancelled && o.GrandTotal > 0);
+        var s = search?.Trim();
+        if (!string.IsNullOrEmpty(s))
+            q = q.Where(o => o.OrderNumber.Contains(s) || o.CustomerName.Contains(s) || (o.CustomerPhone != null && o.CustomerPhone.Contains(s)));
+        var orders = await q.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.OrderNumber).Take(1000)
+            .Select(o => new TailoringBillableOrderDto
+            {
+                Id = o.Id, OrderNumber = o.OrderNumber, OrderDate = o.OrderDate, CustomerId = o.CustomerId, CustomerName = o.CustomerName,
+                CustomerPhone = o.CustomerPhone, Status = o.Status, PieceCount = o.PieceCount, GrandTotal = o.GrandTotal, AdvanceAmount = o.AdvanceAmount,
+            }).ToListAsync(ct);
+        if (orders.Count == 0) return orders;
+
+        var ids = orders.Select(o => o.Id).ToList();
+        var invoiced = await TailoringBilling.InvoicedAsync(_db, ids, null, ct);
+        var descriptions = await DescriptionsAsync(ids, ct);
+        foreach (var o in orders)
+        {
+            o.InvoicedTotal = invoiced[o.Id];
+            o.Remaining = Math.Max(0, DocumentPricing.Round(o.GrandTotal - o.InvoicedTotal));
+            o.BillingStatus = o.InvoicedTotal > 0 ? "partial" : "unbilled";
+            o.Description = descriptions.GetValueOrDefault(o.Id, string.Empty);
+        }
+        return orders.Where(o => o.Remaining > 0.01m).ToList();
+    }
+
+    public async Task<List<TailoringCollectibleOrderDto>> CollectibleAsync(string? search, CancellationToken ct = default)
+    {
+        // الأوامر التي لها فواتير (عربون أو تسليم أو مرتبطة) ولم تُلغَ
+        var q = _db.Set<TailoringOrder>().AsNoTracking().Where(o => o.Status != St.Draft && (o.AdvanceInvoiceId != null
+            || _db.Set<TailoringDelivery>().Any(d => d.OrderId == o.Id && d.InvoiceId != null)
+            || _db.Set<InvoiceBase>().Any(i => i.ReferenceType == TailoringBilling.ReferenceType && i.ReferenceId == o.Id)));
+        var s = search?.Trim();
+        if (!string.IsNullOrEmpty(s))
+            q = q.Where(o => o.OrderNumber.Contains(s) || o.CustomerName.Contains(s) || (o.CustomerPhone != null && o.CustomerPhone.Contains(s)));
+        var orders = await q.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.OrderNumber).Take(1000)
+            .Select(o => new TailoringCollectibleOrderDto
+            {
+                Id = o.Id, OrderNumber = o.OrderNumber, OrderDate = o.OrderDate, CustomerId = o.CustomerId, CustomerName = o.CustomerName,
+                CustomerPhone = o.CustomerPhone, Status = o.Status, PieceCount = o.PieceCount, GrandTotal = o.GrandTotal, AdvanceAmount = o.AdvanceAmount,
+            }).ToListAsync(ct);
+        if (orders.Count == 0) return orders;
+
+        var ids = orders.Select(o => o.Id).ToList();
+        var open = await TailoringBilling.OpenInvoicesAsync(_db, ids, ct);
+        ids = ids.Where(id => open[id].Count > 0).ToList();
+        if (ids.Count == 0) return new();
+        var invoiced = await TailoringBilling.InvoicedAsync(_db, ids, null, ct);
+        var descriptions = await DescriptionsAsync(ids, ct);
+        var result = orders.Where(o => ids.Contains(o.Id)).ToList();
+        foreach (var o in result)
+        {
+            o.Invoices = open[o.Id].Select(i => new TailoringOpenInvoiceDto { InvoiceId = i.InvoiceId, InvoiceNumber = i.InvoiceNumber, AmountDue = i.AmountDue }).ToList();
+            o.Outstanding = DocumentPricing.Round(o.Invoices.Sum(i => i.AmountDue));
+            o.InvoicedTotal = invoiced[o.Id];
+            o.PaidTotal = Math.Max(0, DocumentPricing.Round(o.InvoicedTotal - o.Outstanding));
+            o.PaymentStatus = o.PaidTotal > 0 ? "partial" : "unpaid";
+            o.Description = descriptions.GetValueOrDefault(o.Id, string.Empty);
+        }
+        return result;
+    }
+
+    /// <summary>وصف التفصيل لكل أمر: أنواع الألبسة بكمياتها.</summary>
+    private async Task<Dictionary<Guid, string>> DescriptionsAsync(List<Guid> ids, CancellationToken ct)
+        => (await _db.Set<TailoringOrderLine>().AsNoTracking().Where(l => ids.Contains(l.OrderId)).OrderBy(l => l.SortOrder)
+                .Select(l => new { l.OrderId, l.GarmentTypeName, l.Quantity }).ToListAsync(ct))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => string.Join("، ", g.GroupBy(l => l.GarmentTypeName).Select(t => $"{t.Key} × {t.Sum(l => l.Quantity):0.##}")));
+
     public async Task<TailoringOrderDto> GetAsync(Guid id, CancellationToken ct = default)
     {
         var o = await _db.Set<TailoringOrder>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException(Messages.TailoringOrderNotFound);
@@ -101,7 +171,11 @@ public class TailoringOrderService : ITailoringOrderService
         var deliveries = await _db.Set<TailoringDelivery>().AsNoTracking()
             .Where(d => d.OrderId == o.Id && d.Status == TailoringDeliveryStatuses.Posted && d.InvoiceId != null)
             .Select(d => new { InvoiceId = d.InvoiceId!.Value, d.DeliveryNumber }).ToListAsync(ct);
-        var ids = deliveries.Select(d => d.InvoiceId).ToList();
+        // الفواتير المرتبطة بالأمر مباشرة (من فواتير الخياطة)
+        var direct = await _db.Set<InvoiceBase>().AsNoTracking()
+            .Where(i => i.ReferenceType == TailoringBilling.ReferenceType && i.ReferenceId == o.Id && !i.IsReturn && i.Status == "posted")
+            .Select(i => i.Id).ToListAsync(ct);
+        var ids = deliveries.Select(d => d.InvoiceId).Concat(direct).ToList();
         if (o.AdvanceInvoiceId is Guid adv) ids.Add(adv);
         if (ids.Count == 0) { dto.BalanceDue = Math.Max(0, o.GrandTotal); return; }
 
@@ -124,7 +198,9 @@ public class TailoringOrderService : ITailoringOrderService
 
         var payments = new List<TailoringPaymentDto>();
         if (o.AdvanceInvoiceId is Guid a && Map(a, "advance", null) is { } advance) payments.Add(advance);
-        payments.AddRange(deliveries.Select(d => Map(d.InvoiceId, "delivery", d.DeliveryNumber)).OfType<TailoringPaymentDto>().OrderBy(p => p.Date).ThenBy(p => p.InvoiceNumber));
+        payments.AddRange(deliveries.Select(d => Map(d.InvoiceId, "delivery", d.DeliveryNumber))
+            .Concat(direct.Select(id => Map(id, "invoice", null)))
+            .OfType<TailoringPaymentDto>().OrderBy(p => p.Date).ThenBy(p => p.InvoiceNumber));
         var running = 0m;
         foreach (var p in payments) { running += p.Paid; p.BalanceAfter = Math.Max(0, DocumentPricing.Round(o.GrandTotal - running)); }
         dto.Payments = payments;
@@ -508,6 +584,7 @@ public class TailoringOrderService : ITailoringOrderService
         {
             Id = o.Id, OrderNumber = o.OrderNumber, CustomerId = o.CustomerId, CustomerName = o.CustomerName, CustomerPhone = o.CustomerPhone,
             WarehouseId = o.WarehouseId, OrderDate = o.OrderDate, ExpectedDeliveryDate = o.ExpectedDeliveryDate, Priority = o.Priority, Status = o.Status,
+            WarehouseName = o.WarehouseId is Guid site ? await _db.Set<Warehouse>().AsNoTracking().Where(w => w.Id == site).Select(w => w.NameAr).FirstOrDefaultAsync(ct) : null,
             Notes = o.Notes, PieceCount = o.PieceCount, GrossAmount = o.GrossAmount, DiscountTotal = o.DiscountTotal, NetTotal = o.NetTotal,
             VatTotal = o.VatTotal, GrandTotal = o.GrandTotal, AdvanceInvoiceId = o.AdvanceInvoiceId, AdvanceInvoiceNumber = o.AdvanceInvoiceNumber,
             AdvanceAmount = o.AdvanceAmount, AdvanceNet = o.AdvanceNet, AdvanceVat = o.AdvanceVat, AdvanceRecovered = o.AdvanceRecovered, AdvanceAt = o.AdvanceAt,

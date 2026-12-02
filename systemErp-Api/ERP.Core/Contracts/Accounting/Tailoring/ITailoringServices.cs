@@ -31,6 +31,10 @@ public interface ITailoringOrderService
 {
     Task<DevExtreme.AspNet.Data.ResponseModel.LoadResult> LoadAsync(DataSourceLoadOptions options, CancellationToken ct = default);
     Task<TailoringOrderDto> GetAsync(Guid id, CancellationToken ct = default);
+    /// <summary>الأوامر التي لم تُفوتر بالكامل، بحث باسم العميل أو جواله أو رقم الأمر.</summary>
+    Task<List<TailoringBillableOrderDto>> BillableAsync(string? search, CancellationToken ct = default);
+    /// <summary>الأوامر التي على فواتيرها متبقٍ للتحصيل، بفواتيرها المفتوحة لتوزيع سند القبض.</summary>
+    Task<List<TailoringCollectibleOrderDto>> CollectibleAsync(string? search, CancellationToken ct = default);
     /// <summary>تسعير الطلب بلا حفظ (الأرقام نفسها التي يحفظها الإنشاء).</summary>
     Task<TailoringOrderDto> PreviewAsync(SaveTailoringOrderDto request, Guid? id, CancellationToken ct = default);
     Task<TailoringOrderDto> CreateAsync(SaveTailoringOrderDto request, CancellationToken ct = default);

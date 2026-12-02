@@ -232,16 +232,19 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
             if (status != "active") throw new ValidationFailedException(Messages.WarehouseInactive);
         }
 
-        // حسابات النظام: الأصول الثابتة المادية ومجمع الإهلاك ومصروف الإهلاك (تُنشأ إن نقصت)، برموزها الحالية المربوطة بمعرّفها
-        var defaults = new[] { DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense };
-        await DefaultAccounts.EnsureAsync(Db, ct, defaults);
-        var current = await SystemAccounts.CodesAsync(Db, ct, defaults);
+        // حسابات النظام القديمة (121، 122) لا تُنشأ: تُقرأ إن بقيت في المنشأة؛ مصروف الإهلاك العام (523) يُنشأ إن نقص
+        await DefaultAccounts.EnsureAsync(Db, ct, DefaultAccounts.DepreciationExpense);
+        var legacy = new[] { DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense };
+        var current = await SystemAccounts.CodesAsync(Db, ct, legacy);
         var byCode = await Db.Set<Account>().Where(a => current.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
-        var ids = defaults.Zip(current).ToDictionary(x => x.First, x => byCode[x.Second]);
+        var ids = legacy.Zip(current).ToDictionary(x => x.First, x => byCode.TryGetValue(x.Second, out var id) ? id : Guid.Empty);
         (_generalAccumulated, _generalExpense) = (ids[DefaultAccounts.AccumulatedDepreciation], ids[DefaultAccounts.DepreciationExpense]);
+        var legacyAssets = ids[DefaultAccounts.FixedAssets];
 
-        // حساب الأصل (فئته): المرسَل، أو الحالي عند التعديل، أو الأصول الثابتة المادية للأصل الجديد إن بقيت حساب حركة (منشأة قديمة)
-        if (dto.AssetAccountId == Guid.Empty) dto.AssetAccountId = existing?.AssetAccountId ?? ids[DefaultAccounts.FixedAssets];
+        // حساب الأصل (فئته): المرسَل، أو الحالي عند التعديل، أو 121 القديمة للأصل الجديد إن بقيت حساب حركة (منشأة قديمة)
+        if (dto.AssetAccountId == Guid.Empty) dto.AssetAccountId = existing?.AssetAccountId ?? legacyAssets;
+        if (dto.AssetAccountId == Guid.Empty)
+            throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryRequired, FixedAssetAccounts.GroupCode(Db)));
         var categoryChanged = existing == null || dto.AssetAccountId != existing.AssetAccountId;
         var noExpenseAccount = dto.DepreciationExpenseAccountId is null || dto.DepreciationExpenseAccountId == Guid.Empty;
         _categoryAccumulated = categoryChanged && (dto.AccumulatedDepreciationAccountId == Guid.Empty || dto.AccumulatedDepreciationAccountId == existing?.AccumulatedDepreciationAccountId);
@@ -255,18 +258,19 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
             ?? throw new ValidationFailedException(Messages.AssetAccountNotFound);
         if (categoryChanged)
         {
-            // 121 رئيسي (الشجرة الافتراضية): الأصل يُسجَّل على فئة يختارها المستخدم تحته
-            if (assetAccount.Id == ids[DefaultAccounts.FixedAssets] && !await FixedAssetAccounts.IsAssetAccountAsync(Db, assetAccount, ct))
-                throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryRequired, assetAccount.Code));
-            // فئة جديدة: حساب حركة تحت الأصول الثابتة المادية. أصل له قيد اقتناء أو إهلاك مرحَّل لا تتغير فئته (رصيده على حسابها)
+            // 121 القديمة رئيسية: الأصل يُسجَّل على فئة يختارها المستخدم تحت الأصول الثابتة
+            if (assetAccount.Id == legacyAssets && !await FixedAssetAccounts.IsAssetAccountAsync(Db, assetAccount, ct))
+                throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryRequired, FixedAssetAccounts.GroupCode(Db)));
+            // فئة جديدة: حساب حركة تحت الأصول الثابتة. أصل له قيد اقتناء أو إهلاك مرحَّل لا تتغير فئته (رصيده على حسابها)
             if (!await FixedAssetAccounts.IsAssetAccountAsync(Db, assetAccount, ct))
                 throw new ValidationFailedException(string.Format(Messages.FixedAssetCategoryAccountInvalid, assetAccount.Code));
             if (existing != null && (existing.AcquisitionJournalEntryId != null || await Db.Set<FixedAssetDepreciation>().AnyAsync(d => d.FixedAssetId == existing.Id, ct)))
                 throw new ConflictException(Messages.CannotChangeAssetAccountAfterEntries);
         }
-        if (!await Db.Set<Account>().AnyAsync(a => a.Id == dto.AccumulatedDepreciationAccountId, ct))
+        // حسابا الإهلاك يأتيان من الفئة عند الحفظ (ResolveCategoryAccountsAsync)؛ المحدد صراحةً أو القائم يجب أن يكون موجوداً
+        if (!_categoryAccumulated && !await Db.Set<Account>().AnyAsync(a => a.Id == dto.AccumulatedDepreciationAccountId, ct))
             throw new ValidationFailedException(Messages.AccumulatedDepreciationAccountNotFound);
-        if (!await Db.Set<Account>().AnyAsync(a => a.Id == dto.DepreciationExpenseAccountId, ct))
+        if (!_categoryExpense && !await Db.Set<Account>().AnyAsync(a => a.Id == dto.DepreciationExpenseAccountId, ct))
             throw new ValidationFailedException(Messages.DepreciationExpenseAccountNotFound);
         if (await Db.Set<FixedAsset>().AnyAsync(a => a.AssetCode == dto.AssetCode && (existing == null || a.Id != existing.Id), ct))
             throw new ConflictException(Messages.AssetCodeInUse);
@@ -312,6 +316,9 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
         var (accumulated, expense) = await FixedAssetAccounts.EnsureAsync(Db, _accounts, category, ct);
         if (_categoryAccumulated) e.AccumulatedDepreciationAccountId = accumulated ?? _generalAccumulated;
         if (_categoryExpense) e.DepreciationExpenseAccountId = expense ?? _generalExpense;
+        // لا حساب للفئة ولا حساب عام قديم (122 لم يعد يُنشأ): لا يُحفظ أصل بلا مجمع إهلاك
+        if (e.AccumulatedDepreciationAccountId == Guid.Empty) throw new ValidationFailedException(Messages.AccumulatedDepreciationAccountNotFound);
+        if (e.DepreciationExpenseAccountId == Guid.Empty) throw new ValidationFailedException(Messages.DepreciationExpenseAccountNotFound);
     }
 
     /// <summary>أسماء حسابات الأصول القديمة المخصصة لكل أصل (<see cref="LinkedEntityType.FixedAsset"/>): لم تعد تُنشأ، وتبقى تتبع اسم أصلها.</summary>

@@ -27,13 +27,13 @@ public abstract class TestBase
     protected const string TestAssetCategory = "12101";
 
     /// <summary>
-    /// فئة أصل ثابت (حساب حركة تحت 121 الرئيسي، ومعه حسابا إهلاكها): الأصل يُسجَّل على فئة. تُنشأ مرة لكل منشأة ثم تُقرأ.
+    /// فئة أصل ثابت (حساب حركة تحت «الأصول الثابتة» 12، ومعه حسابا إهلاكها): الأصل يُسجَّل على فئة. تُنشأ مرة لكل منشأة ثم تُقرأ.
     /// </summary>
     protected static async Task<Guid> AssetCategoryAsync(Client api, string code = TestAssetCategory, string nameAr = "المعدات")
     {
         var existing = await api.Get($"/accounts/ByCode/{code}");
         if (existing.Status == 200) return existing.Data!["id"].G();
-        var created = await api.Post("/accounts", new { code, nameAr, nameEn = "Equipment", type = "asset", parentCode = "121", isDebitNature = true, isGroup = false });
+        var created = await api.Post("/accounts", new { code, nameAr, nameEn = "Equipment", type = "asset", parentCode = "12", isDebitNature = true, isGroup = false });
         Assert.Equal(201, created.Status);
         return created.Data!["id"].G();
     }

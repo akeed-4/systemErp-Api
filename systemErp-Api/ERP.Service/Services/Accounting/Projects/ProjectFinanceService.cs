@@ -57,14 +57,17 @@ public sealed partial class ProjectService
         var ids = links.Select(l => l.InvoiceId).Distinct().ToList();
         var invoices = ids.Count == 0 ? new List<InvoiceBase>() : await _db.Set<InvoiceBase>().AsNoTracking().Where(i => ids.Contains(i.Id)).ToListAsync(ct);
         var collected = await CollectedByInvoiceAsync(ids, ct);
+        // المتبقي من المصدر الواحد الذي يتحقق به السند (الجزء الآجل − التوزيعات − المرتجعات): فلا تعرض الشاشة مستحقاً يرفضه التحصيل
+        var balances = ids.Count == 0 ? new Dictionary<Guid, InvoiceBalances.Balance>() : await InvoiceBalances.ForAsync(_db, ids, null, ct);
         return links.Join(invoices, l => l.InvoiceId, i => i.Id, (l, i) =>
         {
             var paid = collected.GetValueOrDefault(i.Id);
+            var due = balances.TryGetValue(i.Id, out var b) ? b.AmountDue : Math.Max(0, i.GrandTotal - paid);
             return new ProjectInvoiceDto
             {
                 Id = i.Id, InvoiceNumber = i.InvoiceNumber, IssueDate = i.IssueDate,
                 Subtotal = i.Subtotal, VatTotal = i.VatTotal, GrandTotal = i.GrandTotal,
-                CollectedAmount = paid, Balance = Math.Max(0, i.GrandTotal - paid), Status = i.Status, Purpose = l.Purpose,
+                CollectedAmount = paid, Balance = Math.Max(0, due), Status = i.Status, Purpose = l.Purpose,
             };
         }).ToList();
     }

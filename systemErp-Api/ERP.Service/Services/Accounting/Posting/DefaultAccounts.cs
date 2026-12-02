@@ -19,8 +19,11 @@ public static class DefaultAccounts
     public const string InventoryGroup = "114";  // الأب: حسابات مخزون المواقع الفرعية تحته (114001...)
     public const string Inventory = "1141";
     public const string VehicleInventory = "1142";
-    public const string FixedAssets = "121";          // الأصول الثابتة المادية: رئيسي، فئات الأصول (السيارات، الأثاث...) حسابات حركة تحته
-    public const string AccumulatedDepreciation = "122"; // مجمع الإهلاك: رئيسي، مجمع إهلاك كل فئة تحته
+    public const string FixedAssetsRoot = "12";       // الأصول الثابتة: فئات الأصول (السيارات، الأثاث...) تُعرَّف تحته مباشرة
+    // 121 و122 القديمان: لم يعودا يُنشآن (لا في القوالب ولا عند الحاجة)، ويبقيان في المنشآت التي عليها بياناتهما فقط.
+    // مجمع إهلاك كل فئة ومصروف إهلاكها في مجموعتي «مجمع الإهلاك» (الخصوم) و«الإهلاكات» (المصروفات) — FixedAssetAccounts.
+    public const string FixedAssets = "121";          // الأصول الثابتة المادية (قديم)
+    public const string AccumulatedDepreciation = "122"; // مجمع الإهلاك تحت الأصول (قديم)
     public const string Payables = "211";        // الأب: حسابات الموردين الفرعية تحته
     public const string AccruedLandedCosts = "212"; // مستحقات جمارك وموانئ (تكاليف محمّلة على المركبات)
     public const string OutputVat = "213";

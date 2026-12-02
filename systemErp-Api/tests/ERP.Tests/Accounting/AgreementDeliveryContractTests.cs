@@ -148,9 +148,9 @@ public class AgreementDeliveryContractTests : TestBase
         Assert.Equal(201, fa.Status);
         var asset = (await api.Get($"/accounts/ByCode/{TestAssetCategory}")).Data!; // فئة الأصل تحت 121 الرئيسي
         Assert.Equal(asset["id"].S(), fa.Data!["assetAccountId"].S());
-        // مجمع الإهلاك: حساب فئة الأصل تحت 122 يرث طبيعته الدائنة (حساب مقابل للأصل)
+        // مجمع الإهلاك: حساب فئة الأصل تحت مجموعة «مجمع الإهلاك» في الخصوم (22) يرث طبيعتها الدائنة
         var dep = (await api.Get($"/accounts/{fa.Data["accumulatedDepreciationAccountId"].S()}")).Data!;
-        Assert.Equal("122", dep["parentCode"].S());
+        Assert.Equal("22", dep["parentCode"].S());
         Assert.False(dep["isDebitNature"]!.GetValue<bool>());
     }
 

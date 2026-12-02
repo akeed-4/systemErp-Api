@@ -17,7 +17,7 @@ internal static class ChartTemplateSeed
     {
         "1", "11", DefaultAccounts.Banks, DefaultAccounts.DefaultBank, DefaultAccounts.CashBoxes, DefaultAccounts.Cash,
         DefaultAccounts.Receivables, "113", DefaultAccounts.InputVat, DefaultAccounts.InventoryGroup, DefaultAccounts.Inventory,
-        "12", DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation,
+        DefaultAccounts.FixedAssetsRoot,
         "2", "21", DefaultAccounts.Payables, DefaultAccounts.OutputVat,
         "3", "31", DefaultAccounts.RetainedEarnings, DefaultAccounts.OpeningBalanceEquity,
         "4", "41", DefaultAccounts.Revenue, DefaultAccounts.OtherRevenue,
@@ -26,7 +26,7 @@ internal static class ChartTemplateSeed
 
     private static readonly string[] BaseCodes =
     {
-        "1", "11", "110", "1101", "1102", "111", "1111", "112", "113", "1131", "114", "1141", "117", "12", "121", "122",
+        "1", "11", "110", "1101", "1102", "111", "1111", "112", "113", "1131", "114", "1141", "117", "12",
         "2", "21", "211", "213", "217", "3", "31", "32", "33",
         "4", "41", "411", "42", "421", "422", "5", "51", "511", "513", "52", "521", "522", "523", "524", "525",
     };

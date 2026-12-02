@@ -6,8 +6,8 @@ using ERP.Service.Data;
 namespace ERP.Service.Services.Accounting;
 
 /// <summary>
-/// حسابا فئة الأصل الثابت: كل حساب حركة تحت الأصول الثابتة المادية (121، مثل «السيارات») له «مجمع إهلاك {الفئة}» تحت مجمع الإهلاك (122)
-/// و«إهلاك {الفئة}» تحت مصروف الإهلاك (523)، تشترك فيهما أصول الفئة كلها (<see cref="LinkedEntityType.FixedAssetAccount"/>،
+/// حسابا فئة الأصل الثابت: كل حساب حركة تحت الأصول الثابتة (12/121، مثل «السيارات») له «مجمع إهلاك {الفئة}» تحت مجموعة «مجمع الإهلاك»
+/// في الخصوم (<see cref="AccumulatedGroupKey"/>؛ حسابات 122 القديمة تبقى كما هي) و«إهلاك {الفئة}» تحت مصروف الإهلاك (523)، تشترك فيهما أصول الفئة كلها (<see cref="LinkedEntityType.FixedAssetAccount"/>،
 /// و<c>LinkedEntityId</c> معرّف حساب الفئة، والدور من نوع الحساب).
 /// والحساب الرئيسي تحت 121 (فئة رئيسية مثل «السيارات» بفروعها) له حسابان رئيسيان بالاسمين نفسيهما، فتنشأ شجرة موازية: حسابا كل فرع
 /// تحت حسابي أبيه («مجمع إهلاك سيارة 1» تحت «مجمع إهلاك السيارات»)، والفئة المباشرة تحت 121 حساباها تحت 122/523.
@@ -23,24 +23,93 @@ public static class FixedAssetAccounts
 {
     public enum Role { Accumulated, Expense }
 
-    /// <summary>الأصول الثابتة المادية (121) برمزها الحالي.</summary>
-    public static string GroupCode(ErpDbContext db) => SystemAccounts.Code(db, DefaultAccounts.FixedAssets);
+    /// <summary>«الأصول الثابتة» (12) برمزها الحالي: فئات الأصول (سيارات، أثاث...) تُعرَّف تحتها مباشرة.</summary>
+    public static string GroupCode(ErpDbContext db) => SystemAccounts.Code(db, DefaultAccounts.FixedAssetsRoot);
 
-    /// <summary>أب حساب الدور: مجمع الإهلاك (122) أو مصروف الإهلاك (523) برمزه الحالي.</summary>
-    public static string ParentCode(ErpDbContext db, Role role)
+    /// <summary>
+    /// «الأصول الثابتة المادية» (121) القديمة: لم تعد تُنشأ، وتبقى في المنشآت التي عليها بيانات. فروعها فئات كما كانت، وهي نفسها
+    /// فئة فقط إن بقيت حساب حركة (منشأة سجّلت أصولها عليها مباشرة).
+    /// </summary>
+    public static string LegacyAssetsCode(ErpDbContext db) => SystemAccounts.Code(db, DefaultAccounts.FixedAssets);
+
+    /// <summary>
+    /// مجموعتا الإهلاك الجديدتان: «مجمع الإهلاك» تحت الخصوم (دائن) و«الإهلاكات» تحت المصروفات (مدين)، وتحت كل منهما حساب بالاسم
+    /// نفسه لكل حساب تحت الأصول الثابتة. ليستا من الشجرة الافتراضية فلا يُحجز لهما رقم: تُنشآن عند أول حاجة بأول رمز حر تحت الخصوم/المصروفات
+    /// وتُعرفان بهذا الربط (AccountBinding) لا برقمهما.
+    /// </summary>
+    public const string AccumulatedGroupKey = "FixedAssets.AccumulatedDepreciationGroup";
+    public const string ExpenseGroupKey = "FixedAssets.DepreciationExpenseGroup";
+
+    private static string GroupKeyOf(Role role) => role == Role.Accumulated ? AccumulatedGroupKey : ExpenseGroupKey;
+
+    /// <summary>المجموعة القديمة للدور: مجمع الإهلاك (122) أو مصروف الإهلاك (523). تبقى بأرصدتها وحساباتها، ولا يُنشأ تحتها جديد بعد وجود المجموعة الجديدة.</summary>
+    public static string LegacyCode(ErpDbContext db, Role role)
         => SystemAccounts.Code(db, role == Role.Accumulated ? DefaultAccounts.AccumulatedDepreciation : DefaultAccounts.DepreciationExpense);
+
+    private static string? BoundGroupCode(ErpDbContext db, Role role)
+    {
+        var key = GroupKeyOf(role);
+        return (from b in db.Set<AccountBinding>().AsNoTracking()
+                join a in db.Set<Account>().AsNoTracking() on b.AccountId equals a.Id
+                where b.SemanticKey == key
+                select a.Code).FirstOrDefault();
+    }
+
+    /// <summary>أب حساب الدور الجديد: المجموعة الجديدة للدور (أو القديمة 122/523 قبل إنشائها)، برمزه الحالي.</summary>
+    public static string ParentCode(ErpDbContext db, Role role) => BoundGroupCode(db, role) ?? LegacyCode(db, role);
+
+    /// <summary>مجموعات الدور المقبولة: الجديدة والقديمة (لحساباتها القائمة).</summary>
+    public static string[] RoleGroups(ErpDbContext db, Role role) => new[] { ParentCode(db, role), LegacyCode(db, role) }.Distinct().ToArray();
+
+    /// <summary>
+    /// ينشئ مجموعة الدور إن لم توجد (حساب نظام رئيسي) بأول رمز حر تحت الخصوم (2) أو المصروفات (5) لا يبدأ به رمز قائم
+    /// (فلا تبدو 530 مثلاً فرعاً لها)، ويعيد رمزها. بقفل داخل المعاملة فلا تتكرر بين طلبين متزامنين.
+    /// </summary>
+    public static async Task<string> EnsureRoleGroupAsync(ErpDbContext db, Role role, CancellationToken ct)
+    {
+        if (BoundGroupCode(db, role) is { } code) return code;
+        await HierarchicalCodes.LockAsync(db, "fixed_asset_group:" + role, ct);
+        if (BoundGroupCode(db, role) is { } locked) return locked;
+
+        var rootDefault = role == Role.Accumulated ? "2" : "5";
+        await DefaultAccounts.EnsureAsync(db, ct, rootDefault);
+        var rootCode = SystemAccounts.Code(db, rootDefault);
+        var root = await db.Set<Account>().FirstAsync(a => a.Code == rootCode, ct);
+        var codes = await db.Set<Account>().AsNoTracking().Where(a => a.Code.StartsWith(rootCode)).Select(a => a.Code).ToListAsync(ct);
+        var newCode = Enumerable.Range(1, 9).Select(d => rootCode + d).FirstOrDefault(c => !codes.Any(x => x.StartsWith(c, StringComparison.Ordinal)))
+            ?? throw new ConflictException(Messages.SubAccountCodesExhausted);
+        var (nameAr, nameEn) = role == Role.Accumulated ? ("مجمع الإهلاك", "Accumulated Depreciation") : ("الإهلاكات", "Depreciation");
+        var group = new Account
+        {
+            Code = newCode, NameAr = nameAr, NameEn = nameEn, Type = role == Role.Accumulated ? AccountCategory.Liability : AccountCategory.Expense,
+            ParentCode = root.Code, Level = root.Level + 1, IsDebitNature = role == Role.Expense, IsSystem = true, IsGroup = true,
+            Currency = root.Currency,
+            // تصنيف القوائم: مجمع الإهلاك التزام غير متداول، والإهلاكات مصروف تشغيلي
+            StatementSection = role == Role.Accumulated ? AccountStatementSection.NonCurrentLiability : AccountStatementSection.OperatingExpense,
+        };
+        root.IsGroup = true;
+        db.Add(group);
+        db.Add(new AccountBinding { SemanticKey = GroupKeyOf(role), AccountId = group.Id });
+        await db.SaveChangesAsync(ct);
+        return newCode;
+    }
 
     public static bool IsLinked(Account a) => a.LinkedEntityType == LinkedEntityType.FixedAssetAccount;
 
     public static Role RoleOf(Account a) => a.Type == AccountCategory.Expense ? Role.Expense : Role.Accumulated;
 
-    private static AccountCategory TypeOf(Role role) => role == Role.Expense ? AccountCategory.Expense : AccountCategory.Asset;
+    /// <summary>أنواع حساب الدور المقبولة: مجمع الإهلاك خصوم (الجديد) أو أصول (القديم تحت 122)، ومصروف الإهلاك مصروف.</summary>
+    private static bool TypeFits(Role role, AccountCategory type)
+        => role == Role.Expense ? type == AccountCategory.Expense : type is AccountCategory.Liability or AccountCategory.Asset;
 
+    private static bool WithinRoleGroups(ErpDbContext db, IReadOnlyDictionary<string, string?> parents, string? code, Role role)
+        => RoleGroups(db, role).Any(g => IsWithin(parents, code, g));
+
+    /// <summary>حسابا الفئة باسمها نفسه (تحت «مجمع الإهلاك» و«الإهلاكات»): الدور تعرفه المجموعة لا الاسم.</summary>
     public static (string Ar, string En) Names(Role role, string nameAr, string? nameEn)
     {
         var ar = nameAr.Trim();
-        var en = string.IsNullOrWhiteSpace(nameEn) ? ar : nameEn.Trim();
-        return role == Role.Accumulated ? ($"مجمع إهلاك {ar}", $"Accumulated Depreciation - {en}") : ($"إهلاك {ar}", $"Depreciation - {en}");
+        return (ar, string.IsNullOrWhiteSpace(nameEn) ? ar : nameEn.Trim());
     }
 
     public static IQueryable<Account> PairQuery(ErpDbContext db, Guid assetAccountId)
@@ -49,6 +118,17 @@ public static class FixedAssetAccounts
     /// <summary>خريطة الرمز ← رمز الأب كما هي محفوظة (سلسلة الآباء الفعلية لا بداية الرمز).</summary>
     public static async Task<Dictionary<string, string?>> ParentsAsync(ErpDbContext db, CancellationToken ct)
         => await db.Set<Account>().AsNoTracking().Select(a => new { a.Code, a.ParentCode }).ToDictionaryAsync(a => a.Code, a => a.ParentCode, ct);
+
+    /// <summary>
+    /// منطقة فئات الأصول: كل ما تحت «الأصول الثابتة» (12) مباشرة أو بفروعه (ومنه 121 القديمة وفروعها)، عدا مجمع الإهلاك القديم (122)
+    /// وفروعه. <paramref name="code"/> رمز الحساب نفسه (قد لا يكون محفوظاً بعد)، و<paramref name="parentCode"/> أبوه.
+    /// </summary>
+    public static bool InCategoryArea(ErpDbContext db, IReadOnlyDictionary<string, string?> parents, string? code, string? parentCode)
+    {
+        var accumulated = LegacyCode(db, Role.Accumulated);
+        if (code == accumulated) return false;
+        return IsWithin(parents, parentCode, GroupCode(db)) && !IsWithin(parents, parentCode, accumulated);
+    }
 
     /// <summary>هل <paramref name="code"/> هو <paramref name="group"/> أو أحد فروعه؟</summary>
     public static bool IsWithin(IReadOnlyDictionary<string, string?> parents, string? code, string group)
@@ -72,10 +152,12 @@ public static class FixedAssetAccounts
     public static async Task<Kind?> KindAsync(ErpDbContext db, Account a, CancellationToken ct)
     {
         if (a.Type != AccountCategory.Asset || a.LinkedEntityType is not (null or LinkedEntityType.General)) return null;
-        var group = GroupCode(db);
-        if (a.Code != group && !IsWithin(await ParentsAsync(db, ct), a.ParentCode, group)) return null;
+        // حسابات النظام ليست فئات، إلا 121 القديمة حين بقيت حساب حركة عليه أصول
+        var legacy = LegacyAssetsCode(db);
+        if (a.IsSystem && a.Code != legacy) return null;
+        if (!InCategoryArea(db, await ParentsAsync(db, ct), a.Code, a.ParentCode)) return null;
         if (a.IsGroup || await db.Set<Account>().AnyAsync(c => c.ParentCode == a.Code && c.Id != a.Id, ct))
-            return a.Code == group ? null : Kind.Group;
+            return a.Code == legacy ? null : Kind.Group;
         return Kind.Posting;
     }
 
@@ -92,8 +174,8 @@ public static class FixedAssetAccounts
     /// </summary>
     public static bool? NatureUnder(ErpDbContext db, IReadOnlyDictionary<string, string?> parents, string? parentCode)
     {
-        if (IsWithin(parents, parentCode, ParentCode(db, Role.Accumulated))) return false;
-        if (IsWithin(parents, parentCode, GroupCode(db)) || IsWithin(parents, parentCode, ParentCode(db, Role.Expense))) return true;
+        if (WithinRoleGroups(db, parents, parentCode, Role.Accumulated)) return false;
+        if (InCategoryArea(db, parents, null, parentCode) || WithinRoleGroups(db, parents, parentCode, Role.Expense)) return true;
         return null;
     }
 
@@ -150,7 +232,8 @@ public static class FixedAssetAccounts
 
     private static async Task<Guid?> CreateAsync(ErpDbContext db, IAccountService accounts, Account asset, Kind kind, Role role, CancellationToken ct)
     {
-        await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense);
+        // حساب الدور تحت مجموعته الجديدة: «مجمع الإهلاك» في الخصوم أو «الإهلاكات» في المصروفات (تُنشأ إن نقصت)
+        await EnsureRoleGroupAsync(db, role, ct);
         var parentCode = await MirrorParentAsync(db, accounts, asset, role, ct);
         if (!await accounts.CanHoldSubAccountsAsync(parentCode, ct)) return null;
         var (nameAr, nameEn) = Names(role, asset.NameAr, asset.NameEn);
@@ -194,13 +277,10 @@ public static class FixedAssetAccounts
     public static async Task EnsureParentAllowedAsync(ErpDbContext db, Account existing, string? newParentCode, CancellationToken ct)
     {
         var parents = await ParentsAsync(db, ct);
-        if (IsLinked(existing))
-        {
-            var group = ParentCode(db, RoleOf(existing));
-            if (!IsWithin(parents, newParentCode, group)) throw new ValidationFailedException(string.Format(Messages.FixedAssetPairMustStayInGroup, group));
-        }
+        if (IsLinked(existing) && !WithinRoleGroups(db, parents, newParentCode, RoleOf(existing)))
+            throw new ValidationFailedException(string.Format(Messages.FixedAssetPairMustStayInGroup, ParentCode(db, RoleOf(existing))));
         var assets = GroupCode(db);
-        if (existing.Code != assets && IsWithin(parents, existing.ParentCode, assets) && !IsWithin(parents, newParentCode, assets))
+        if (!existing.IsSystem && InCategoryArea(db, parents, existing.Code, existing.ParentCode) && !IsWithin(parents, newParentCode, assets))
             throw new ValidationFailedException(string.Format(Messages.FixedAssetAccountMustStayInGroup, assets));
     }
 
@@ -210,13 +290,11 @@ public static class FixedAssetAccounts
         var parents = chart.GroupBy(a => a.Code).ToDictionary(g => g.Key, g => g.First().ParentCode);
         var problems = new List<string>();
         var assets = GroupCode(db);
-        if (root.Code != assets && IsWithin(parents, root.ParentCode, assets) && !IsWithin(parents, newParent.Code, assets))
+        if (!root.IsSystem && InCategoryArea(db, parents, root.Code, root.ParentCode) && !IsWithin(parents, newParent.Code, assets))
             problems.Add(string.Format(Messages.FixedAssetAccountMustStayInGroup, assets));
         foreach (var role in subtree.Where(IsLinked).Select(RoleOf).Distinct())
-        {
-            var group = ParentCode(db, role);
-            if (!IsWithin(parents, newParent.Code, group)) problems.Add(string.Format(Messages.FixedAssetPairMustStayInGroup, group));
-        }
+            if (!WithinRoleGroups(db, parents, newParent.Code, role))
+                problems.Add(string.Format(Messages.FixedAssetPairMustStayInGroup, ParentCode(db, role)));
         return problems;
     }
 
@@ -240,11 +318,12 @@ public static class FixedAssetAccounts
         {
             AccumulatedParentCode = accumulatedParent,
             ExpenseParentCode = expenseParent,
-            AccumulatedParentAvailable = await accounts.CanHoldSubAccountsAsync(accumulatedParent, ct),
-            ExpenseParentAvailable = await accounts.CanHoldSubAccountsAsync(expenseParent, ct),
+            // مجموعة الخصوم تُنشأ عند أول حاجة: قبل وجودها متاحة دائماً
+            AccumulatedParentAvailable = BoundGroupCode(db, Role.Accumulated) == null || await accounts.CanHoldSubAccountsAsync(accumulatedParent, ct),
+            ExpenseParentAvailable = BoundGroupCode(db, Role.Expense) == null || await accounts.CanHoldSubAccountsAsync(expenseParent, ct),
         };
         report.Accounts = chart
-            .Where(a => a.Type == AccountCategory.Asset && Posting(a) && (a.Code == group || IsWithin(parents, a.ParentCode, group)))
+            .Where(a => a.Type == AccountCategory.Asset && Posting(a) && (!a.IsSystem || a.Code == LegacyAssetsCode(db)) && InCategoryArea(db, parents, a.Code, a.ParentCode))
             .OrderBy(a => a.Code.Length).ThenBy(a => a.Code, StringComparer.Ordinal)
             .Select(a => new FixedAssetAccountStatusDto
             {
@@ -256,8 +335,8 @@ public static class FixedAssetAccounts
         report.MissingCount = report.Accounts.Sum(s => (s.Accumulated == null ? 1 : 0) + (s.Expense == null ? 1 : 0));
         report.Candidates = chart
             .Where(a => Posting(a) && !a.IsSystem)
-            .Select(a => (Account: a, Role: (Role?)(a.Type == AccountCategory.Asset && !a.IsDebitNature && a.Code != accumulatedParent && IsWithin(parents, a.ParentCode, accumulatedParent) ? Role.Accumulated
-                : a.Type == AccountCategory.Expense && a.IsDebitNature && a.Code != expenseParent && IsWithin(parents, a.ParentCode, expenseParent) ? Role.Expense : null)))
+            .Select(a => (Account: a, Role: (Role?)(TypeFits(Role.Accumulated, a.Type) && !a.IsDebitNature && WithinRoleGroups(db, parents, a.ParentCode, Role.Accumulated) ? Role.Accumulated
+                : a.Type == AccountCategory.Expense && a.IsDebitNature && WithinRoleGroups(db, parents, a.ParentCode, Role.Expense) ? Role.Expense : null)))
             .Where(x => x.Role != null)
             .OrderBy(x => x.Account.Code.Length).ThenBy(x => x.Account.Code, StringComparer.Ordinal)
             .Select(x => new FixedAssetAccountCandidateDto
@@ -270,15 +349,15 @@ public static class FixedAssetAccounts
     /// <summary>ينشئ الناقص لكل حسابات الفئات القائمة (لا يمس الموجود ولا الأرصدة ولا القيود). داخل معاملة المستدعي.</summary>
     public static async Task<FixedAssetAccountsReportDto> EnsureAllAsync(ErpDbContext db, IAccountService accounts, CancellationToken ct)
     {
-        await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.FixedAssets, DefaultAccounts.AccumulatedDepreciation, DefaultAccounts.DepreciationExpense);
+        await DefaultAccounts.EnsureAsync(db, ct, DefaultAccounts.FixedAssetsRoot);
         var linkedBefore = await db.Set<Account>().CountAsync(a => a.LinkedEntityType == LinkedEntityType.FixedAssetAccount, ct);
         // الفئات الرئيسية أولاً من الأعلى، فتنشأ حسابات فروعها تحت حساباتها
         var parents = await ParentsAsync(db, ct);
         var group = GroupCode(db);
         var withChildren = parents.Values.Where(p => p != null).Select(p => p!).ToHashSet();
-        var groups = (await db.Set<Account>().Where(a => a.Type == AccountCategory.Asset && a.Code != group
+        var groups = (await db.Set<Account>().Where(a => a.Type == AccountCategory.Asset && a.Code != group && !a.IsSystem
                 && (a.LinkedEntityType == null || a.LinkedEntityType == LinkedEntityType.General)).ToListAsync(ct))
-            .Where(a => (a.IsGroup || withChildren.Contains(a.Code)) && IsWithin(parents, a.ParentCode, group))
+            .Where(a => (a.IsGroup || withChildren.Contains(a.Code)) && InCategoryArea(db, parents, a.Code, a.ParentCode))
             .OrderBy(a => a.Level).ThenBy(a => a.Code.Length).ThenBy(a => a.Code, StringComparer.Ordinal);
         foreach (var category in groups) await EnsureAsync(db, accounts, category, ct);
 
@@ -318,9 +397,9 @@ public static class FixedAssetAccounts
 
             var target = await db.Set<Account>().FirstOrDefaultAsync(a => a.Id == accountId, ct) ?? throw new NotFoundException(Messages.AccountNotFound);
             var group = ParentCode(db, role);
-            if (target.IsSystem || target.Code == group || !IsWithin(parents, target.ParentCode, group))
+            if (target.IsSystem || !WithinRoleGroups(db, parents, target.ParentCode, role))
                 throw new ValidationFailedException(string.Format(Messages.FixedAssetLinkOutsideGroup, target.Code, group));
-            if (target.Type != TypeOf(role) || target.IsDebitNature != (role == Role.Expense))
+            if (!TypeFits(role, target.Type) || target.IsDebitNature != (role == Role.Expense))
                 throw new ValidationFailedException(string.Format(Messages.FixedAssetLinkWrongClassification, target.Code));
             if (target.IsGroup || await db.Set<Account>().AnyAsync(a => a.ParentCode == target.Code, ct))
                 throw new ValidationFailedException(string.Format(Messages.FixedAssetLinkMustBePosting, target.Code));

@@ -65,9 +65,12 @@ public class LeaveAttachmentService : ILeaveAttachmentService
             FileName = name.Length > MaxFileNameLength ? name[^MaxFileNameLength..] : name,
             ContentType = type.ContentType, Size = content.Length, Content = content, UploadedBy = _user.Name ?? _user.Email,
         };
+        // حصة تخزين المنشأة: حجز ذري قبل الحفظ وتثبيت بعده
+        await using var reservation = await ERP.Service.Services.Shared.StorageQuotaService.ReserveForAsync(_db, _user, content.Length, ct);
         _db.Add(attachment);
         leave.AttachmentCount++;
         await _db.SaveChangesAsync(ct);
+        await reservation.CommitAsync(ct);
         await LeaveService.LogEventAsync(_audit, leave, LeaveService.Events.AttachmentAdded, attachment.FileName, ct);
         return new LeaveAttachmentDto
         {

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -2699,4 +2699,12 @@
   <data name="FixedAssetLinkMustBePosting" xml:space="preserve"><value>الحساب {0} رئيسي أو له حسابات فرعية؛ يُربط حساب الحركة فقط.</value></data>
   <data name="FixedAssetLinkAlreadyLinked" xml:space="preserve"><value>الحساب {0} مرتبط مسبقاً بكيان أو بأصل أو بفئة أصل أخرى.</value></data>
   <data name="FixedAssetLinkUsedByOtherAsset" xml:space="preserve"><value>الحساب {0} مستخدم لأصول مسجلة على فئة أخرى؛ لا يُربط بهذه الفئة.</value></data>
+  <data name="StorageQuotaExceeded" xml:space="preserve"><value>مساحة التخزين ممتلئة: المطلوب {0} والمتاح {1}. احذف ملفات أو اطلب زيادة المساحة.</value></data>
+  <data name="StorageArchivingDisabled" xml:space="preserve"><value>الأرشفة موقوفة لهذه المنشأة؛ لا يمكن رفع ملفات جديدة.</value></data>
+  <data name="StorageProviderNotFound" xml:space="preserve"><value>مزود التخزين غير موجود.</value></data>
+  <data name="StorageProviderInvalid" xml:space="preserve"><value>بيانات مزود التخزين غير مكتملة: {0}.</value></data>
+  <data name="StorageProviderInUse" xml:space="preserve"><value>لا يُحذف مزود مرتبط بملفات أو منشآت.</value></data>
+  <data name="StorageFileNotFound" xml:space="preserve"><value>الملف غير موجود.</value></data>
+  <data name="StorageRetentionNotExpired" xml:space="preserve"><value>لا يُحذف الملف نهائياً قبل انتهاء فترة الاحتفاظ.</value></data>
+  <data name="StorageLinkExpired" xml:space="preserve"><value>رابط التنزيل غير صالح أو منتهي.</value></data>
 </root>

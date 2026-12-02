@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -2691,4 +2691,12 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="FixedAssetLinkMustBePosting" xml:space="preserve"><value>Account {0} is a group or has sub-accounts; only posting accounts can be linked.</value></data>
   <data name="FixedAssetLinkAlreadyLinked" xml:space="preserve"><value>Account {0} is already linked to an entity, an asset or another asset category.</value></data>
   <data name="FixedAssetLinkUsedByOtherAsset" xml:space="preserve"><value>Account {0} is used by assets registered under another category; it cannot be linked to this one.</value></data>
+  <data name="StorageQuotaExceeded" xml:space="preserve"><value>Storage is full: {0} required, {1} available. Delete files or request more space.</value></data>
+  <data name="StorageArchivingDisabled" xml:space="preserve"><value>Archiving is disabled for this company; new files cannot be uploaded.</value></data>
+  <data name="StorageProviderNotFound" xml:space="preserve"><value>Storage provider not found.</value></data>
+  <data name="StorageProviderInvalid" xml:space="preserve"><value>Storage provider settings are incomplete: {0}.</value></data>
+  <data name="StorageProviderInUse" xml:space="preserve"><value>A provider linked to files or companies cannot be deleted.</value></data>
+  <data name="StorageFileNotFound" xml:space="preserve"><value>File not found.</value></data>
+  <data name="StorageRetentionNotExpired" xml:space="preserve"><value>A file cannot be permanently deleted before its retention period ends.</value></data>
+  <data name="StorageLinkExpired" xml:space="preserve"><value>The download link is invalid or expired.</value></data>
 </root>

@@ -45,6 +45,9 @@ public class DocumentAttachment : BaseEntity
     public DateTime? CapturedAt { get; set; }
     public string? UploadedBy { get; set; }
     public Guid? UploadedByUserId { get; set; }
+    /// <summary>حذف مؤقت: يُخفى ويُستعاد خلال فترة الاحتفاظ، ثم يُحذف محتواه نهائياً بعامل الصيانة.</summary>
+    public DateTime? DeletedAt { get; set; }
+    public string? DeletedBy { get; set; }
 }
 
 /// <summary>محتوى المرفق لمزود قاعدة البيانات، سطر واحد لكل مرفق.</summary>

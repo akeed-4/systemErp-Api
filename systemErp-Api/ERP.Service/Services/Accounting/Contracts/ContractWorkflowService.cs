@@ -351,8 +351,11 @@ public class ContractWorkflowService : IContractWorkflowService
             ContractId = c.Id, Kind = kind, FileName = name.Length > 150 ? name[^150..] : name, ContentType = contentType,
             Size = content.Length, Content = content, UploadedBy = _user.Name,
         };
+        // حصة تخزين المنشأة: حجز ذري قبل الحفظ وتثبيت بعده
+        await using var reservation = await ERP.Service.Services.Shared.StorageQuotaService.ReserveForAsync(_db, _user, content.Length, ct);
         _db.Add(attachment);
         await _db.SaveChangesAsync(ct);
+        await reservation.CommitAsync(ct);
         return new ContractAttachmentDto
         {
             Id = attachment.Id, Kind = kind, FileName = attachment.FileName, ContentType = contentType, Size = attachment.Size,

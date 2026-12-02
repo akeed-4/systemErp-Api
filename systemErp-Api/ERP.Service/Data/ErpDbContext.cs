@@ -1386,6 +1386,7 @@ public class ErpDbContext : DbContext
             e.Property(a => a.StorageProvider).HasMaxLength(32).IsRequired();
             e.Property(a => a.StorageKey).HasMaxLength(400).IsRequired();
             e.Property(a => a.UploadedBy).HasMaxLength(200);
+            e.Property(a => a.DeletedBy).HasMaxLength(200);
             e.HasIndex(a => new { a.TenantId, a.OwnerType, a.OwnerId });
         });
         modelBuilder.Entity<DocumentAttachmentContent>(e =>
@@ -2259,6 +2260,69 @@ public class ErpDbContext : DbContext
             e.Property(r => r.RunByName).HasMaxLength(256).IsRequired();
             e.Property(r => r.Error).HasMaxLength(500);
             e.HasIndex(r => r.StartedAt);
+        });
+
+        // إدارة التخزين والأرشفة (مستوى المنصة، في قاعدة الدليل)
+        modelBuilder.Entity<StorageProviderConfig>(e =>
+        {
+            e.ToTable("StorageProvider");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Name).HasMaxLength(100).IsRequired();
+            e.Property(p => p.Kind).HasMaxLength(16).IsRequired();
+            e.Property(p => p.Endpoint).HasMaxLength(400);
+            e.Property(p => p.Bucket).HasMaxLength(100);
+            e.Property(p => p.Region).HasMaxLength(50);
+            e.Property(p => p.AccessKeyProtected).HasMaxLength(2000);
+            e.Property(p => p.SecretKeyProtected).HasMaxLength(2000);
+            e.Property(p => p.LastTestMessage).HasMaxLength(300);
+        });
+        modelBuilder.Entity<TenantStorageQuota>(e =>
+        {
+            e.ToTable("TenantStorageQuota");
+            e.HasKey(q => q.TenantId);
+            e.Property(q => q.TenantId).ValueGeneratedNever();
+        });
+        modelBuilder.Entity<StoredFile>(e =>
+        {
+            e.ToTable("StoredFile");
+            e.HasKey(f => f.Id);
+            e.Property(f => f.Id).ValueGeneratedNever();
+            e.Property(f => f.Source).HasMaxLength(32).IsRequired();
+            e.Property(f => f.OwnerType).HasMaxLength(64).IsRequired();
+            e.Property(f => f.Category).HasMaxLength(32).IsRequired();
+            e.Property(f => f.FileName).HasMaxLength(200).IsRequired();
+            e.Property(f => f.ContentType).HasMaxLength(100).IsRequired();
+            e.Property(f => f.Checksum).HasMaxLength(64).IsRequired();
+            e.Property(f => f.StorageProvider).HasMaxLength(32).IsRequired();
+            e.Property(f => f.StorageKey).HasMaxLength(400).IsRequired();
+            e.Property(f => f.UploadedBy).HasMaxLength(200);
+            e.Property(f => f.DeletedBy).HasMaxLength(200);
+            e.Property(f => f.Health).HasMaxLength(16).IsRequired();
+            e.Property(f => f.MoveTarget).HasMaxLength(32);
+            e.Property(f => f.MoveError).HasMaxLength(300);
+            e.HasIndex(f => new { f.TenantId, f.CreatedAt });
+            e.HasIndex(f => f.StorageProvider);
+            e.HasIndex(f => f.MoveTarget).HasFilter("[MoveTarget] IS NOT NULL");
+            e.HasIndex(f => f.DeletedAt).HasFilter("[DeletedAt] IS NOT NULL");
+        });
+        modelBuilder.Entity<StorageOperationLog>(e =>
+        {
+            e.ToTable("StorageOperationLog");
+            e.HasKey(l => l.Id);
+            e.Property(l => l.Action).HasMaxLength(32).IsRequired();
+            e.Property(l => l.FileName).HasMaxLength(200);
+            e.Property(l => l.Provider).HasMaxLength(32);
+            e.Property(l => l.UserName).HasMaxLength(200);
+            e.Property(l => l.Message).HasMaxLength(500);
+            e.HasIndex(l => l.OccurredAt);
+            e.HasIndex(l => new { l.TenantId, l.OccurredAt });
+        });
+        modelBuilder.Entity<StorageSettings>(e =>
+        {
+            e.ToTable("StorageSettings");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.LocalRootPath).HasMaxLength(400);
         });
 
         // القيم المعدّدة كنصوص مقروءة في قاعدة البيانات.

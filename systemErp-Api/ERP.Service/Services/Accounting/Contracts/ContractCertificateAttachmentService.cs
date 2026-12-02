@@ -95,8 +95,11 @@ public class ContractCertificateAttachmentService : IContractCertificateAttachme
             ContentType = contentType, Size = content.Length, Content = content,
             UploadedBy = _user.Name ?? _user.Email, UploadedByUserId = _user.UserId,
         };
+        // حصة تخزين المنشأة: حجز ذري قبل الحفظ وتثبيت بعده
+        await using var reservation = await ERP.Service.Services.Shared.StorageQuotaService.ReserveForAsync(_db, _user, content.Length, ct);
         _db.Add(attachment);
         await _db.SaveChangesAsync(ct);
+        await reservation.CommitAsync(ct);
         await LogAsync(Events.Added, cert, attachment.ContractItemId, attachment.FileName, ct);
         return new CertificateItemAttachmentDto
         {

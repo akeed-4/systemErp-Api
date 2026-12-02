@@ -16,7 +16,16 @@ public class AttachmentsController : ErpControllerBase
     private const long MaxRequestBytes = DocumentAttachmentService.MaxUploadBytes + 64 * 1024;
 
     private readonly IDocumentAttachmentService _attachments;
-    public AttachmentsController(IDocumentAttachmentService attachments) => _attachments = attachments;
+    private readonly IStorageQuotaService _quota;
+    public AttachmentsController(IDocumentAttachmentService attachments, IStorageQuotaService quota)
+    {
+        _attachments = attachments;
+        _quota = quota;
+    }
+
+    /// <summary>استهلاك مساحة المنشأة الحالية وحالتها (لتنبيه الاقتراب من الحد ومنع الرفع عند الامتلاء).</summary>
+    [HttpGet("storage-usage")]
+    public async Task<IActionResult> StorageUsage(CancellationToken ct) => Success(await _quota.MyUsageAsync(ct));
 
     /// <summary>عدد مرفقات المستند وما يملكه المستخدم من إضافة وحذف وحدود الرفع والتصنيفات.</summary>
     [HttpGet("{ownerType}/{ownerId:guid}/summary")]

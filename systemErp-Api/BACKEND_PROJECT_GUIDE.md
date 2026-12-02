@@ -31,3 +31,9 @@ ERP.Api → ERP.Core (contracts/DTOs/models) → ERP.Service → ErpDbContext
 - الاختبارات في `tests/ERP.Tests/Accounting/Hr*Tests.cs` و`PayrollTests.cs`.
 
 الواجهة المجاورة في `D:\SystemErp`، ودليلها `D:\SystemErp\FRONTEND_PROJECT_GUIDE.md`.
+
+## التخزين والأرشفة
+
+- المرفقات المشتركة (`DocumentAttachmentService`) تحجز من حصة المنشأة ذرّياً (`IStorageQuotaService`) ثم ترفع لمزود المنشأة (`IStorageProviderRegistry`) وتفهرس الملف في `StoredFile` بالدليل؛ الحذف مؤقت (`DeletedAt`) ويطهّره `StorageMaintenanceWorker` بعد فترة الاحتفاظ.
+- المزودون (`StorageProvider`): `db` القديم، محلي، أو S3 موحّد (R2/S3/B2/خادم مستقل) في `ERP.Service/Storage/StorageDrivers.cs`؛ المفاتيح مشفرة بـ DataProtection.
+- إدارة المنصة: `api/v1/platform/storage` (`StorageAdminService`). مرفقات الإجازات والعقود والمستخلصات والتقارير اليومية القديمة تبقى في جداولها مع فرض الحصة عند الرفع.

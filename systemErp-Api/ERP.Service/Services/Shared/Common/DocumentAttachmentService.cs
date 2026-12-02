@@ -26,14 +26,15 @@ public class DocumentAttachmentService : IDocumentAttachmentService
     private readonly ISubscriptionEntitlements _entitlements;
     private readonly TimeProvider _clock;
     private readonly Dictionary<string, IAttachmentOwner> _owners;
-    private readonly Dictionary<string, IAttachmentStorage> _storages;
+    private readonly IStorageProviderRegistry _registry;
+    private readonly IStorageQuotaService _quota;
 
     public DocumentAttachmentService(ErpDbContext db, ICurrentUser user, IPermissionService permissions, IAuditService audit,
-        ISubscriptionEntitlements entitlements, TimeProvider clock, IEnumerable<IAttachmentOwner> owners, IEnumerable<IAttachmentStorage> storages)
+        ISubscriptionEntitlements entitlements, TimeProvider clock, IEnumerable<IAttachmentOwner> owners, IStorageProviderRegistry registry, IStorageQuotaService quota)
     {
         _db = db; _user = user; _permissions = permissions; _audit = audit; _entitlements = entitlements; _clock = clock;
         _owners = owners.ToDictionary(o => o.OwnerType, StringComparer.Ordinal);
-        _storages = storages.ToDictionary(s => s.Provider, StringComparer.Ordinal);
+        _registry = registry; _quota = quota;
     }
 
     public async Task<DocumentAttachmentSummaryDto> SummaryAsync(string ownerType, Guid ownerId, CancellationToken ct = default)
@@ -98,9 +99,28 @@ public class DocumentAttachmentService : IDocumentAttachmentService
             StorageProvider = DefaultProvider, CapturedAt = captured,
             UploadedBy = _user.Name ?? _user.Email, UploadedByUserId = _user.UserId,
         };
-        attachment.StorageKey = await Storage(DefaultProvider).StoreAsync(attachment.Id, content, ct);
-        _db.Add(attachment);
-        await _db.SaveChangesAsync(ct);
+        // حجز ذرّي من حصة المنشأة قبل الكتابة (يمنع تجاوز الحد برفعات متزامنة)، ثم الرفع لمزود المنشأة، ثم السجل والفهرس، ثم التثبيت
+        await using var reservation = await _quota.ReserveAsync(content.Length, ct);
+        var storage = await _registry.ForCurrentTenantAsync(ct);
+        attachment.StorageProvider = storage.Provider;
+        attachment.StorageKey = await storage.StoreAsync(attachment.Id, content, ct);
+        try
+        {
+            _db.Add(attachment);
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (storage is not DbAttachmentStorage)
+        {
+            // المزود الخارجي كتب فوراً: لا يبقى ملف بلا سجل
+            try { await storage.RemoveAsync(attachment.StorageKey, CancellationToken.None); } catch { /* يكشفه فحص السلامة */ }
+            await LogStorageAsync(StorageOperations.Failure, attachment, false, ex.Message, ct);
+            throw;
+        }
+        await reservation.CommitAsync(ct);
+        var indexed = new StoredFile { Id = attachment.Id, TenantId = _db.CurrentTenantId };
+        StorageIndex.Copy(attachment, indexed);
+        _db.Catalog.Add(indexed);
+        await LogStorageAsync(StorageOperations.Upload, attachment, true, null, ct);
         await LogAsync(Events.Added, access, attachment.FileName, ct);
         return new DocumentAttachmentDto
         {
@@ -114,7 +134,10 @@ public class DocumentAttachmentService : IDocumentAttachmentService
     {
         var row = await FindAsync(attachmentId, ct);
         await ResolveAsync(row.OwnerType, row.OwnerId, ct);
-        var content = await Storage(row.StorageProvider).ReadAsync(row.StorageKey, ct);
+        var content = await (await _registry.GetAsync(row.StorageProvider, ct)).ReadAsync(row.StorageKey, ct);
+        StorageCore.Log(_db.Catalog, _clock, _db.CurrentTenantId, StorageOperations.Download, _user.Name ?? _user.Email, row.Id, row.FileName,
+            content.Length, row.StorageProvider);
+        await _db.Catalog.SaveChangesAsync(ct);
         return new DocumentAttachmentFileDto(row.FileName, row.ContentType, content);
     }
 
@@ -124,9 +147,15 @@ public class DocumentAttachmentService : IDocumentAttachmentService
         var (_, access) = await ResolveAsync(row.OwnerType, row.OwnerId, ct);
         if (!access.CanDelete) throw new ForbiddenException(Messages.AttachmentDeleteForbidden);
 
-        await Storage(row.StorageProvider).RemoveAsync(row.StorageKey, ct);
-        _db.Remove(new DocumentAttachment { Id = row.Id, TenantId = row.TenantId });
-        await _db.SaveChangesAsync(ct);
+        // حذف مؤقت: يُستعاد خلال فترة الاحتفاظ، ويحذف عامل الصيانة المحتوى نهائياً بعدها ويُنقص الاستهلاك
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var by = _user.Name ?? _user.Email;
+        await _db.Set<DocumentAttachment>().Where(a => a.Id == row.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.DeletedAt, now).SetProperty(a => a.DeletedBy, by), ct);
+        await _db.Catalog.Set<StoredFile>().Where(f => f.Id == row.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, now).SetProperty(f => f.DeletedBy, by), ct);
+        StorageCore.Log(_db.Catalog, _clock, _db.CurrentTenantId, StorageOperations.Delete, by, row.Id, row.FileName, null, row.StorageProvider);
+        await _db.Catalog.SaveChangesAsync(ct);
         await LogAsync(Events.Deleted, access, row.FileName, ct);
     }
 
@@ -137,16 +166,18 @@ public class DocumentAttachmentService : IDocumentAttachmentService
     internal static async Task RemoveForOwnersAsync(ErpDbContext db, string ownerType, IReadOnlyCollection<Guid> ownerIds, CancellationToken ct)
     {
         if (ownerIds.Count == 0) return;
-        var rows = await db.Set<DocumentAttachment>().AsNoTracking()
-            .Where(a => a.OwnerType == ownerType && ownerIds.Contains(a.OwnerId))
-            .Select(a => new { a.Id, a.TenantId, a.StorageProvider }).ToListAsync(ct);
-        if (rows.Any(r => r.StorageProvider != AttachmentStorageProviders.Database))
-            throw new InvalidOperationException("حذف مرفقات مزود تخزين خارجي غير مدعوم بعد.");
+        // حذف مؤقت يُحفظ مع معاملة المستدعي؛ المحتوى (أي مزود) يحذفه عامل الصيانة بعد فترة الاحتفاظ ويُنقص الاستهلاك
+        var rows = await db.Set<DocumentAttachment>()
+            .Where(a => a.OwnerType == ownerType && ownerIds.Contains(a.OwnerId) && a.DeletedAt == null).ToListAsync(ct);
+        if (rows.Count == 0) return;
+        var now = DateTime.UtcNow;
+        foreach (var r in rows) { r.DeletedAt = now; r.DeletedBy = "system"; }
         var ids = rows.Select(r => r.Id).ToList();
-        var contents = await db.Set<DocumentAttachmentContent>().AsNoTracking().Where(c => ids.Contains(c.AttachmentId))
-            .Select(c => new { c.Id, c.TenantId }).ToListAsync(ct);
-        foreach (var c in contents) db.Remove(new DocumentAttachmentContent { Id = c.Id, TenantId = c.TenantId });
-        foreach (var r in rows) db.Remove(new DocumentAttachment { Id = r.Id, TenantId = r.TenantId });
+        if (!ReferenceEquals(db.Catalog, db))
+            await db.Catalog.Set<StoredFile>().Where(f => ids.Contains(f.Id))
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, now).SetProperty(f => f.DeletedBy, "system"), ct);
+        else
+            foreach (var f in await db.Set<StoredFile>().Where(f => ids.Contains(f.Id)).ToListAsync(ct)) { f.DeletedAt = now; f.DeletedBy = "system"; }
     }
 
     // ---------- مساعدات ----------
@@ -161,11 +192,11 @@ public class DocumentAttachmentService : IDocumentAttachmentService
         string StorageProvider, string StorageKey);
 
     private IQueryable<DocumentAttachment> Rows(string ownerType, Guid ownerId)
-        => _db.Set<DocumentAttachment>().AsNoTracking().Where(a => a.OwnerType == ownerType && a.OwnerId == ownerId);
+        => _db.Set<DocumentAttachment>().AsNoTracking().Where(a => a.OwnerType == ownerType && a.OwnerId == ownerId && a.DeletedAt == null);
 
     private async Task<AttachmentRef> FindAsync(Guid attachmentId, CancellationToken ct)
         => await _db.Set<DocumentAttachment>().AsNoTracking()
-               .Where(a => a.Id == attachmentId)
+               .Where(a => a.Id == attachmentId && a.DeletedAt == null)
                .Select(a => new AttachmentRef(a.Id, a.TenantId, a.OwnerType, a.OwnerId, a.FileName, a.ContentType, a.StorageProvider, a.StorageKey))
                .FirstOrDefaultAsync(ct)
            ?? throw new NotFoundException(Messages.AttachmentNotFound);
@@ -180,10 +211,12 @@ public class DocumentAttachmentService : IDocumentAttachmentService
         return (owner, await owner.ResolveAsync(ownerId, ct));
     }
 
-    private IAttachmentStorage Storage(string provider)
-        => _storages.TryGetValue(provider, out var storage)
-            ? storage
-            : throw new InvalidOperationException($"مزود تخزين المرفقات غير مسجّل: {provider}");
+    private async Task LogStorageAsync(string action, DocumentAttachment a, bool success, string? message, CancellationToken ct)
+    {
+        StorageCore.Log(_db.Catalog, _clock, _db.CurrentTenantId, action, _user.Name ?? _user.Email, a.Id, a.FileName, a.Size, a.StorageProvider,
+            success, message);
+        await _db.Catalog.SaveChangesAsync(ct);
+    }
 
     private Task LogAsync(string action, AttachmentOwnerAccess access, string fileName, CancellationToken ct)
         => _audit.LogAsync(action, access.AuditEntity, access.AuditLabel, fileName, ct);

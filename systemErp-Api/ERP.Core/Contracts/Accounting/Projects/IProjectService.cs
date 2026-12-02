@@ -24,7 +24,6 @@ public interface IProjectService
     Task<ProjectCertificateDto> CreateCertificateAsync(Guid id, SaveCertificateDto dto, CancellationToken ct = default);
     Task<ProjectCertificateDto> UpdateCertificateAsync(Guid id, Guid certificateId, SaveCertificateDto dto, CancellationToken ct = default);
     Task<ProjectCertificateDto> SubmitCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default);
-    Task<ProjectCertificateDto> ReviewCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default);
     Task<ProjectCertificateDto> ReturnCertificateAsync(Guid id, Guid certificateId, CertificateActionDto dto, CancellationToken ct = default);
     Task<ProjectCertificateDto> ApproveCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default);
     Task<ProjectCertificateDto> RejectCertificateAsync(Guid id, Guid certificateId, CertificateActionDto dto, CancellationToken ct = default);

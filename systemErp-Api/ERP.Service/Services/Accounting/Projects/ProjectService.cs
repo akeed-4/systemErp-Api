@@ -82,6 +82,7 @@ public sealed partial class ProjectService : IProjectService
         var p = await _db.Set<Project>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new NotFoundException("Project not found.");
         var row = (await LoadSingleRowAsync(p, ct));
+        var items = await ItemsTotalAsync(id, ct);
         return new ProjectDto
         {
             Id = row.Id, ProjectNumber = row.ProjectNumber, Name = row.Name, NameEn = p.NameEn, CustomerId = row.CustomerId, CustomerName = row.CustomerName,
@@ -90,7 +91,12 @@ public sealed partial class ProjectService : IProjectService
             CollectionBalance = row.CollectionBalance, CompletionPercent = row.CompletionPercent, Status = row.Status,
             Description = p.Description, PurchaseOrderNumber = p.PurchaseOrderNumber, AgreementId = p.AgreementId,
             ContractDate = p.ContractDate, StartDate = p.StartDate, EndDate = p.EndDate, DeliveryDate = p.DeliveryDate,
-            CurrencyCode = p.CurrencyCode, CostCenterId = p.CostCenterId, Notes = p.Notes, Version = p.Version,
+            CurrencyCode = p.CurrencyCode, CostCenterId = p.CostCenterId, Notes = p.Notes, Version = p.Version, AssignedToUserId = p.AssignedToUserId,
+            ContractValueMode = p.ContractValueMode, ContractValueOverrideReason = p.ContractValueOverrideReason,
+            ItemsTotal = items.Total, ActiveItemCount = items.Count,
+            BillingBankId = p.BillingBankId, CustomerVendorNumber = p.CustomerVendorNumber, BillingZone = p.BillingZone,
+            SignatoryName = p.SignatoryName, SignatoryTitle = p.SignatoryTitle, PreparerName = p.PreparerName, PreparerTitle = p.PreparerTitle,
+            ClientApprovalRoles = p.ClientApprovalRoles,
             AdvanceBalance = await _db.Set<ProjectAdvance>().AsNoTracking().Where(a => a.ProjectId == id && a.Status == ProjectAdvanceStatuses.Invoiced)
                 .SumAsync(a => a.TotalAmount - a.RecoveredAmount - a.RefundedAmount, ct),
             RetentionBalance = await RetentionBalanceAsync(id, ct),
@@ -116,6 +122,10 @@ public sealed partial class ProjectService : IProjectService
                 // المشروع ساري من تعريفه (بلا خطوة تفعيل): البنود والمستخلصات والدفعات تبدأ مباشرة
                 Status = ProjectStatuses.Active, Notes = Clean(dto.Notes), Version = Guid.NewGuid(),
             };
+            ApplyBillingDetails(project, dto);
+            // مشروع جديد بلا بنود: القيمة المُدخلة مبدئية في وضع «من البنود»، ويدوية صريحة في الوضع اليدوي
+            project.ContractValueMode = ContractValueModeOf(dto.ContractValueMode, ProjectContractValueModes.Items);
+            project.ContractValueOverrideReason = project.ContractValueMode == ProjectContractValueModes.Manual ? Clean(dto.ContractValueOverrideReason) : null;
             _db.Add(project);
             await _db.SaveChangesAsync(token);
             // حسابات المشروع وإعداده المالي الأول آلياً في معاملة التأسيس نفسها: لا مشروع بلا حسابات
@@ -139,6 +149,8 @@ public sealed partial class ProjectService : IProjectService
             project.EndDate = DateOnly(dto.EndDate); project.DeliveryDate = DateOnly(dto.DeliveryDate); project.ContractValue = dto.ContractValue;
             project.CurrencyCode = dto.CurrencyCode.Trim().ToUpperInvariant(); project.CostCenterId = dto.CostCenterId;
             project.AssignedToUserId = dto.AssignedToUserId; project.Notes = Clean(dto.Notes); project.Version = Guid.NewGuid();
+            ApplyBillingDetails(project, dto);
+            await ApplyContractValueAsync(project, dto, token);
             await RenameProjectAccountsAsync(project, token);
             await _db.SaveChangesAsync(token);
             return await GetAsync(id, token);
@@ -211,8 +223,19 @@ public sealed partial class ProjectService : IProjectService
                 row.RevenueAccountId = dto.RevenueAccountId; row.SortOrder = dto.SortOrder; row.IsActive = dto.IsActive;
                 if (dto.RevenueAccountId.HasValue) await EnsurePostingAccountAsync(dto.RevenueAccountId.Value, token);
             }
-            // البنود تُبنى تدريجياً في المشروع الساري: الفرق بين إجماليها وقيمة العقد تنبيه في الواجهة لا مانع حفظ
+            // البنود تُبنى تدريجياً في المشروع الساري: الفرق بين إجماليها وقيمة العقد اليدوية تنبيه في الواجهة لا مانع حفظ
             await _db.SaveChangesAsync(token);
+            // وضع «من البنود»: قيمة العقد = إجمالي البنود النشطة بعد كل حفظ (والمشروع بلا بنود يبقى على قيمته المبدئية)
+            if (project.ContractValueMode == ProjectContractValueModes.Items)
+            {
+                var (total, count) = await ItemsTotalAsync(id, token);
+                if (count > 0 && project.ContractValue != total)
+                {
+                    project.ContractValue = total;
+                    project.Version = Guid.NewGuid();
+                    await _db.SaveChangesAsync(token);
+                }
+            }
             return await ItemsAsync(id, token);
         }, ct);
 
@@ -262,8 +285,9 @@ public sealed partial class ProjectService : IProjectService
                 AdvanceRecoveryPercent = dto.AdvanceRecoveryPercent, AdvanceRecoveryCap = dto.AdvanceRecoveryCap,
                 AdvanceRecoveryMethod = Clean(dto.AdvanceRecoveryMethod), CustomerAccountId = dto.CustomerAccountId,
                 RevenueAccountId = dto.RevenueAccountId, AdvanceAccountId = dto.AdvanceAccountId,
-                AdvanceRecoveryAccountId = dto.AdvanceRecoveryAccountId, RequireCertificateReview = dto.RequireCertificateReview,
-                RequireCertificateApproval = dto.RequireCertificateApproval, AllowContractValueOverride = dto.AllowContractValueOverride,
+                // دورة المستخلص ثابتة (إصدار ← اعتماد إلزامي): المُرسل في هذين الحقلين يُهمل
+                AdvanceRecoveryAccountId = dto.AdvanceRecoveryAccountId, RequireCertificateReview = false,
+                RequireCertificateApproval = true, AllowContractValueOverride = dto.AllowContractValueOverride,
             };
             foreach (var r in dto.DeductionRules)
                 row.DeductionRules.Add(new ProjectDeductionRule
@@ -296,6 +320,81 @@ public sealed partial class ProjectService : IProjectService
         }
         if (dto.CostCenterId.HasValue && !await _db.Set<CostCenter>().AnyAsync(c => c.Id == dto.CostCenterId && c.IsActive, ct))
             throw new ValidationFailedException("Select an active cost center.");
+        await ValidateBillingDetailsAsync(dto, excludeId, ct);
+    }
+
+    /// <summary>
+    /// بيانات الفوترة والطباعة: أطوال الحقول، والبنك جهة بنكية للمنشأة نشطة. البنك المحفوظ مسبقاً يبقى وإن أُوقف بعدها
+    /// (لا يُرفض تعديل بقية المشروع بسببه).
+    /// </summary>
+    private async Task ValidateBillingDetailsAsync(SaveProjectDto dto, Guid? projectId, CancellationToken ct)
+    {
+        foreach (var (value, max, name) in new[]
+        {
+            (dto.CustomerVendorNumber, 100, "Vendor number"), (dto.BillingZone, 50, "Zone"),
+            (dto.SignatoryName, 200, "Signatory name"), (dto.SignatoryTitle, 100, "Signatory title"),
+            (dto.PreparerName, 200, "Preparer name"), (dto.PreparerTitle, 100, "Preparer title"),
+            (dto.ClientApprovalRoles, 500, "Client approval roles"),
+            (dto.ContractValueOverrideReason, 500, "Contract value override reason"),
+        })
+            if (value?.Trim().Length > max) throw new ValidationFailedException($"{name} must be at most {max} characters.");
+
+        if (dto.BillingBankId is not Guid bankId) return;
+        var saved = projectId is Guid id
+            && await _db.Set<Project>().AnyAsync(p => p.Id == id && p.BillingBankId == bankId, ct);
+        if (!saved && !await _db.Set<BankEntity>().AnyAsync(b => b.Id == bankId && b.Status == "active", ct))
+            throw new ValidationFailedException("Select an active bank for project billing.");
+    }
+
+    /// <summary>إجمالي بنود جدول الكميات النشطة وعددها (مبالغ البنود محسوبة ومقرّبة عند حفظها).</summary>
+    private async Task<(decimal Total, int Count)> ItemsTotalAsync(Guid projectId, CancellationToken ct)
+    {
+        var amounts = await _db.Set<ProjectItem>().AsNoTracking().Where(i => i.ProjectId == projectId && i.IsActive).Select(i => i.ContractAmount).ToListAsync(ct);
+        return (amounts.Sum(), amounts.Count);
+    }
+
+    private static string ContractValueModeOf(string? requested, string fallback)
+    {
+        var mode = string.IsNullOrWhiteSpace(requested) ? fallback : requested.Trim().ToLowerInvariant();
+        if (!ProjectContractValueModes.All.Contains(mode, StringComparer.Ordinal))
+            throw new ValidationFailedException("Contract value mode must be 'items' or 'manual'.");
+        return mode;
+    }
+
+    /// <summary>
+    /// قيمة العقد عند تعديل المشروع: «من البنود» = إجمالي البنود النشطة (المُرسل يُهمل ما دامت هناك بنود، وقبلها قيمة مبدئية)،
+    /// و«يدوية» = المُرسلة، وسببها إلزامي إن اختلفت عن إجمالي البنود القائمة.
+    /// </summary>
+    private async Task ApplyContractValueAsync(Project project, SaveProjectDto dto, CancellationToken ct)
+    {
+        var mode = ContractValueModeOf(dto.ContractValueMode, project.ContractValueMode);
+        var (total, count) = await ItemsTotalAsync(project.Id, ct);
+        project.ContractValueMode = mode;
+        if (mode == ProjectContractValueModes.Items)
+        {
+            project.ContractValue = count > 0 ? total : dto.ContractValue;
+            project.ContractValueOverrideReason = null;
+            return;
+        }
+        var reason = Clean(dto.ContractValueOverrideReason);
+        if (reason?.Length > 500) throw new ValidationFailedException("Contract value override reason must be at most 500 characters.");
+        if (count > 0 && Math.Abs(dto.ContractValue - total) >= 0.005m && reason == null)
+            throw new ValidationFailedException(
+                $"The manual contract value ({dto.ContractValue:N2}) differs from the bill of quantities total ({total:N2}). Enter the override reason, or switch the contract value to follow the items.");
+        project.ContractValue = dto.ContractValue;
+        project.ContractValueOverrideReason = reason;
+    }
+
+    private static void ApplyBillingDetails(Project project, SaveProjectDto dto)
+    {
+        project.BillingBankId = dto.BillingBankId;
+        project.CustomerVendorNumber = Clean(dto.CustomerVendorNumber);
+        project.BillingZone = Clean(dto.BillingZone);
+        project.SignatoryName = Clean(dto.SignatoryName);
+        project.SignatoryTitle = Clean(dto.SignatoryTitle);
+        project.PreparerName = Clean(dto.PreparerName);
+        project.PreparerTitle = Clean(dto.PreparerTitle);
+        project.ClientApprovalRoles = Clean(dto.ClientApprovalRoles);
     }
 
     private static void ValidateItem(SaveProjectItemDto item)

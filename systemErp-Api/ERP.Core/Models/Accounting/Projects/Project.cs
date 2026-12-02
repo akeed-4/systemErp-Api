@@ -12,6 +12,18 @@ public static class ProjectStatuses
     public static readonly string[] All = { Draft, Active, Suspended, Closed, Cancelled };
 }
 
+/// <summary>
+/// مصدر قيمة العقد: <see cref="Items"/> = إجمالي بنود جدول الكميات النشطة (قبل البنود قيمة مبدئية تُستبدل عند حفظها)،
+/// و<see cref="Manual"/> = قيمة يدوية صريحة لا تتبع البنود، وسببها إلزامي ما دامت تختلف عن إجمالي البنود.
+/// المستخلصات تُحسب دائماً من البنود؛ قيمة العقد أساس نسبة الإنجاز والدفعة المقدمة والاستقطاع على قيمة العقد.
+/// </summary>
+public static class ProjectContractValueModes
+{
+    public const string Items = "items";
+    public const string Manual = "manual";
+    public static readonly string[] All = { Items, Manual };
+}
+
 public static class ProjectMeasurementMethods
 {
     public const string Quantity = "quantity";
@@ -71,10 +83,30 @@ public class Project : BaseEntity, IScopedRecord
     public DateTime? EndDate { get; set; }
     public DateTime? DeliveryDate { get; set; }
     public decimal ContractValue { get; set; }
+    /// <summary>مصدر قيمة العقد (<see cref="ProjectContractValueModes"/>).</summary>
+    public string ContractValueMode { get; set; } = ProjectContractValueModes.Items;
+    /// <summary>سبب القيمة اليدوية المختلفة عن إجمالي البنود (أمر تغيير، خصم تفاوضي، بنود لم تُفصَّل بعد...).</summary>
+    public string? ContractValueOverrideReason { get; set; }
     public string CurrencyCode { get; set; } = "SAR";
     public Guid? CostCenterId { get; set; }
     public string Status { get; set; } = ProjectStatuses.Draft;
     public string? Notes { get; set; }
+
+    // بيانات الفوترة والطباعة (نموذج فاتورة العميل): بيانات عقد مع العميل لا تحسب شيئاً، تُطبع كما هي
+    /// <summary>بنك تحصيل المشروع المطبوع على الفاتورة (من الجهات البنكية للمنشأة).</summary>
+    public Guid? BillingBankId { get; set; }
+    /// <summary>رقم المنشأة كمورد لدى العميل (Vendor No.).</summary>
+    public string? CustomerVendorNumber { get; set; }
+    public string? BillingZone { get; set; }
+    /// <summary>موقّع الفاتورة (مدير المشروع لدى المنشأة).</summary>
+    public string? SignatoryName { get; set; }
+    public string? SignatoryTitle { get; set; }
+    /// <summary>المُعِد الثاني في ملخص نسب الإنجاز (مهندس الكميات).</summary>
+    public string? PreparerName { get; set; }
+    public string? PreparerTitle { get; set; }
+    /// <summary>أدوار اعتماد العميل على ملخص نسب الإنجاز، مفصولة بفواصل.</summary>
+    public string? ClientApprovalRoles { get; set; }
+
     public Guid Version { get; set; } = Guid.NewGuid();
 }
 
@@ -180,6 +212,8 @@ public class ProgressCertificate : BaseEntity
     public string? InvoiceNumber { get; set; }
     public string? Notes { get; set; }
     public string? ReturnNote { get; set; }
+    /// <summary>منشئ المستخلص: لا يعتمده هو ولا مُصدِره إلا المالك (فصل المهام).</summary>
+    public Guid? CreatedByUserId { get; set; }
     public Guid? SubmittedByUserId { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public Guid? ReviewedByUserId { get; set; }

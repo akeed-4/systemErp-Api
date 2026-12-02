@@ -75,9 +75,8 @@ public sealed class ProjectsController : ErpControllerBase
     public async Task<IActionResult> UpdateCertificate(Guid id, Guid certificateId, [FromBody] SaveCertificateDto dto, CancellationToken ct) => Success(await _projects.UpdateCertificateAsync(id, certificateId, dto, ct));
     [HttpPost("{id:guid}/certificates/{certificateId:guid}/submit"), RequireScreen(PermissionCatalog.ProjectCertificatesScreenId, ScreenAction.Submit)]
     public async Task<IActionResult> Submit(Guid id, Guid certificateId, CancellationToken ct) => Success(await _projects.SubmitCertificateAsync(id, certificateId, ct));
-    [HttpPost("{id:guid}/certificates/{certificateId:guid}/review"), RequireScreen(PermissionCatalog.ProjectCertificateApprovalScreenId, ScreenAction.Review)]
-    public async Task<IActionResult> Review(Guid id, Guid certificateId, CancellationToken ct) => Success(await _projects.ReviewCertificateAsync(id, certificateId, ct));
-    [HttpPost("{id:guid}/certificates/{certificateId:guid}/return"), RequireScreen(PermissionCatalog.ProjectCertificateApprovalScreenId, ScreenAction.Review)]
+    // لا مرحلة مراجعة: الإعادة للتعديل قرار المعتمِد (صلاحية الاعتماد)
+    [HttpPost("{id:guid}/certificates/{certificateId:guid}/return"), RequireScreen(PermissionCatalog.ProjectCertificateApprovalScreenId, ScreenAction.Approve)]
     public async Task<IActionResult> Return(Guid id, Guid certificateId, [FromBody] CertificateActionDto dto, CancellationToken ct) => Success(await _projects.ReturnCertificateAsync(id, certificateId, dto, ct));
     [HttpPost("{id:guid}/certificates/{certificateId:guid}/approve"), RequireScreen(PermissionCatalog.ProjectCertificateApprovalScreenId, ScreenAction.Approve)]
     public async Task<IActionResult> Approve(Guid id, Guid certificateId, CancellationToken ct) => Success(await _projects.ApproveCertificateAsync(id, certificateId, ct));

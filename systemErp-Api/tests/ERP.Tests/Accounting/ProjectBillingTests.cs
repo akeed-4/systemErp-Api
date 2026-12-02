@@ -96,7 +96,7 @@ public class ProjectBillingTests : TestBase
         Assert.Equal(2460m, M(c["netPayable"]));
 
         var certId = c["id"].S();
-        foreach (var step in new[] { "submit", "review", "approve" })
+        foreach (var step in new[] { "submit", "approve" })
             Ok(await api.Post($"/projects/{s.ProjectId}/certificates/{certId}/{step}"), step);
         var invoiced = await api.Post($"/projects/{s.ProjectId}/certificates/{certId}/invoice", new { });
         Ok(invoiced, "invoice certificate");
@@ -131,11 +131,12 @@ public class ProjectBillingTests : TestBase
     }
 
     [Fact]
-    public async Task Certificate_without_review_or_approval_is_approved_on_submit()
+    public async Task Certificate_is_issued_then_approved_without_review_even_if_settings_ask_otherwise()
     {
+        // الإعداد القديم (بلا مراجعة ولا اعتماد) لا يغيّر الدورة: الإصدار ينتظر الاعتماد دائماً، ولا مرحلة مراجعة
         var s = await ActiveProjectAsync(settings =>
         {
-            settings["requireCertificateReview"] = false;
+            settings["requireCertificateReview"] = true;
             settings["requireCertificateApproval"] = false;
         });
         var cert = await CertificateAsync(s, 10m);
@@ -144,9 +145,37 @@ public class ProjectBillingTests : TestBase
         Assert.False(cert.Data["requiresReview"]!.GetValue<bool>());
         var submitted = await s.Api.Post($"/projects/{s.ProjectId}/certificates/{certId}/submit");
         Ok(submitted, "submit");
-        Assert.Equal("approved", submitted.Data!["status"].S());
-        Assert.Equal(409, (await s.Api.Post($"/projects/{s.ProjectId}/certificates/{certId}/review")).Status);
+        Assert.Equal("submitted", submitted.Data!["status"].S());
+        Assert.Equal(404, (await s.Api.Post($"/projects/{s.ProjectId}/certificates/{certId}/review")).Status);
+        // المالك يعتمد ما أصدره
+        Ok(await s.Api.Post($"/projects/{s.ProjectId}/certificates/{certId}/approve"), "owner approves own");
         Ok(await s.Api.Post($"/projects/{s.ProjectId}/certificates/{certId}/invoice", new { }), "invoice");
+    }
+
+    [Fact]
+    public async Task Issuer_who_is_not_the_owner_cannot_approve_own_certificate()
+    {
+        var s = await ActiveProjectAsync();
+        var email = $"a{Guid.NewGuid():N}@test.com";
+        Ok(await s.Api.Post("/users", new { name = "مدير مشاريع", email, phone = "1", password = "Passw0rd!", role = "admin" }), "user");
+        var admin = await s.Api.LoginAsAsync(NewHttp(), email, "Passw0rd!");
+
+        // مستخدم بصلاحية كاملة (ليس المالك) ينشئ ويصدر: لا يعتمد مستخلصه، ويرى ذلك في المستخلص
+        var cert = await admin.Post($"/projects/{s.ProjectId}/certificates", new
+        {
+            certificateDate = DateTime.Today, items = new[] { new { projectItemId = s.ItemId, currentQuantity = 10m } }, manualDeductions = Array.Empty<object>(),
+        });
+        Ok(cert, "certificate");
+        var certId = cert.Data!["id"].S();
+        Ok(await admin.Post($"/projects/{s.ProjectId}/certificates/{certId}/submit"), "submit");
+        Assert.True((await admin.Get($"/projects/{s.ProjectId}/certificates/{certId}")).Data!["selfApprovalBlocked"]!.GetValue<bool>());
+        Assert.Equal(403, (await admin.Post($"/projects/{s.ProjectId}/certificates/{certId}/approve")).Status);
+
+        // مستخدم آخر له صلاحية الاعتماد (المالك هنا) يعتمده
+        Assert.False((await s.Api.Get($"/projects/{s.ProjectId}/certificates/{certId}")).Data!["selfApprovalBlocked"]!.GetValue<bool>());
+        var approved = await s.Api.Post($"/projects/{s.ProjectId}/certificates/{certId}/approve");
+        Ok(approved, "approve by another user");
+        Assert.Equal("approved", approved.Data!["status"].S());
     }
 
     [Fact]
@@ -159,6 +188,76 @@ public class ProjectBillingTests : TestBase
         Ok(cancelled, "cancel");
         Assert.Equal("cancelled", cancelled.Data!["status"].S());
         Assert.Equal(409, (await s.Api.Post($"/projects/{s.ProjectId}/advances/{a.Data["id"].S()}/invoice", new { })).Status);
+    }
+
+    [Fact]
+    public async Task Billing_print_details_are_saved_on_the_project_and_bank_must_exist()
+    {
+        var s = await ActiveProjectAsync();
+        var bank = await s.Api.Post("/banks", new { nameAr = "بنك التحصيل", nameEn = "Collection Bank", accountNumber = "3090752579940", iban = "SA0380000000608010167519", status = "active" });
+        Ok(bank, "bank");
+        var bankId = bank.Data!["id"].S();
+
+        var project = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        project["billingBankId"] = bankId;
+        project["customerVendorNumber"] = " 10053436 ";
+        project["billingZone"] = "SA-4";
+        project["signatoryName"] = "Project Manager Name";
+        project["signatoryTitle"] = "PROJECT MANAGER";
+        project["clientApprovalRoles"] = "QS ENGINEER, SITE MANAGER";
+        var assignee = Guid.NewGuid().ToString();
+        project["assignedToUserId"] = assignee;
+        Ok(await s.Api.Put($"/projects/{s.ProjectId}", project), "save billing details");
+
+        var saved = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        Assert.Equal(bankId, saved["billingBankId"].S());
+        Assert.Equal("10053436", saved["customerVendorNumber"].S());
+        Assert.Equal("SA-4", saved["billingZone"].S());
+        Assert.Equal("QS ENGINEER, SITE MANAGER", saved["clientApprovalRoles"].S());
+        Assert.Equal(assignee, saved["assignedToUserId"].S());
+
+        // حفظ المشروع كما قُرئ (كنموذج المشروع ونافذة الطباعة) لا يمسح الإسناد
+        saved["billingZone"] = "SA-1";
+        Ok(await s.Api.Put($"/projects/{s.ProjectId}", saved), "round trip");
+        saved = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        Assert.Equal(assignee, saved["assignedToUserId"].S());
+
+        saved["billingBankId"] = Guid.NewGuid().ToString();
+        Assert.Equal(400, (await s.Api.Put($"/projects/{s.ProjectId}", saved)).Status);
+    }
+
+    [Fact]
+    public async Task Contract_value_follows_items_unless_explicitly_overridden_with_a_reason()
+    {
+        var s = await ActiveProjectAsync(); // بند 100 × 100 = 10,000 وقيمة مبدئية 10,000، وضع «من البنود»
+        var project = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        Assert.Equal("items", project["contractValueMode"].S());
+        Assert.Equal(10000m, M(project["itemsTotal"]));
+
+        // «من البنود»: تعديل البنود يحدّث قيمة العقد، والقيمة المُرسلة يدوياً تُهمل ما دامت هناك بنود
+        var items = (await s.Api.Get($"/projects/{s.ProjectId}/items")).Data!.AsArray();
+        items[0]!["unitPrice"] = 120m;
+        Ok(await s.Api.Put($"/projects/{s.ProjectId}/items", items), "reprice");
+        project = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        Assert.Equal(12000m, M(project["contractValue"]));
+        project["contractValue"] = 5000m;
+        Ok(await s.Api.Put($"/projects/{s.ProjectId}", project), "ignored manual value");
+        Assert.Equal(12000m, M((await s.Api.Get($"/projects/{s.ProjectId}")).Data!["contractValue"]));
+
+        // «يدوية» مختلفة عن البنود بلا سبب: مرفوضة؛ وبسبب: تُحفظ ولا تتبع البنود بعدها
+        project = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        project["contractValueMode"] = "manual";
+        project["contractValue"] = 11500m;
+        Assert.Equal(400, (await s.Api.Put($"/projects/{s.ProjectId}", project)).Status);
+        project["contractValueOverrideReason"] = "خصم تفاوضي على إجمالي العقد";
+        Ok(await s.Api.Put($"/projects/{s.ProjectId}", project), "manual override");
+        items = (await s.Api.Get($"/projects/{s.ProjectId}/items")).Data!.AsArray();
+        items[0]!["unitPrice"] = 130m;
+        Ok(await s.Api.Put($"/projects/{s.ProjectId}/items", items), "reprice manual");
+        project = (await s.Api.Get($"/projects/{s.ProjectId}")).Data!;
+        Assert.Equal(11500m, M(project["contractValue"]));
+        Assert.Equal(13000m, M(project["itemsTotal"]));
+        Assert.Equal("خصم تفاوضي على إجمالي العقد", project["contractValueOverrideReason"].S());
     }
 
     [Fact]

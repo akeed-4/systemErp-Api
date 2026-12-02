@@ -21,6 +21,18 @@ public sealed class SaveProjectDto
     public string? Notes { get; set; }
     public Guid? AssignedToUserId { get; set; }
     public Guid? Version { get; set; }
+    /// <summary>مصدر قيمة العقد: items (افتراضي) أو manual؛ فارغ في التعديل = كما هو.</summary>
+    public string? ContractValueMode { get; set; }
+    public string? ContractValueOverrideReason { get; set; }
+    // بيانات الفوترة والطباعة
+    public Guid? BillingBankId { get; set; }
+    public string? CustomerVendorNumber { get; set; }
+    public string? BillingZone { get; set; }
+    public string? SignatoryName { get; set; }
+    public string? SignatoryTitle { get; set; }
+    public string? PreparerName { get; set; }
+    public string? PreparerTitle { get; set; }
+    public string? ClientApprovalRoles { get; set; }
 }
 
 public sealed class SetProjectStatusDto { public string? Status { get; set; } }
@@ -58,6 +70,21 @@ public sealed class ProjectDto : ProjectListRowDto
     public Guid? CostCenterId { get; set; }
     public string? Notes { get; set; }
     public Guid Version { get; set; }
+    /// <summary>المستخدم المسند إليه المشروع: يُعاد مع الحفظ كما هو (التعديل يضبطه من الطلب، فغيابه يمسح الإسناد).</summary>
+    public Guid? AssignedToUserId { get; set; }
+    public string ContractValueMode { get; set; } = ProjectContractValueModes.Items;
+    public string? ContractValueOverrideReason { get; set; }
+    /// <summary>إجمالي بنود جدول الكميات النشطة (قبل الضريبة)، والفرق = قيمة العقد − هذا الإجمالي.</summary>
+    public decimal ItemsTotal { get; set; }
+    public int ActiveItemCount { get; set; }
+    public Guid? BillingBankId { get; set; }
+    public string? CustomerVendorNumber { get; set; }
+    public string? BillingZone { get; set; }
+    public string? SignatoryName { get; set; }
+    public string? SignatoryTitle { get; set; }
+    public string? PreparerName { get; set; }
+    public string? PreparerTitle { get; set; }
+    public string? ClientApprovalRoles { get; set; }
     public decimal AdvanceBalance { get; set; }
     public decimal RetentionBalance { get; set; }
 }
@@ -223,8 +250,11 @@ public sealed class ProjectCertificateDto
     /// <summary>استرداد الدفعة المقدمة (قبل الضريبة): يُخصم من الخاضع، فالضريبة على الصافي بعده.</summary>
     public decimal AdvanceRecovery { get; set; }
     /// <summary>من إصدار الإعدادات الذي حُسب به المستخلص: هل تلزمه مرحلة المراجعة ثم مرحلة الاعتماد.</summary>
-    public bool RequiresReview { get; set; } = true;
+    /// <summary>ثابتة: لا مرحلة مراجعة (تبقى للتوافق مع الواجهات القديمة).</summary>
+    public bool RequiresReview { get; set; }
     public bool RequiresApproval { get; set; } = true;
+    /// <summary>المستخدم الحالي منشئ المستخلص المنتظر أو مُصدِره (وليس المالك): لا يملك اعتماده.</summary>
+    public bool SelfApprovalBlocked { get; set; }
     public List<ProgressCertificateItemDto> Items { get; set; } = new();
     public List<ProgressCertificateDeductionDto> Deductions { get; set; } = new();
 }

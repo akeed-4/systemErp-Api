@@ -101,7 +101,7 @@ public sealed partial class ProjectService
             VatTreatment = "standard", DefaultVatRate = 15m, AdvanceEnabled = true,
             CustomerAccountId = accounts.Customer, RevenueAccountId = accounts.Revenue,
             AdvanceAccountId = accounts.Advance, AdvanceRecoveryAccountId = accounts.Advance,
-            RequireCertificateReview = true, RequireCertificateApproval = true,
+            RequireCertificateReview = false, RequireCertificateApproval = true,
         };
         foreach (var type in ProjectDeductionTypes.All)
             row.DeductionRules.Add(new ProjectDeductionRule

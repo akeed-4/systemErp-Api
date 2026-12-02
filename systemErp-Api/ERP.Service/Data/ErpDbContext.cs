@@ -1408,6 +1408,15 @@ public class ErpDbContext : DbContext
             e.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
             e.Property(x => x.Status).HasMaxLength(16).IsRequired();
             e.Property(x => x.Notes).HasMaxLength(2000);
+            e.Property(x => x.ContractValueMode).HasMaxLength(16).IsRequired().HasDefaultValue(ERP.Core.Models.Accounting.Projects.ProjectContractValueModes.Items);
+            e.Property(x => x.ContractValueOverrideReason).HasMaxLength(500);
+            e.Property(x => x.CustomerVendorNumber).HasMaxLength(100);
+            e.Property(x => x.BillingZone).HasMaxLength(50);
+            e.Property(x => x.SignatoryName).HasMaxLength(200);
+            e.Property(x => x.SignatoryTitle).HasMaxLength(100);
+            e.Property(x => x.PreparerName).HasMaxLength(200);
+            e.Property(x => x.PreparerTitle).HasMaxLength(100);
+            e.Property(x => x.ClientApprovalRoles).HasMaxLength(500);
             e.Property(x => x.ContractValue).HasPrecision(19, 4);
             e.Property(x => x.Version).IsConcurrencyToken();
             e.HasIndex(x => new { x.TenantId, x.ProjectNumber }).IsUnique();

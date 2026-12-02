@@ -53,10 +53,10 @@ public sealed partial class ProjectService
             .FirstOrDefaultAsync(c => c.ProjectId == id && c.Id == certificateId, ct)
             ?? throw new NotFoundException("Certificate not found.");
         var dto = ToCertificateDto(cert);
-        var flow = await _db.Set<ProjectFinancialSettings>().AsNoTracking()
-            .Where(s => s.ProjectId == id && s.VersionNumber == cert.SettingsVersionNumber)
-            .Select(s => new { s.RequireCertificateReview, s.RequireCertificateApproval }).FirstOrDefaultAsync(ct);
-        if (flow != null) { dto.RequiresReview = flow.RequireCertificateReview; dto.RequiresApproval = flow.RequireCertificateApproval; }
+        // الدورة ثابتة: إصدار ← اعتماد (لا مراجعة، والاعتماد إلزامي) مهما كان إعداد الإصدار القديم
+        dto.RequiresReview = false;
+        dto.RequiresApproval = true;
+        dto.SelfApprovalBlocked = Pending.Contains(cert.Status, StringComparer.Ordinal) && IsOwnIssuedCertificate(cert);
         return dto;
     }
 
@@ -74,7 +74,7 @@ public sealed partial class ProjectService
                 ProjectId = id, SequenceNumber = (await _db.Set<ProgressCertificate>().Where(c => c.ProjectId == id).Select(c => (int?)c.SequenceNumber).MaxAsync(token) ?? 0) + 1,
                 CertificateNumber = await _numbers.NextAsync(CertificateNumberKey, "PC-", token), CertificateDate = dto.CertificateDate == default ? DateTime.Today : dto.CertificateDate.Date,
                 PeriodFrom = dto.PeriodFrom?.Date, PeriodTo = dto.PeriodTo?.Date, Status = ProjectCertificateStatuses.Draft,
-                SettingsVersionNumber = settings.VersionNumber, Notes = Clean(dto.Notes), Version = Guid.NewGuid()
+                SettingsVersionNumber = settings.VersionNumber, Notes = Clean(dto.Notes), Version = Guid.NewGuid(), CreatedByUserId = _user.UserId,
             };
             _db.Add(cert); await ReplaceCertificateLinesAsync(cert, dto, settings, token); await _db.SaveChangesAsync(token);
             return await GetCertificateAsync(id, cert.Id, token);
@@ -93,23 +93,21 @@ public sealed partial class ProjectService
             return await GetCertificateAsync(id, certificateId, token);
         }, ct);
 
-    // الدورة: التقديم يذهب للمراجعة إن لزمت، وإلا للاعتماد، وإلا يُعتمد مباشرة. المراجعة تنتهي بالاعتماد إن لم يلزم اعتماد مستقل.
+    // الدورة: إصدار (تقديم) ← اعتماد، بلا مرحلة مراجعة. الاعتماد إلزامي لكل مستخلص (لا اعتماد آلي بالتقديم) ولمن له صلاحية الاعتماد،
+    // ولا يعتمده منشئه ولا مُصدِره إلا المالك. «قيد المراجعة» حالة قديمة تُعامل كمنتظر اعتماد.
     private static readonly string[] Editable = { ProjectCertificateStatuses.Draft, ProjectCertificateStatuses.Returned };
     private static readonly string[] Pending = { ProjectCertificateStatuses.Submitted, ProjectCertificateStatuses.UnderReview };
+    private const string OwnerRole = "owner";
 
     public Task<ProjectCertificateDto> SubmitCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default)
-        => TransitionAsync(id, certificateId, "submit", s => (Editable,
-            s.RequireCertificateReview || s.RequireCertificateApproval ? ProjectCertificateStatuses.Submitted : ProjectCertificateStatuses.Approved), null, ct);
-
-    public Task<ProjectCertificateDto> ReviewCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default)
-        => TransitionAsync(id, certificateId, "review", s => s.RequireCertificateReview
-            ? (new[] { ProjectCertificateStatuses.Submitted }, s.RequireCertificateApproval ? ProjectCertificateStatuses.UnderReview : ProjectCertificateStatuses.Approved)
-            : throw new ConflictException("This certificate does not require a review step."), null, ct);
+        => TransitionAsync(id, certificateId, "submit", _ => (Editable, ProjectCertificateStatuses.Submitted), null, ct);
 
     public Task<ProjectCertificateDto> ApproveCertificateAsync(Guid id, Guid certificateId, CancellationToken ct = default)
-        => TransitionAsync(id, certificateId, "approve", s => s.RequireCertificateApproval
-            ? (new[] { s.RequireCertificateReview ? ProjectCertificateStatuses.UnderReview : ProjectCertificateStatuses.Submitted }, ProjectCertificateStatuses.Approved)
-            : throw new ConflictException("This certificate is approved by its review; no separate approval step."), null, ct);
+        => TransitionAsync(id, certificateId, "approve", _ => (Pending, ProjectCertificateStatuses.Approved), null, ct);
+
+    /// <summary>فصل المهام: منشئ المستخلص أو مُصدِره لا يعتمده، إلا المالك.</summary>
+    private bool IsOwnIssuedCertificate(ProgressCertificate cert)
+        => _user.UserId is Guid me && _user.RoleId != OwnerRole && (cert.CreatedByUserId == me || cert.SubmittedByUserId == me);
 
     public Task<ProjectCertificateDto> ReturnCertificateAsync(Guid id, Guid certificateId, CertificateActionDto dto, CancellationToken ct = default)
         => TransitionAsync(id, certificateId, "return", _ => (Pending, ProjectCertificateStatuses.Returned), dto.Note, ct);
@@ -126,6 +124,8 @@ public sealed partial class ProjectService
             var settings = await SettingsVersionAsync(projectId, cert.SettingsVersionNumber, token);
             var (from, to) = rule(settings);
             if (!from.Contains(cert.Status, StringComparer.Ordinal)) throw new ConflictException($"Certificate cannot move from {cert.Status} to {to}.");
+            if (action == "approve" && IsOwnIssuedCertificate(cert))
+                throw new ForbiddenException("You cannot approve a certificate you created or issued. Another user with approval permission must approve it.");
             if ((to is ProjectCertificateStatuses.Submitted or ProjectCertificateStatuses.UnderReview or ProjectCertificateStatuses.Approved) && cert.Items.Count == 0)
                 throw new ValidationFailedException("A certificate must contain measured work before submission.");
             if ((action is "return" or "reject") && string.IsNullOrWhiteSpace(note))
@@ -133,7 +133,6 @@ public sealed partial class ProjectService
             var prior = cert.Status; cert.Status = to; cert.Version = Guid.NewGuid();
             var now = DateTime.UtcNow;
             if (action == "submit") { cert.SubmittedAt = now; cert.SubmittedByUserId = _user.UserId; }
-            if (action == "review") { cert.ReviewedAt = now; cert.ReviewedByUserId = _user.UserId; }
             if (to == ProjectCertificateStatuses.Approved) { cert.ApprovedAt = now; cert.ApprovedByUserId = _user.UserId; }
             if (to == ProjectCertificateStatuses.Returned) cert.ReturnNote = note!.Trim();
             _db.Add(new ProjectCertificateTransition { CertificateId = cert.Id, FromStatus = prior, ToStatus = to, UserId = _user.UserId, UserName = UserName, At = now, Note = Clean(note) });

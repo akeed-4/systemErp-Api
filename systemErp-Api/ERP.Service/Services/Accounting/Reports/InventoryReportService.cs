@@ -333,16 +333,20 @@ public class InventoryReportService : IInventoryReportService
         return ReportLoader.LoadAsync(CommercialTradeQuery(q), options, nameof(CommercialTradeRowDto.Id), ct, EntityLoader.Asc(nameof(CommercialTradeRowDto.Date)));
     }
 
-    private IQueryable<BusinessActivityRowDto> BusinessActivityQuery(ReportQueryDto q)
+    private static string BusinessActivityType(ReportQueryDto q)
     {
         var activity = string.IsNullOrWhiteSpace(q.ActivityType) ? "all" : q.ActivityType.Trim().ToLowerInvariant();
         if (activity is not ("all" or "sales" or "purchases" or "vouchers"))
             throw new ValidationFailedException("نوع النشاط التجاري غير معروف.");
+        return activity;
+    }
+
+    private (IQueryable<BusinessActivityRowDto> Invoices, IQueryable<BusinessActivityRowDto> Vouchers) BusinessActivityQueries(ReportQueryDto q, string activity)
+    {
         if (q.WarehouseId is { } site) _db.EnsureWarehouseAllowed(site);
 
         var includeSales = activity is "all" or "sales";
         var includePurchases = activity is "all" or "purchases";
-        var includeVouchers = activity is "all" or "vouchers";
         var end = q.EndExclusive();
         var moduleScope = ReportModuleScope.Normalize(q.Module);
         var users = _db.Set<User>().AsNoTracking();
@@ -367,7 +371,6 @@ public class InventoryReportService : IInventoryReportService
                 SiteNameAr = warehouses.Where(w => w.Id == i.WarehouseId).Select(w => w.NameAr).FirstOrDefault(),
                 SiteNameEn = warehouses.Where(w => w.Id == i.WarehouseId).Select(w => w.NameEn).FirstOrDefault(),
             })
-            // طرفا Concat يعيّنان الخصائص نفسها بالترتيب نفسه (شرط EF لترجمة UNION ALL)؛ ما لا يخص الطرف قيمة صريحة
             .Select(x => new BusinessActivityRowDto
             {
                 Id = x.i.Id, DocumentNumber = x.i.InvoiceNumber, Date = x.i.IssueDate,
@@ -382,7 +385,7 @@ public class InventoryReportService : IInventoryReportService
             });
 
         IQueryable<BusinessActivityRowDto> vouchers = _db.Set<Voucher>().AsNoTracking()
-            .Where(v => includeVouchers && v.JournalEntryId != null)
+            .Where(v => v.JournalEntryId != null)
             .Where(v => !q.DateFrom.HasValue || v.Date >= q.DateFrom.Value)
             .Where(v => !end.HasValue || v.Date < end.Value)
             .Where(v => !q.WarehouseId.HasValue || v.WarehouseId == q.WarehouseId.Value)
@@ -402,13 +405,26 @@ public class InventoryReportService : IInventoryReportService
                 CostCenterNameEn = centers.Where(c => c.Id == v.CostCenterId).Select(c => c.NameEn).FirstOrDefault(),
             });
 
-        return invoices.Concat(vouchers);
+        return (invoices, vouchers);
     }
 
-    public Task<LoadResult> LoadBusinessActivityAsync(ReportQueryDto q, DataSourceLoadOptions options, CancellationToken ct = default)
+    public async Task<LoadResult> LoadBusinessActivityAsync(ReportQueryDto q, DataSourceLoadOptions options, CancellationToken ct = default)
     {
         ValidatePeriod(q);
-        return ReportLoader.LoadAsync(BusinessActivityQuery(q), options, nameof(BusinessActivityRowDto.Id), ct,
-            EntityLoader.Desc(nameof(BusinessActivityRowDto.Date)));
+        var activity = BusinessActivityType(q);
+        var (invoices, vouchers) = BusinessActivityQueries(q, activity);
+        var sort = EntityLoader.Desc(nameof(BusinessActivityRowDto.Date));
+        var key = nameof(BusinessActivityRowDto.Id);
+
+        // نوع واحد: استعلام SQL مباشر (فلترة وفرز وترقيم وملخصات في القاعدة)
+        if (activity == "vouchers") return await ReportLoader.LoadAsync(vouchers, options, key, ct, sort);
+        if (activity != "all") return await ReportLoader.LoadAsync(invoices, options, key, ct, sort);
+
+        // «الجميع»: لا يُدمج الطرفان بـ UNION ALL في SQL؛ الأعمدة الثابتة في كل طرف (أنواع الفاتورة/السند الفارغة،
+        // سعر الصرف والعملة) لا تحمل نوع العمود المقابل فيفشل قراءة الصفوف. يُحمَّل كل طرف (المقيّد بالفترة والموقع)
+        // ثم تُطبَّق خيارات الشبكة على القائمة المدمجة.
+        var rows = await invoices.ToListAsync(ct);
+        rows.AddRange(await vouchers.ToListAsync(ct));
+        return await ReportLoader.LoadAsync(rows.AsQueryable(), options, key, ct, sort);
     }
 }

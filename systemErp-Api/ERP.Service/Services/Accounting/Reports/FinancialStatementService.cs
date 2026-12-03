@@ -38,7 +38,7 @@ public class FinancialStatementService : IFinancialStatementService
                                       join e in _db.Set<JournalEntry>().AsNoTracking() on d.JournalEntryId equals e.Id
                                       join line in LedgerLines.Current(_db) on e.Id equals line.JournalEntryId
                                       where d.WarehouseId == site && e.Date < end && (start == null || e.Date >= start)
-                                            && (costCenters == null || costCenters.Contains(d.CostCenterId))
+                                            && (costCenters == null || (d.CostCenterId != null && costCenters.Contains(d.CostCenterId.Value)))
                                             && line.Debit > line.Credit
                                       group line by line.AccountCode into grouped
                                       select new { Code = grouped.Key, Amount = grouped.Sum(x => x.Debit - x.Credit) }).ToListAsync(ct);

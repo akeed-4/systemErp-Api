@@ -212,8 +212,7 @@ public class FixedAssetService : CrudService<FixedAsset, FixedAssetDto, CreateFi
         if (dto.DepreciationRate is < 0 or > 100) errors.Add(Messages.DepreciationRateRange);
         if (dto.SalvageValue < 0 || dto.SalvageValue > dto.PurchaseCost) errors.Add(Messages.SalvageValueRange);
         if (dto.CurrentBookValue < 0 || dto.CurrentBookValue > dto.PurchaseCost) errors.Add(Messages.BookValueRange);
-        // مركز التكلفة إلزامي للأصل الجديد؛ الأصل القديم يبقى بلا مركز حتى يُحدَّد له، ولا يُفرَّغ بعد تحديده.
-        if (dto.CostCenterId == null && (existing == null || existing.CostCenterId != null)) errors.Add(Messages.AssetCostCenterRequired);
+        // مركز التكلفة اختياري للأصل: يُحدَّد للتحليل ولا يمنع الحفظ ولا الإهلاك.
         if (errors.Count > 0) throw new ValidationFailedException(errors[0], errors);
 
         if (dto.CostCenterId != null && dto.CostCenterId != existing?.CostCenterId)

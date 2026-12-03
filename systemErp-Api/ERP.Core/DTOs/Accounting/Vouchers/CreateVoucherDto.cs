@@ -37,4 +37,7 @@ public partial class CreateVoucherDto
     public List<VoucherPaymentSplitDto> PaymentSplits { get; set; } = new();
     /// <summary>توزيع السند على فواتير آجلة للطرف (سداد كلي أو جزئي)؛ الباقي دفعة مقدمة.</summary>
     public List<VoucherAllocationDto> Allocations { get; set; } = new();
+    /// <summary>سند مركّب: الحسابات المقابلة في Lines، والمبلغ والضريبة والتوزيع على الفواتير تُشتق منها في السرفر.</summary>
+    public bool IsCompound { get; set; }
+    public List<VoucherLineDto> Lines { get; set; } = new();
 }

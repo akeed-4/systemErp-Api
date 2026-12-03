@@ -33,10 +33,16 @@ public class PartyAgingService : IPartyAgingService
         var voucherType = receivable ? VoucherType.Receipt : VoucherType.Payment;
         var accountCodes = parties.Select(p => p.AccountCode).ToList();
         var vouchers = await _db.Set<Voucher>().AsNoTracking()
-            .Where(v => v.Type == voucherType && v.Date < end && accountCodes.Contains(v.PartyAccountCode))
+            .Where(v => !v.IsCompound && v.Type == voucherType && v.Date < end && accountCodes.Contains(v.PartyAccountCode))
             .Select(v => new { v.PartyAccountCode, Free = v.Amount - v.VatAmount - v.Allocations.Sum(a => (decimal?)a.Amount) ?? v.Amount - v.VatAmount })
             .ToListAsync(ct);
-        var unallocated = vouchers.GroupBy(v => v.PartyAccountCode).ToDictionary(g => g.Key, g => g.Sum(v => v.Free));
+        // السند المركّب: كل سطر على حساب طرف بلا فاتورة دفعة مقدمة له، والسطر المربوط بفاتورة موزَّع عليها بكامله
+        var compoundLines = await _db.Set<VoucherLine>().AsNoTracking()
+            .Where(l => l.InvoiceId == null && accountCodes.Contains(l.AccountCode)
+                && _db.Set<Voucher>().Any(v => v.Id == l.VoucherId && v.IsCompound && v.Type == voucherType && v.Date < end))
+            .Select(l => new { PartyAccountCode = l.AccountCode, Free = l.Amount - l.VatAmount })
+            .ToListAsync(ct);
+        var unallocated = vouchers.Concat(compoundLines).GroupBy(v => v.PartyAccountCode).ToDictionary(g => g.Key, g => g.Sum(v => v.Free));
 
         // رصيد حساب كل طرف في الدفاتر بالتاريخ نفسه: مرجع المطابقة (يكشف الأرصدة الافتتاحية والقيود اليدوية)
         var ledger = (await (from l in LedgerLines.Current(_db)

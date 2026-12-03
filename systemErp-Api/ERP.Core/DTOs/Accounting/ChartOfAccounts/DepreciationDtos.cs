@@ -43,7 +43,7 @@ public class FixedAssetDepreciationDto
     public Guid FixedAssetId { get; set; }
     public string Period { get; set; } = string.Empty;
     public decimal Amount { get; set; }
-    public Guid CostCenterId { get; set; }
+    public Guid? CostCenterId { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid JournalEntryId { get; set; }
     public string JournalEntryNumber { get; set; } = string.Empty;

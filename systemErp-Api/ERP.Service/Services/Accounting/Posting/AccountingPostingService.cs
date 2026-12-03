@@ -516,6 +516,7 @@ public class AccountingPostingService : IAccountingPostingService
         if (r.Treasury.Count == 0 || r.Treasury.Any(t => t.Amount <= 0))
             throw new ValidationFailedException(Messages.TreasuryAccountAndPositiveAmountRequired);
         var total = r.Treasury.Sum(t => t.Amount);
+        if (r.Lines.Count > 0) return await PostCompoundVoucherAsync(r, accounts, total, ct);
         var party = RequireParty(AccountRef.Of(r.PartyAccountCode, r.PartyAccountId), Messages.PartyGeneric);
 
         // الضريبة المتضمَّنة تُفصل عن الطرف: مدخلات عند الصرف ومخرجات عند القبض
@@ -539,6 +540,35 @@ public class AccountingPostingService : IAccountingPostingService
         return await PostAsync(new GenericPostingRequest
         {
             Module = r.Module, Date = r.Date, Description = r.Description, SourceType = type, SourceId = r.VoucherId, SourceNumber = r.VoucherNumber, Lines = lines,
+        }, ct);
+    }
+
+    /// <summary>
+    /// قيد السند المركّب: الخزينة (أو دفعاتها) في جهة، وكل حساب مقابل سطراً بصافيه ومركز تكلفته وبيانه في الجهة الأخرى،
+    /// والضرائب المتضمَّنة مجمَّعة في حساب الضريبة (مخرجات للقبض، مدخلات للصرف). مجموع السطور يجب أن يساوي الخزينة فيتوازن القيد.
+    /// </summary>
+    private async Task<PostingResult> PostCompoundVoucherAsync(VoucherPostingRequest r, AccountingSettings accounts, decimal total, CancellationToken ct)
+    {
+        if (r.Lines.Any(l => l.Amount <= 0 || l.VatAmount < 0 || l.VatAmount >= l.Amount || (string.IsNullOrWhiteSpace(l.AccountCode) && l.AccountId == null)))
+            throw new ValidationFailedException(Messages.VoucherLinesInvalid);
+        if (Math.Abs(r.Lines.Sum(l => l.Amount) - total) > Tolerance) throw new ValidationFailedException(Messages.VoucherLinesTotalMismatch);
+        var vat = r.Lines.Sum(l => l.VatAmount);
+        var receipt = r.Type == VoucherType.Receipt;
+
+        var lines = new List<PostingLine>();
+        if (receipt) foreach (var t in r.Treasury) lines.Add(PostingLine.For(t.Treasury, t.Amount, 0));
+        foreach (var l in r.Lines)
+        {
+            var net = l.Amount - l.VatAmount;
+            lines.Add(new PostingLine(l.AccountCode ?? string.Empty, receipt ? 0 : net, receipt ? net : 0, l.Notes, l.CostCenterId, l.AccountId));
+        }
+        if (vat > 0) lines.Add(receipt ? PostingLine.For(accounts.OutputVatRef(), 0, vat) : PostingLine.For(accounts.InputVatRef(), vat, 0));
+        if (!receipt) foreach (var t in r.Treasury) lines.Add(PostingLine.For(t.Treasury, 0, t.Amount));
+
+        return await PostAsync(new GenericPostingRequest
+        {
+            Module = r.Module, Date = r.Date, Description = r.Description, SourceType = receipt ? "receipt_voucher" : "payment_voucher",
+            SourceId = r.VoucherId, SourceNumber = r.VoucherNumber, Lines = lines,
         }, ct);
     }
 

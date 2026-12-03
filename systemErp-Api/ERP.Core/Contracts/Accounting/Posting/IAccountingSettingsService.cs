@@ -11,6 +11,8 @@ public interface IAccountingSettingsService
     Task<bool> SalesVatInclusiveAllowedAsync(CancellationToken ct = default);
     /// <summary>هل سعر بطاقة الصنف شامل الضريبة (يقرؤه كل مستخدم لاقتراح سعر السطر وطريقة التسعير).</summary>
     Task<bool> ItemPricesIncludeVatAsync(CancellationToken ct = default);
+    /// <summary>مقاس الطباعة الافتراضي للمنشأة (a4 بلا إعداد).</summary>
+    Task<string> DefaultPrintFormatAsync(CancellationToken ct = default);
     Task<AccountingSettingsDto> SaveAsync(SaveAccountingSettingsDto settings, CancellationToken ct = default);
     /// <summary>ينشئ حسابات العقود الناقصة (أو يربط القائم المناسب) ويربطها بالإعدادات غير المحددة؛ لا يغيّر اختيار المستخدم.</summary>
     Task<ContractAccountsSetupDto> InitializeContractAccountsAsync(CancellationToken ct = default);

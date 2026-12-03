@@ -2676,6 +2676,13 @@ public class ErpDbContext : DbContext
         modelBuilder.Entity<InvoiceItemBase>().HasIndex(i => i.OriginalInvoiceItemId).HasFilter("[OriginalInvoiceItemId] IS NOT NULL");
         // توزيع السند يُقرأ بفاتورته (المرجع بلا قيد لأن الفاتورة في أحد جداول InvoiceBase)
         modelBuilder.Entity<VoucherAllocation>().HasIndex(a => a.InvoiceId);
+        // سطور السند المركّب: كشف الطرف وأعمار الديون يبحثان بالحساب، والسداد بالفاتورة
+        modelBuilder.Entity<VoucherLine>().HasIndex(l => l.AccountCode);
+        modelBuilder.Entity<VoucherLine>().HasIndex(l => l.InvoiceId);
+        modelBuilder.Entity<VoucherLine>().Property(l => l.AccountCode).HasMaxLength(64);
+        modelBuilder.Entity<VoucherLine>().Property(l => l.AccountName).HasMaxLength(300);
+        modelBuilder.Entity<VoucherLine>().Property(l => l.Description).HasMaxLength(500);
+        modelBuilder.Entity<VoucherLine>().Property(l => l.InvoiceNumber).HasMaxLength(64);
         modelBuilder.Entity<Product>().Property(p => p.VatCategory).HasDefaultValue(VatCategory.Standard);
         // طبيعة الصنف: الأصناف القائمة «بضاعة»، والقوائم تُصفّى بها
         modelBuilder.Entity<Product>().Property(p => p.ItemType).HasMaxLength(20).HasDefaultValue(ProductItemTypes.Stock);

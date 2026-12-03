@@ -37,3 +37,11 @@ ERP.Api → ERP.Core (contracts/DTOs/models) → ERP.Service → ErpDbContext
 - المرفقات المشتركة (`DocumentAttachmentService`) تحجز من حصة المنشأة ذرّياً (`IStorageQuotaService`) ثم ترفع لمزود المنشأة (`IStorageProviderRegistry`) وتفهرس الملف في `StoredFile` بالدليل؛ الحذف مؤقت (`DeletedAt`) ويطهّره `StorageMaintenanceWorker` بعد فترة الاحتفاظ.
 - المزودون (`StorageProvider`): `db` القديم، محلي، أو S3 موحّد (R2/S3/B2/خادم مستقل) في `ERP.Service/Storage/StorageDrivers.cs`؛ المفاتيح مشفرة بـ DataProtection.
 - إدارة المنصة: `api/v1/platform/storage` (`StorageAdminService`). مرفقات الإجازات والعقود والمستخلصات والتقارير اليومية القديمة تبقى في جداولها مع فرض الحصة عند الرفع.
+
+## السندات المركبة
+
+- `Voucher.IsCompound` + `VoucherLine` (حساب، فاتورة اختيارية، بيان، مبلغ، ضريبة، مركز تكلفة) — ترحيل `20261203100000_CompoundVouchers`.
+- `VoucherService.PrepareCompoundAsync` يتحقق من البنود (حساب تفصيلي، فاتورة مرحّلة للطرف نفسه بلا تجاوز المتبقي، لا ضريبة على بنود الأطراف) ويشتق المبلغ والتخصيصات منها؛ الترحيل في `AccountingPostingService.PostCompoundVoucherAsync` (الخزينة مقابل كل بند + ضريبة المخرجات/المدخلات) بقيد متوازن.
+- السند المركب لا يتحول إلى بسيط (`VoucherCompoundTypeLocked`)، ولا إيداع مركب. البنود بلا فاتورة على حساب طرف تظهر دفعة مقدمة في أعمار الديون.
+- صلاحيات الشاشات المستقلة: `receipt-vouchers`، `payment-vouchers`، `compound-receipt-vouchers`، `compound-payment-vouchers` (ترث `vouchers`)، و`journal-entries` (ترث `accounts`)؛ `VouchersController` يفرض صلاحية النوع على الإنشاء والتعديل والحذف.
+- الاختبارات: `tests/ERP.Tests/Accounting/CompoundVoucherTests.cs`.

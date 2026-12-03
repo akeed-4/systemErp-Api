@@ -11,7 +11,7 @@ public class FixedAssetDepreciation : BaseEntity
     /// <summary>الفترة بصيغة yyyy-MM.</summary>
     public string Period { get; set; } = string.Empty;
     public decimal Amount { get; set; }
-    public Guid CostCenterId { get; set; }
+    public Guid? CostCenterId { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid JournalEntryId { get; set; }
     public string JournalEntryNumber { get; set; } = string.Empty;

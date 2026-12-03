@@ -46,7 +46,12 @@ public class Voucher : BaseEntity, IScopedRecord
     public string? DepositStatus { get; set; }
     public Guid? DepositContractId { get; set; }
 
+    /// <summary>سند مركّب: حسابات مقابلة متعددة (Lines) مقابل خزينة واحدة؛ لا يتحوّل إلى سند عادي ولا العكس.</summary>
+    public bool IsCompound { get; set; }
+
     public virtual ICollection<VoucherPaymentSplit> PaymentSplits { get; set; } = new List<VoucherPaymentSplit>();
+    /// <summary>سطور السند المركّب (فارغة للسند العادي).</summary>
+    public virtual ICollection<VoucherLine> Lines { get; set; } = new List<VoucherLine>();
     /// <summary>توزيع السند على فواتير آجلة؛ ما لم يُوزَّع دفعة مقدمة على حساب الطرف.</summary>
     public virtual ICollection<VoucherAllocation> Allocations { get; set; } = new List<VoucherAllocation>();
 }

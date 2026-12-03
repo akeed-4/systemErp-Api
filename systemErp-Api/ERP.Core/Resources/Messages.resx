@@ -1023,6 +1023,14 @@
   <data name="VoucherDeletedAndReversed" xml:space="preserve"><value>تم حذف السند وعكس قيده</value></data>
   <data name="VoucherNotFound" xml:space="preserve"><value>السند غير موجود</value></data>
   <data name="VoucherUpdatedAndReposted" xml:space="preserve"><value>تم تعديل السند وإعادة ترحيله</value></data>
+  <data name="VoucherLinesRequired" xml:space="preserve"><value>السند المركّب يحتاج سطراً واحداً على الأقل بحسابه ومبلغه.</value></data>
+  <data name="VoucherLinesInvalid" xml:space="preserve"><value>كل سطر في السند المركّب يحتاج حساباً ومبلغاً موجباً، وضريبته صفر أو أقل من مبلغه.</value></data>
+  <data name="VoucherLinesTotalMismatch" xml:space="preserve"><value>مجموع سطور السند المركّب لا يساوي مبلغ الخزينة.</value></data>
+  <data name="VoucherLineAccountNotPostable" xml:space="preserve"><value>الحساب {0} غير موجود أو حساب رئيسي؛ سطور السند على الحسابات الفرعية فقط.</value></data>
+  <data name="VoucherLineInvoiceNeedsParty" xml:space="preserve"><value>ربط السطر بفاتورة يتطلب أن يكون حسابه حساب عميل (للقبض) أو مورد (للصرف).</value></data>
+  <data name="VoucherLineInvoiceRepeated" xml:space="preserve"><value>الفاتورة مكررة في أكثر من سطر؛ اجمع مبلغها في سطر واحد.</value></data>
+  <data name="VoucherCompoundTypeLocked" xml:space="preserve"><value>لا يُحوَّل السند المركّب إلى سند عادي ولا العكس.</value></data>
+  <data name="VoucherCompoundNoDeposit" xml:space="preserve"><value>سند العربون سند عادي؛ لا يكون مركّباً.</value></data>
   <data name="VoucherVatInvalid" xml:space="preserve"><value>ضريبة السند يجب أن تكون صفراً أو أقل من مبلغه.</value></data>
   <data name="VoucherVatNotForPartySettlement" xml:space="preserve"><value>الضريبة المتضمَّنة لمصروف أو إيراد مباشر؛ لا تُسجَّل على سداد عميل أو مورد (ضريبته في فاتورته).</value></data>
   <data name="WarehouseCodeInUse" xml:space="preserve"><value>كود الموقع مستخدم مسبقاً.</value></data>
@@ -1511,6 +1519,7 @@
   <data name="PromoCodeAlreadyUsed" xml:space="preserve"><value>استخدمت منشأتك رمز الخصم هذا من قبل.</value></data>
   <data name="AccountingSettingsSaved" xml:space="preserve"><value>تم حفظ إعدادات الحسابات</value></data>
   <data name="InvalidInventoryMethod" xml:space="preserve"><value>طريقة الجرد غير صحيحة؛ القيم المسموحة: مستمر أو دوري.</value></data>
+  <data name="InvalidPrintFormat" xml:space="preserve"><value>مقاس الطباعة غير صحيح؛ القيم المسموحة: A4 أو حراري 80 ملم أو حراري 58 ملم.</value></data>
   <data name="AccountSettingNotFound" xml:space="preserve"><value>{0}: الحساب {1} غير موجود في دليل الحسابات.</value></data>
   <data name="AccountSettingIsParent" xml:space="preserve"><value>{0}: الحساب {1} حساب رئيسي لا يُرحَّل إليه؛ اختر حساباً فرعياً.</value></data>
   <data name="AccountSettingIsPartyAccount" xml:space="preserve"><value>{0}: الحساب {1} حساب عميل أو مورد ولا يصلح لهذا الإعداد.</value></data>

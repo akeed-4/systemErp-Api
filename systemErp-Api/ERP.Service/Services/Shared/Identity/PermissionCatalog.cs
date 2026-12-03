@@ -209,6 +209,18 @@ public static class PermissionCatalog
             new[] { A.View, A.Edit }, new[] { "document-numbering" }, InheritsFrom: "accounting-settings"),
         new("vouchers", "accounting", "سندات القبض والصرف", "Receipt & Payment Vouchers",
             Crud(A.Approve, A.Post, A.Cancel), new[] { "vouchers" }),
+        // كل نوع سند بشاشته وصلاحيته المستقلة (الواجهة: /vouchers/receipts ...)، ترث «سندات القبض والصرف» حتى تُحفظ لها صلاحية
+        new("receipt-vouchers", "accounting", "سند القبض", "Receipt Voucher",
+            Crud(A.Approve, A.Post, A.Cancel), new[] { "vouchers/receipts" }, InheritsFrom: "vouchers"),
+        new("compound-receipt-vouchers", "accounting", "سند القبض المركّب", "Compound Receipt Voucher",
+            Crud(A.Approve, A.Post, A.Cancel), new[] { "vouchers/compound-receipts" }, InheritsFrom: "vouchers"),
+        new("payment-vouchers", "accounting", "سند الصرف", "Payment Voucher",
+            Crud(A.Approve, A.Post, A.Cancel), new[] { "vouchers/payments" }, InheritsFrom: "vouchers"),
+        new("compound-payment-vouchers", "accounting", "سند الصرف المركّب", "Compound Payment Voucher",
+            Crud(A.Approve, A.Post, A.Cancel), new[] { "vouchers/compound-payments" }, InheritsFrom: "vouchers"),
+        // قيد اليومية بشاشته المستقلة (/journal-entries)؛ يرث دليل الحسابات (مكان دفتر القيود) حتى تُحفظ له صلاحية
+        new("journal-entries", "accounting", "قيد اليومية", "Journal Entry",
+            Crud(A.Approve, A.Post, A.Cancel), new[] { "journal-entries" }, InheritsFrom: "accounts"),
 
         new("warehouses", "inventory", "المواقع", "Warehouses", Crud(), new[] { "master-data/warehouses" }),
         // الفروع فُصلت من المواقع: ترث صلاحيات المواقع حتى تُحفظ لها صلاحيات مستقلة

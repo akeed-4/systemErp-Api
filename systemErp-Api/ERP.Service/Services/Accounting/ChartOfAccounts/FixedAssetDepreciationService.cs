@@ -83,7 +83,7 @@ public class FixedAssetDepreciationService : IFixedAssetDepreciationService
 
                 _db.Add(new FixedAssetDepreciation
                 {
-                    FixedAssetId = p.Line.FixedAssetId, Period = period, Amount = amount, CostCenterId = p.Line.CostCenterId!.Value, WarehouseId = p.Line.WarehouseId,
+                    FixedAssetId = p.Line.FixedAssetId, Period = period, Amount = amount, CostCenterId = p.Line.CostCenterId, WarehouseId = p.Line.WarehouseId,
                     JournalEntryId = journal.JournalEntryId, JournalEntryNumber = journal.EntryNumber,
                     PostedAt = now, PostedByUserId = _user.UserId, PostedBy = _user.Name,
                 });
@@ -211,8 +211,8 @@ public class FixedAssetDepreciationService : IFixedAssetDepreciationService
             else if (a.PurchaseDate.Date > periodEnd) line.Reason = string.Format(Messages.AssetNotAcquiredInPeriod, a.AssetCode);
             else if (lastPosted.TryGetValue(a.Id, out var last) && NextPeriod(last!) != period)
                 line.Reason = string.Format(Messages.DepreciationPeriodOutOfOrder, a.AssetCode, NextPeriod(last!));
-            else if (a.CostCenterId == null) line.Reason = string.Format(Messages.DepreciationCostCenterRequired, a.AssetCode);
-            else if (!activeCenters.Contains(a.CostCenterId.Value)) line.Reason = string.Format(Messages.DepreciationCostCenterInactive, a.AssetCode);
+            // مركز التكلفة اختياري: الأصل بلا مركز يُهلَك بلا مركز، والمركز المحدد يجب أن يكون نشطاً.
+            else if (a.CostCenterId.HasValue && !activeCenters.Contains(a.CostCenterId.Value)) line.Reason = string.Format(Messages.DepreciationCostCenterInactive, a.AssetCode);
             else if (a.DepreciationExpenseAccountId == null || !accountCodes.TryGetValue(a.DepreciationExpenseAccountId.Value, out expense!))
                 line.Reason = string.Format(Messages.DepreciationExpenseAccountRequired, a.AssetCode);
             else if (!accountCodes.TryGetValue(a.AccumulatedDepreciationAccountId, out accumulated!))

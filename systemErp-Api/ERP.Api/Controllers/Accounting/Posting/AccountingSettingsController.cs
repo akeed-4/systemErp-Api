@@ -30,6 +30,11 @@ public class AccountingSettingsController : ErpControllerBase
             itemPricesIncludeVat = await _settings.ItemPricesIncludeVatAsync(ct),
         });
 
+    /// <summary>خيارات الطباعة لكل مستخدم (بلا صلاحية الشاشة): مقاس الطباعة الافتراضي للمنشأة (a4 / thermal / thermal58).</summary>
+    [HttpGet("print-options"), AuthenticatedOnly]
+    public async Task<IActionResult> PrintOptions(CancellationToken ct)
+        => Success(new { defaultPrintFormat = await _settings.DefaultPrintFormatAsync(ct) });
+
     [HttpPut]
     public async Task<IActionResult> Save([FromBody] SaveAccountingSettingsDto dto, CancellationToken ct)
         => Success(await _settings.SaveAsync(dto, ct), Messages.AccountingSettingsSaved);

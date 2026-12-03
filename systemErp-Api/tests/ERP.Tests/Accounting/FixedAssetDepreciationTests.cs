@@ -29,19 +29,8 @@ public class FixedAssetDepreciationTests : TestBase
     private static Task<Res> Post(Client api, string period, params Guid[] assetIds)
         => api.Post("/fixedassets/depreciation/post", new { period, assetIds });
 
-    /// <summary>أصل مسجَّل قبل إضافة مركز التكلفة: يُفرَّغ العمودان الجديدان مباشرة كما تتركهما الـ migration.</summary>
-    private async Task MakeLegacyAsync(Guid assetId)
-    {
-        await using var conn = new SqlConnection(Factory.ConnectionString);
-        await conn.OpenAsync();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "UPDATE FixedAsset SET CostCenterId = NULL, DepreciationExpenseAccountId = NULL WHERE Id = @id";
-        cmd.Parameters.AddWithValue("@id", assetId);
-        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
-    }
-
     [Fact]
-    public async Task New_asset_requires_an_active_cost_center_of_the_same_tenant()
+    public async Task Asset_cost_center_is_optional_but_when_given_must_be_active_and_of_the_same_tenant()
     {
         var api = await NewTenantAsync();
         var category = await AssetCategoryAsync(api);
@@ -50,7 +39,6 @@ public class FixedAssetDepreciationTests : TestBase
         var inactive = await SeedCostCenterAsync(api, "OFF", isActive: false);
         var active = await SeedCostCenterAsync(api, "MNT");
 
-        Assert.Equal(400, (await api.Post("/fixedassets", Asset(category, "FA-1", null))).Status);
         Assert.Equal(400, (await api.Post("/fixedassets", Asset(category, "FA-1", Guid.NewGuid()))).Status);
         Assert.Equal(400, (await api.Post("/fixedassets", Asset(category, "FA-1", foreign))).Status);
         Assert.Equal(400, (await api.Post("/fixedassets", Asset(category, "FA-1", inactive))).Status);
@@ -62,10 +50,15 @@ public class FixedAssetDepreciationTests : TestBase
         var expense = (await api.Get($"/accounts/{created.Data["depreciationExpenseAccountId"].S()}")).Data!;
         Assert.Equal("523", expense["parentCode"].S());
 
+        // بلا مركز تكلفة: يُحفظ الأصل (اختياري)
+        var noCenter = await api.Post("/fixedassets", Asset(category, "FA-0", null));
+        Assert.Equal(201, noCenter.Status);
+        Assert.Null(noCenter.Data!["costCenterId"]);
+
         await api.Post("/fixedassets", Asset(category, "FA-2", await SeedCostCenterAsync(api, "SLS")));
         var filtered = (await api.Get($"/fixedassets?costCenterId={active}")).Data!["items"]!.AsArray();
         Assert.Equal("FA-1", Assert.Single(filtered)!["assetCode"].S());
-        Assert.Equal(2, (await api.Get("/fixedassets")).Data!["items"]!.AsArray().Count);
+        Assert.Equal(3, (await api.Get("/fixedassets")).Data!["items"]!.AsArray().Count);
     }
 
     [Fact]
@@ -117,26 +110,25 @@ public class FixedAssetDepreciationTests : TestBase
     }
 
     [Fact]
-    public async Task Legacy_asset_without_cost_center_stays_valid_but_cannot_be_depreciated_until_assigned()
+    public async Task Asset_without_cost_center_is_depreciated_without_a_center_and_the_center_can_be_cleared()
     {
         var api = await NewTenantAsync();
         var category = await AssetCategoryAsync(api);
-        api.Language = "en";
         var center = await SeedCostCenterAsync(api, "MNT");
-        var asset = (await api.Post("/fixedassets", Asset(category, "FA-1", center))).Data!["id"].G();
-        await MakeLegacyAsync(asset);
+        var asset = (await api.Post("/fixedassets", Asset(category, "FA-1", null))).Data!["id"].G();
 
-        Assert.Null((await api.Get($"/fixedassets/{asset}")).Data!["costCenterId"]);
-        var blocked = await Post(api, "2026-01", asset);
-        Assert.Equal(400, blocked.Status);
-        Assert.Equal("Cost center is required before depreciation can be posted for asset FA-1.", blocked.Body!["message"].S());
-        Assert.Equal("blocked", (await api.Post("/fixedassets/depreciation/preview", new { period = "2026-01" })).Data!["lines"]![0]!["status"].S());
+        // المعاينة جاهزة والترحيل ينجح بلا مركز تكلفة على سطري القيد
+        Assert.Equal("ready", (await api.Post("/fixedassets/depreciation/preview", new { period = "2026-01" })).Data!["lines"]![0]!["status"].S());
+        var posted = await Post(api, "2026-01", asset);
+        Assert.Equal(200, posted.Status);
+        var entry = (await api.Get($"/journalentries/{posted.Data!["journalEntryId"].S()}")).Data!;
+        Assert.All(entry["lines"]!.AsArray(), l => Assert.Null(l!["costCenterId"]));
+        Assert.Equal(98333.33m, (await api.Get($"/fixedassets/{asset}")).Data!["currentBookValue"].D());
 
-        // يبقى قابلاً للتعديل بلا مركز تكلفة، ثم يُحدَّد له يدوياً فيُرحَّل إهلاكه.
-        Assert.Equal(200, (await api.Put($"/fixedassets/{asset}", Asset(category, "FA-1", null))).Status);
+        // يُحدَّد له مركز لاحقاً ثم يُفرَّغ مرة أخرى دون رفض.
         Assert.Equal(200, (await api.Put($"/fixedassets/{asset}", Asset(category, "FA-1", center))).Status);
-        Assert.Equal(400, (await api.Put($"/fixedassets/{asset}", Asset(category, "FA-1", null))).Status); // لا يُفرَّغ بعد تحديده
-        Assert.Equal(200, (await Post(api, "2026-01", asset)).Status);
+        Assert.Equal(200, (await api.Put($"/fixedassets/{asset}", Asset(category, "FA-1", null))).Status);
+        Assert.Null((await api.Get($"/fixedassets/{asset}")).Data!["costCenterId"]);
     }
 
     [Fact]

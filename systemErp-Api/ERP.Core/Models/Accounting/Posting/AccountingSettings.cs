@@ -219,4 +219,19 @@ public class AccountingSettings : BaseEntity
     /// تُسعَّر شاملة ما لم يكن في السلة صنف بضريبة انتقائية. مستقل عن <see cref="AllowSalesVatInclusivePricing"/>.
     /// </summary>
     public bool ItemPricesIncludeVat { get; set; }
+    /// <summary>
+    /// مقاس الطباعة الافتراضي لمستندات النظام المحاسبي (الفواتير والسندات): <c>a4</c> (الافتراضي)، أو <c>thermal</c> طابعة حرارية 80 ملم،
+    /// أو <c>thermal58</c> حرارية 58 ملم. نافذة الطباعة تبدأ به ويبقى تغييره متاحاً لكل طباعة. القيم في <see cref="PrintFormats"/>.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(16)]
+    public string DefaultPrintFormat { get; set; } = PrintFormats.A4;
+}
+
+/// <summary>مقاسات الطباعة المقبولة لـ <see cref="AccountingSettings.DefaultPrintFormat"/>.</summary>
+public static class PrintFormats
+{
+    public const string A4 = "a4";
+    public const string Thermal = "thermal";
+    public const string Thermal58 = "thermal58";
+    public static readonly IReadOnlySet<string> All = new HashSet<string> { A4, Thermal, Thermal58 };
 }

@@ -40,4 +40,7 @@ public partial class VoucherDto
     public List<VoucherPaymentSplitDto> PaymentSplits { get; set; } = new();
     /// <summary>توزيع السند على فواتير آجلة للطرف (سداد كلي أو جزئي)؛ الباقي دفعة مقدمة.</summary>
     public List<VoucherAllocationDto> Allocations { get; set; } = new();
+    public bool IsCompound { get; set; }
+    /// <summary>سطور السند المركّب بترتيبها.</summary>
+    public List<VoucherLineDto> Lines { get; set; } = new();
 }

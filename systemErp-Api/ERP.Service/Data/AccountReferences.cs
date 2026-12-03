@@ -89,6 +89,7 @@ public static class AccountReferences
         new(typeof(InvoiceBase), nameof(InvoiceBase.SettlementAccountCode), nameof(InvoiceBase.SettlementAccountId), AccountReferenceKind.Link),
         new(typeof(InvoiceItemBase), nameof(InvoiceItemBase.RevenueAccountCode), nameof(InvoiceItemBase.RevenueAccountId), AccountReferenceKind.Link),
         new(typeof(Voucher), nameof(Voucher.PartyAccountCode), nameof(Voucher.PartyAccountId), AccountReferenceKind.Link),
+        new(typeof(VoucherLine), nameof(VoucherLine.AccountCode), nameof(VoucherLine.AccountId), AccountReferenceKind.Link),
         new(typeof(Voucher), nameof(Voucher.TreasuryAccountCode), nameof(Voucher.TreasuryAccountId), AccountReferenceKind.Link),
         new(typeof(AdditionalChargeLine), nameof(AdditionalChargeLine.PaymentAccountCode), nameof(AdditionalChargeLine.PaymentAccountId), AccountReferenceKind.Link),
         new(typeof(ExpenseType), nameof(ExpenseType.AccountCode), nameof(ExpenseType.AccountId), AccountReferenceKind.Link),

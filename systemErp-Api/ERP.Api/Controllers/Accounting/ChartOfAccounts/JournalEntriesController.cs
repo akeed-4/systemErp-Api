@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ERP.Api.Controllers.Accounting;
 
-[Route("api/v1/journalentries"), RequireScreen("accounts"), ScopedRecord("journal-entry")]
+[Route("api/v1/journalentries"), RequireScreen("accounts", AlsoAllow = "journal-entries"), ScopedRecord("journal-entry")]
 public class JournalEntriesController : ErpControllerBase
 {
     private readonly IJournalService _journal;
@@ -43,7 +43,7 @@ public class JournalEntriesController : ErpControllerBase
         return Success(Messages.JournalEntryDeleted);
     }
 
-    [HttpPost("{id:guid}/reverse"), RequireScreen("accounts", ScreenAction.Cancel, Legacy = ScreenAction.Create)]
+    [HttpPost("{id:guid}/reverse"), RequireScreen("accounts", ScreenAction.Cancel, Legacy = ScreenAction.Create, AlsoAllow = "journal-entries")]
     public async Task<IActionResult> Reverse(Guid id, [FromBody] ReverseJournalEntryDto? dto, CancellationToken ct)
     {
         dto ??= new ReverseJournalEntryDto();

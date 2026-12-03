@@ -69,6 +69,9 @@ public class AccountingSettingsService : IAccountingSettingsService
     public Task<bool> ItemPricesIncludeVatAsync(CancellationToken ct = default)
         => _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.ItemPricesIncludeVat).FirstOrDefaultAsync(ct);
 
+    public async Task<string> DefaultPrintFormatAsync(CancellationToken ct = default)
+        => await _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.DefaultPrintFormat).FirstOrDefaultAsync(ct) ?? PrintFormats.A4;
+
     public Task<AccountingSettingsDto> SaveAsync(SaveAccountingSettingsDto d, CancellationToken ct = default)
         => _tx.RunAsync(async token =>
         {
@@ -90,6 +93,12 @@ public class AccountingSettingsService : IAccountingSettingsService
             if (d.ConstructionSeparateApprover is { } separate) settings.ConstructionSeparateApprover = separate;
             if (d.AllowSalesVatInclusivePricing is { } inclusive) settings.AllowSalesVatInclusivePricing = inclusive;
             if (d.ItemPricesIncludeVat is { } pricesIncludeVat) settings.ItemPricesIncludeVat = pricesIncludeVat;
+            if (d.DefaultPrintFormat is { } printFormat)
+            {
+                var format = printFormat.Trim().ToLowerInvariant();
+                if (!PrintFormats.All.Contains(format)) throw new ValidationFailedException(Messages.InvalidPrintFormat);
+                settings.DefaultPrintFormat = format;
+            }
 
             // اختيار الدوري وحساباته الإلزامية ناقصة: تُهيّأ في المعاملة نفسها قبل التحقق (فشل الحفظ يلغي ما أُنشئ)
             ContractAccountsSetupDto? periodicSetup = null;
@@ -309,6 +318,7 @@ public class AccountingSettingsService : IAccountingSettingsService
         dto.ConstructionSeparateApprover = s.ConstructionSeparateApprover;
         dto.AllowSalesVatInclusivePricing = s.AllowSalesVatInclusivePricing;
         dto.ItemPricesIncludeVat = s.ItemPricesIncludeVat;
+        dto.DefaultPrintFormat = s.DefaultPrintFormat;
         dto.EffectiveAccounts = PostingAccounts.Roles.ToDictionary(r => r.Key, r => r.Effective(s));
         return dto;
     }

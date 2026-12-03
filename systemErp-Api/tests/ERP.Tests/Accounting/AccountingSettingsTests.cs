@@ -463,4 +463,21 @@ public class AccountingSettingsTests : TestBase
         Assert.False((await api.Put("/accounting-settings", new { inventoryMethod = "perpetual" })).Success);
         Assert.Equal("periodic", (await api.Get("/accounting-settings")).Data!["inventoryMethod"].S());
     }
+
+    [Fact]
+    public async Task Default_print_format_is_a4_and_saves_thermal_for_every_user()
+    {
+        var api = await NewTenantAsync();
+        Assert.Equal("a4", (await api.Get("/accounting-settings/print-options")).Data!["defaultPrintFormat"].S());
+
+        var saved = await api.Put("/accounting-settings", new { defaultPrintFormat = "Thermal" });
+        Assert.True(saved.Success, saved.Body?.ToJsonString());
+        Assert.Equal("thermal", saved.Data!["defaultPrintFormat"].S());
+        Assert.Equal("thermal", (await api.Get("/accounting-settings/print-options")).Data!["defaultPrintFormat"].S());
+
+        // قيمة غير معروفة تُرفض ولا تغيّر المحفوظ، وحفظ إعداد آخر بلا المقاس لا يمسّه
+        Assert.Equal(400, (await api.Put("/accounting-settings", new { defaultPrintFormat = "letter" })).Status);
+        Assert.Equal(200, (await api.Put("/accounting-settings", new { salesReturnPeriodDays = 30 })).Status);
+        Assert.Equal("thermal", (await api.Get("/accounting-settings")).Data!["defaultPrintFormat"].S());
+    }
 }

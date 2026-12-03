@@ -1015,6 +1015,14 @@
   <data name="VoucherDeletedAndReversed" xml:space="preserve"><value>Voucher deleted and its journal reversed</value></data>
   <data name="VoucherNotFound" xml:space="preserve"><value>Voucher not found</value></data>
   <data name="VoucherUpdatedAndReposted" xml:space="preserve"><value>Voucher updated and reposted</value></data>
+  <data name="VoucherLinesRequired" xml:space="preserve"><value>A compound voucher needs at least one line with an account and amount.</value></data>
+  <data name="VoucherLinesInvalid" xml:space="preserve"><value>Each compound voucher line needs an account and a positive amount, with VAT zero or less than its amount.</value></data>
+  <data name="VoucherLinesTotalMismatch" xml:space="preserve"><value>The compound voucher lines do not add up to the treasury amount.</value></data>
+  <data name="VoucherLineAccountNotPostable" xml:space="preserve"><value>Account {0} does not exist or is a group account; voucher lines post to detail accounts only.</value></data>
+  <data name="VoucherLineInvoiceNeedsParty" xml:space="preserve"><value>Linking a line to an invoice requires a customer account (receipt) or supplier account (payment).</value></data>
+  <data name="VoucherLineInvoiceRepeated" xml:space="preserve"><value>The invoice appears on more than one line; combine its amount in a single line.</value></data>
+  <data name="VoucherCompoundTypeLocked" xml:space="preserve"><value>A compound voucher cannot be converted to a simple voucher or vice versa.</value></data>
+  <data name="VoucherCompoundNoDeposit" xml:space="preserve"><value>A deposit voucher is a simple voucher; it cannot be compound.</value></data>
   <data name="VoucherVatInvalid" xml:space="preserve"><value>The voucher VAT must be zero or less than its amount.</value></data>
   <data name="VoucherVatNotForPartySettlement" xml:space="preserve"><value>Included VAT applies to a direct expense or income; it cannot be recorded on a customer or supplier settlement (its VAT is on the invoice).</value></data>
   <data name="WarehouseCodeInUse" xml:space="preserve"><value>The warehouse code is already in use.</value></data>
@@ -1503,6 +1511,7 @@
   <data name="PromoCodeAlreadyUsed" xml:space="preserve"><value>Your company has already used this promo code.</value></data>
   <data name="AccountingSettingsSaved" xml:space="preserve"><value>Accounting settings saved</value></data>
   <data name="InvalidInventoryMethod" xml:space="preserve"><value>Invalid inventory method; allowed values: perpetual or periodic.</value></data>
+  <data name="InvalidPrintFormat" xml:space="preserve"><value>Invalid print format; allowed values: a4, thermal (80mm) or thermal58 (58mm).</value></data>
   <data name="AccountSettingNotFound" xml:space="preserve"><value>{0}: account {1} does not exist in the chart of accounts.</value></data>
   <data name="AccountSettingIsParent" xml:space="preserve"><value>{0}: account {1} is a parent account and cannot be posted to; choose a sub-account.</value></data>
   <data name="AccountSettingIsPartyAccount" xml:space="preserve"><value>{0}: account {1} is a customer or supplier account and cannot be used here.</value></data>

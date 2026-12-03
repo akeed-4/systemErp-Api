@@ -152,6 +152,8 @@ public class SaveAccountingSettingsDto
     public bool? AllowSalesVatInclusivePricing { get; set; }
     /// <summary>سعر بطاقة الصنف شامل الضريبة؛ فارغ = بلا تغيير.</summary>
     public bool? ItemPricesIncludeVat { get; set; }
+    /// <summary>مقاس الطباعة الافتراضي (a4 / thermal / thermal58)؛ فارغ = بلا تغيير.</summary>
+    public string? DefaultPrintFormat { get; set; }
 }
 
 public class AccountingSettingsDto : SaveAccountingSettingsDto

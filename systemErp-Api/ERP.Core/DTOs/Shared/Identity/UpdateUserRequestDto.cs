@@ -12,4 +12,6 @@ public class UpdateUserRequestDto
     /// <summary>المواقع (المواقع/المعارض) المسموحة؛ فارغة = كل المواقع.</summary>
     public List<Guid> AllowedWarehouseIds { get; set; } = new();
     public bool IsActive { get; set; } = true;
+    /// <summary>بريد دخول جديد (null = بلا تغيير). بريد المالك لا يُغيَّر إلا من ملفه الشخصي.</summary>
+    public string? Email { get; set; }
 }

@@ -237,7 +237,7 @@ public static class PermissionCatalog
 
         new("master-data", "master-data", "البيانات الرئيسية (العملاء/الموردين/الأصناف)", "Master Data & Entities",
             Crud(A.Import), new[] { "master-data" }),
-        new(PermissionService.ItemStandardCostScreenId, "master-data", "الأصناف: تعديل التكلفة المعيارية لصنف مستخدم (إعادة تقييم)", "Items: Change Standard Cost of a Used Item (Revaluation)",
+        new(PermissionService.ItemStandardCostScreenId, "master-data", "الأصناف: تعديل سعر التكلفة لصنف مستخدم (إعادة تقييم)", "Items: Change Cost Price of a Used Item (Revaluation)",
             new[] { A.Edit }, Array.Empty<string>(), Restricted: true),
         new(PermissionService.ItemBatchCorrectionScreenId, "master-data", "الأصناف: تصحيح تاريخي تشغيلة لها حركات", "Items: Correct Dates of a Batch with Movements",
             new[] { A.Edit }, Array.Empty<string>(), Restricted: true),

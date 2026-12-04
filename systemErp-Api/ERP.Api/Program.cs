@@ -98,12 +98,13 @@ builder.Services.AddRateLimiter(o =>
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = authRateLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
-// CORS: أصول الواجهة المسموحة من الإعدادات فقط (Cors:Origins)
-var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>();
-builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-{
-    if (origins.Length > 0) p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(ApprovalSubmissionHeaderFilter.HeaderName);
-}));
+// CORS: أصول الواجهة المسموحة من الإعدادات فقط (Cors:Origins). تُقرأ عند كل طلب، فتعديل appsettings.json
+// على السرفر يسري فوراً بلا إعادة تشغيل (reloadOnChange).
+var corsConfig = builder.Configuration;
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .SetIsOriginAllowed(origin => (corsConfig.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>())
+        .Any(a => string.Equals(a.Trim().TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase)))
+    .AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(ApprovalSubmissionHeaderFilter.HeaderName)));
 
 var app = builder.Build();
 

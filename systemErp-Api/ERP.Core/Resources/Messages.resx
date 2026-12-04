@@ -161,7 +161,7 @@
   <data name="CannotDeleteModelWithVehicles" xml:space="preserve"><value>لا يمكن حذف موديل عليه مركبات.</value></data>
   <data name="CannotDeleteProductUsedInInvoices" xml:space="preserve"><value>لا يمكن حذف صنف مستخدم في فواتير.</value></data>
   <data name="CannotDeleteProductWithMovements" xml:space="preserve"><value>لا يمكن حذف صنف له حركات مخزون.</value></data>
-  <data name="StandardCostLockedForUsedItem" xml:space="preserve"><value>الصنف «{0}» استُخدم في حركات مخزنية أو مستندات؛ لا تتغير تكلفته المعيارية إلا بصلاحية «تعديل التكلفة المعيارية لصنف مستخدم» وتُرحَّل بقيد إعادة تقييم.</value></data>
+  <data name="StandardCostLockedForUsedItem" xml:space="preserve"><value>الصنف «{0}» استُخدم في حركات مخزنية أو مستندات؛ لا يتغير سعر تكلفته إلا بصلاحية «تعديل سعر التكلفة لصنف مستخدم» وتُرحَّل بقيد إعادة تقييم.</value></data>
   <data name="CannotDeleteReservedOrSoldVehicle" xml:space="preserve"><value>لا يمكن حذف مركبة محجوزة أو مباعة.</value></data>
   <data name="CannotDeleteSupplierWithEntries" xml:space="preserve"><value>لا يمكن حذف مورد عليه حركات محاسبية.</value></data>
   <data name="CannotDeleteSupplierWithRequisitions" xml:space="preserve"><value>لا يمكن حذف مورد له طلبات شراء.</value></data>
@@ -365,6 +365,7 @@
   <data name="EmailAndPasswordRequired" xml:space="preserve"><value>البريد الإلكتروني أو رقم الجوال وكلمة المرور مطلوبان.</value></data>
   <data name="LoginAmbiguousUseEmail" xml:space="preserve"><value>بيانات الدخول هذه مرتبطة بأكثر من حساب، سجّل الدخول بالبريد الإلكتروني.</value></data>
   <data name="EmailInvalid" xml:space="preserve"><value>البريد الإلكتروني غير صالح.</value></data>
+  <data name="OwnerEmailFromProfileOnly" xml:space="preserve"><value>بريد مالك المنشأة يُغيَّر من ملفه الشخصي فقط.</value></data>
   <data name="EmployeeCodeInUse" xml:space="preserve"><value>رقم الموظف مستخدم مسبقاً.</value></data>
   <data name="EmployeeMaritalStatusInvalid" xml:space="preserve"><value>الحالة الاجتماعية للموظف غير صالحة.</value></data>
   <data name="EmployeeManagerInvalid" xml:space="preserve"><value>المدير المباشر يجب أن يكون موظفاً فعّالاً آخر.</value></data>
@@ -922,7 +923,7 @@
   <data name="SplitPaymentMethodRepeated" xml:space="preserve"><value>طريقة الدفع «{0}» مكررة في الدفع المتعدد. اختر طريقة مختلفة لكل سطر، أو اجمع المبلغين في سطر واحد.</value></data>
   <data name="SplitPaymentsBelowTotal" xml:space="preserve"><value>مجموع الدفعات ({0}) أقل من الإجمالي ({1})، والمتبقي {2}. أضف المتبقي إلى إحدى الطرق.</value></data>
   <data name="SplitPaymentsExceedTotal" xml:space="preserve"><value>مجموع الدفعات ({0}) يزيد على الإجمالي ({1}) بمقدار {2}. أنقص مبلغ إحدى الطرق حتى يساوي المجموع الإجمالي.</value></data>
-  <data name="StandardCostVarianceAccountNotFound" xml:space="preserve"><value>حساب فروقات التكلفة المعيارية غير موجود.</value></data>
+  <data name="StandardCostVarianceAccountNotFound" xml:space="preserve"><value>حساب فروقات سعر التكلفة غير موجود.</value></data>
   <data name="StandardInvoiceRequiresCustomerVat" xml:space="preserve"><value>الفاتورة القياسية تتطلب الرقم الضريبي للعميل.</value></data>
   <data name="StatementDateInFuture" xml:space="preserve"><value>تاريخ كشف البنك لا يكون في المستقبل.</value></data>
   <data name="StatementDateNotAfterLast" xml:space="preserve"><value>تاريخ الكشف يجب أن يكون بعد آخر تسوية معتمدة للحساب ({0}).</value></data>

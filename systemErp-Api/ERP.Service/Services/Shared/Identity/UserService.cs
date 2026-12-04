@@ -45,6 +45,23 @@ public class UserService : IUserService
     private async Task<Guid?> EmployeeOfAsync(Guid userId, CancellationToken ct)
         => (await HrLinks.EmployeesOfUsersAsync(_db, new[] { userId }, ct)).TryGetValue(userId, out var e) ? e : null;
 
+    /// <summary>
+    /// تغيير بريد الدخول: صالح وفريد عبر كل المنشآت (به يُعرف المستخدم عند الدخول)، ويُنسخ لملف الموظف المربوط
+    /// حتى لا يُعاد ربط البوابة ببريد قديم. null أو البريد نفسه = بلا تغيير. true = تغيّر.
+    /// </summary>
+    private async Task<bool> ApplyEmailAsync(User user, string? email, Guid? employeeId, CancellationToken ct)
+    {
+        var next = email?.Trim().ToLower();
+        if (string.IsNullOrEmpty(next) || next == user.Email.ToLower()) return false;
+        if (!next.Contains('@') || next.Length > 256) throw new ValidationFailedException(Messages.EmailInvalid);
+        if (await _db.Catalog.Set<User>().IgnoreQueryFilters().AnyAsync(u => u.Id != user.Id && u.Email.ToLower() == next, ct))
+            throw new ConflictException(Messages.EmailAlreadyRegistered);
+        user.Email = next;
+        if (employeeId is { } eid && await _db.Set<ERP.Core.Models.Accounting.Employee>().FirstOrDefaultAsync(e => e.Id == eid, ct) is { } emp)
+            emp.Email = next;
+        return true;
+    }
+
     /// <summary>اسم المستخدم المربوط بموظف يُدار من ملف الموظف: تغييره هنا مرفوض (إرسال الاسم نفسه مقبول).</summary>
     private static void EnsureNameNotManagedByHr(User user, Guid? employeeId, string? name)
     {
@@ -95,6 +112,11 @@ public class UserService : IUserService
         EnsureNameNotManagedByHr(user, employeeId, r.Name);
         // المالك يبقى مالكاً بلا دور مخصّص؛ والدور المخصّص المعطّل يبقى لمن عليه أصلاً ولا يُسند لغيره
         var role = user.Role == UserRole.Owner ? null : await ResolveCustomRoleAsync(r.CustomRoleId, ct, keepFor: user.CustomRoleId);
+        // بريد المالك (بريد دخول المنشأة) يغيّره المالك من ملفه الشخصي بكلمة مروره فقط
+        if (user.Role == UserRole.Owner && user.Id != _current.UserId && !string.IsNullOrWhiteSpace(r.Email)
+            && !string.Equals(r.Email.Trim(), user.Email, StringComparison.OrdinalIgnoreCase))
+            throw new ConflictException(Messages.OwnerEmailFromProfileOnly);
+        await ApplyEmailAsync(user, r.Email, employeeId, ct);
 
         user.Name = r.Name.Trim(); user.Phone = r.Phone; user.Role = role?.BaseRole ?? r.Role; user.CustomRoleId = role?.Id;
         user.JobTitle = r.JobTitle; user.Department = r.Department; user.IsActive = r.IsActive;
@@ -144,6 +166,12 @@ public class UserService : IUserService
         if (r.AvatarUrl != null) user.AvatarUrl = r.AvatarUrl;
         if (r.JobTitle != null) user.JobTitle = r.JobTitle;
         if (r.Department != null) user.Department = r.Department;
+        // تغيير بريد الدخول من الملف الشخصي يتطلب كلمة المرور الحالية
+        if (!string.IsNullOrWhiteSpace(r.Email) && !string.Equals(r.Email.Trim(), user.Email, StringComparison.OrdinalIgnoreCase)
+            && (user.PasswordHash == null || string.IsNullOrEmpty(r.CurrentPassword)
+                || _hasher.VerifyHashedPassword(user, user.PasswordHash, r.CurrentPassword) == PasswordVerificationResult.Failed))
+            throw new ValidationFailedException(Messages.CurrentPasswordIncorrect);
+        await ApplyEmailAsync(user, r.Email, employeeId, ct);
         await _db.SaveChangesAsync(ct);
         return ToDto(user, employeeId);
     }

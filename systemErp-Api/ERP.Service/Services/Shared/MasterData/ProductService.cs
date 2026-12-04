@@ -364,7 +364,7 @@ public class ProductService : CrudService<Product, ProductDto, CreateProductDto,
         if (method != CostingMethod.Standard) return;
         var before = InventoryValuation.Value(e);
         e.AverageCost = standard;
-        var description = $"إعادة تقييم {e.NameAr} بالتكلفة المعيارية {standard:0.####}";
+        var description = $"إعادة تقييم {e.NameAr} بسعر التكلفة {standard:0.####}";
         InventoryValuation.AddRevaluation(Db, e, InventoryValuation.Value(e) - before, "STD-COST", description, e.Id);
         await InventoryValuation.PostRevaluationAsync(Db, _posting, new[] { (e.Id, InventoryValuation.Value(e) - before) }, description, e.Id, ct);
     }

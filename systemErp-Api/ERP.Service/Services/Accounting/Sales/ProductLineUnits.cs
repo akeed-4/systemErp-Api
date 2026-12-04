@@ -10,10 +10,14 @@ namespace ERP.Service.Services.Accounting;
 ///   التي لا تحرك المخزون: النص غير المرتبط (سطر قديم أو وحدة عقد وصفية) = الأساسية كما كان معناه قبل الوحدات البديلة.
 /// - صنف بلا وحدات بديلة أو بند بلا صنف: <c>Unit</c> فارغ في الناتج = يُترك منطق الوحدة القائم (النص المرسل بمعامل 1).
 /// </summary>
+/// <summary>غرض الوحدة في السطر: البيع أو الشراء يفرضان خاصيتي الوحدة وإيقافها؛ Any للمستندات المحوَّلة والمرتجعات والمخزون.</summary>
+internal enum LineUnitUse { Any, Sale, Purchase, Stock }
+
 internal static class ProductLineUnits
 {
     public static async Task<List<(string? Unit, decimal Factor)>> ResolveAsync(
-        ErpDbContext db, IReadOnlyList<(Guid ItemId, string? Unit)> lines, CancellationToken ct, bool unlinkedAsBase = false)
+        ErpDbContext db, IReadOnlyList<(Guid ItemId, string? Unit)> lines, CancellationToken ct, bool unlinkedAsBase = false,
+        LineUnitUse use = LineUnitUse.Any)
     {
         var result = lines.Select(_ => ((string?)null, 1m)).ToList();
         var ids = lines.Select(l => l.ItemId).Where(id => id != Guid.Empty).Distinct().ToList();
@@ -47,6 +51,13 @@ internal static class ProductLineUnits
             if (unit == null && unlinkedAsBase) { result[i] = (p.Unit, 1m); continue; }
             if (unit == null)
                 throw new ValidationFailedException(string.Format(Messages.InvoiceUnitNotLinked, p.NameAr, requested));
+            // الوحدة الموقوفة أو غير المسموحة للبيع/الشراء لا تُختار في مستند جديد (المستندات القائمة والمرتجعات على أصل لا تمر هنا بغرض)
+            if (use != LineUnitUse.Any && !unit.IsActive)
+                throw new ValidationFailedException(string.Format(Messages.InvoiceUnitInactive, p.NameAr, unit.UnitCode));
+            if (use == LineUnitUse.Sale && !unit.AllowSale)
+                throw new ValidationFailedException(string.Format(Messages.InvoiceUnitNotForSale, p.NameAr, unit.UnitCode));
+            if (use == LineUnitUse.Purchase && !unit.AllowPurchase)
+                throw new ValidationFailedException(string.Format(Messages.InvoiceUnitNotForPurchase, p.NameAr, unit.UnitCode));
             result[i] = (unit.UnitCode, unit.Factor);
         }
         return result;
@@ -57,10 +68,15 @@ internal static class ProductLineUnits
     /// فتنتقل كما هي إلى الفاتورة عند التحويل ويحدد محرك الفواتير معاملها؛ النص غير المرتبط يصير الأساسية.
     /// </summary>
     public static async Task NormalizeAsync<TLine>(ErpDbContext db, IReadOnlyList<TLine> lines,
-        Func<TLine, Guid> itemId, Func<TLine, string?> getUnit, Action<TLine, string> setUnit, CancellationToken ct)
+        Func<TLine, Guid> itemId, Func<TLine, string?> getUnit, Action<TLine, string> setUnit, CancellationToken ct,
+        Action<TLine, decimal>? setFactor = null)
     {
         var resolved = await ResolveAsync(db, lines.Select(l => (itemId(l), getUnit(l))).ToList(), ct, unlinkedAsBase: true);
         for (var i = 0; i < lines.Count; i++)
+        {
             if (resolved[i].Unit is { } code) setUnit(lines[i], code);
+            // لقطة المعامل للعرض والتاريخ (صنف بلا وحدات بديلة = 1)
+            setFactor?.Invoke(lines[i], resolved[i].Factor);
+        }
     }
 }

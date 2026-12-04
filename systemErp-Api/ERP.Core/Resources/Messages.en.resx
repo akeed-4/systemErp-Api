@@ -356,6 +356,14 @@
   <data name="EmailAlreadyRegistered" xml:space="preserve"><value>This email address is already registered.</value></data>
   <data name="EmailAndPasswordRequired" xml:space="preserve"><value>Email or mobile number and password are required.</value></data>
   <data name="LoginAmbiguousUseEmail" xml:space="preserve"><value>These sign-in details match more than one account. Sign in with your email instead.</value></data>
+  <data name="ProductUnitPriceInvalid" xml:space="preserve"><value>The price of unit "{0}" cannot be negative.</value></data>
+  <data name="ProductBarcodeInvalid" xml:space="preserve"><value>The barcode is empty, longer than 64 characters, or has an invalid type.</value></data>
+  <data name="ProductBarcodeUnitNotLinked" xml:space="preserve"><value>Barcode "{0}" belongs to a unit that is not one of the item's units.</value></data>
+  <data name="ProductBarcodeEan13Invalid" xml:space="preserve"><value>Barcode "{0}" is not a valid EAN-13 code (13 digits with a correct check digit).</value></data>
+  <data name="ProductBarcodeNotFound" xml:space="preserve"><value>No item has this barcode.</value></data>
+  <data name="InvoiceUnitInactive" xml:space="preserve"><value>Unit "{1}" of item "{0}" is inactive and cannot be used in a new document.</value></data>
+  <data name="InvoiceUnitNotForSale" xml:space="preserve"><value>Unit "{1}" of item "{0}" is not allowed for sale.</value></data>
+  <data name="InvoiceUnitNotForPurchase" xml:space="preserve"><value>Unit "{1}" of item "{0}" is not allowed for purchase.</value></data>
   <data name="EmailInvalid" xml:space="preserve"><value>The email address is invalid.</value></data>
   <data name="OwnerEmailFromProfileOnly" xml:space="preserve"><value>The company owner's email can only be changed from their own profile.</value></data>
   <data name="EmployeeCodeInUse" xml:space="preserve"><value>The employee code is already in use.</value></data>
@@ -533,6 +541,9 @@
   <data name="LinkedTreasuryAccountRequired" xml:space="preserve"><value>The linked treasury/bank account is required.</value></data>
   <data name="ListSeparator" xml:space="preserve"><value>, </value></data>
   <data name="LoginRequired" xml:space="preserve"><value>You must sign in.</value></data>
+  <data name="SessionReplaced" xml:space="preserve"><value>Your account was signed in on another device, and this session has ended.</value></data>
+  <data name="SessionPolicyLockedByPlatform" xml:space="preserve"><value>The single-device sign-in policy is set by the platform and cannot be changed for this company.</value></data>
+  <data name="SessionPolicySaved" xml:space="preserve"><value>Sign-in policy saved.</value></data>
   <data name="LoginSucceeded" xml:space="preserve"><value>Signed in successfully</value></data>
   <data name="LoyaltyBalanceNotFound" xml:space="preserve"><value>Loyalty balance not found</value></data>
   <data name="ManualAdjustmentTypeOnly" xml:space="preserve"><value>Manual adjustment: adjustment_in or adjustment_out only.</value></data>
@@ -1513,6 +1524,10 @@
   <data name="AccountingSettingsSaved" xml:space="preserve"><value>Accounting settings saved</value></data>
   <data name="InvalidInventoryMethod" xml:space="preserve"><value>Invalid inventory method; allowed values: perpetual or periodic.</value></data>
   <data name="InvalidPrintFormat" xml:space="preserve"><value>Invalid print format; allowed values: a4, thermal (80mm) or thermal58 (58mm).</value></data>
+  <data name="SalesDeliveryManagementDisabled" xml:space="preserve"><value>Sales delivery management is disabled in company settings: the invoice issues stock when posted and no delivery note can be created from it.</value></data>
+  <data name="PurchaseReceiptManagementDisabled" xml:space="preserve"><value>Purchase receipt management is disabled in company settings: the invoice adds stock when posted and no receipt note can be created from it.</value></data>
+  <data name="SalesDeliveryPolicyHasPending" xml:space="preserve"><value>Sales delivery management cannot be disabled: {0} undelivered invoice(s) or unconfirmed delivery note(s) are still open. Complete or return them first.</value></data>
+  <data name="PurchaseReceiptPolicyHasPending" xml:space="preserve"><value>Purchase receipt management cannot be disabled: {0} unreceived invoice(s) still have quantities to receive. Complete or return them first.</value></data>
   <data name="AccountSettingNotFound" xml:space="preserve"><value>{0}: account {1} does not exist in the chart of accounts.</value></data>
   <data name="AccountSettingIsParent" xml:space="preserve"><value>{0}: account {1} is a parent account and cannot be posted to; choose a sub-account.</value></data>
   <data name="AccountSettingIsPartyAccount" xml:space="preserve"><value>{0}: account {1} is a customer or supplier account and cannot be used here.</value></data>

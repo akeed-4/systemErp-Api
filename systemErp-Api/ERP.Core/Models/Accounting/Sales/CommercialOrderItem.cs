@@ -8,6 +8,8 @@ public class CommercialOrderItem : BaseEntity
     public string ItemName { get; set; } = string.Empty;
     public string Sku { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;
+    /// <summary>معامل الوحدة إلى الأساسية (لقطة وقت الحفظ يحددها الخادم من وحدات الصنف؛ 1 = الأساسية).</summary>
+    public decimal UnitFactor { get; set; } = 1m;
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }

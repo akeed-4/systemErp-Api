@@ -28,10 +28,12 @@ public class ProductService : CrudService<Product, ProductDto, CreateProductDto,
     /// الباركود مستخدم لصنف آخر: المطابقة بالقيمة الأصلية كما هي، ويُضاف المفتاح المفهرس حين يساوي الباركود كاملاً
     /// (حتى 450 حرفاً) ليُبحث بالفهرس بدل مسح الجدول؛ الأطول يُقارن بالقيمة الأصلية وحدها كما كان.
     /// </summary>
-    private Task<bool> BarcodeInUseAsync(string barcode, Guid? exceptId, CancellationToken ct)
-        => barcode.Length <= BarcodeLookupKeyLength
-            ? Db.Set<Product>().AnyAsync(p => p.BarcodeLookupKey == barcode && p.Barcode == barcode && (exceptId == null || p.Id != exceptId), ct)
-            : Db.Set<Product>().AnyAsync(p => p.Barcode == barcode && (exceptId == null || p.Id != exceptId), ct);
+    /// <summary>الباركود مستخدم في صنف آخر: باركوده الرئيسي أو أحد باركودات وحداته (الباركود فريد في المنشأة كلها).</summary>
+    private async Task<bool> BarcodeInUseAsync(string barcode, Guid? exceptId, CancellationToken ct)
+        => (barcode.Length <= BarcodeLookupKeyLength
+                ? await Db.Set<Product>().AnyAsync(p => p.BarcodeLookupKey == barcode && p.Barcode == barcode && (exceptId == null || p.Id != exceptId), ct)
+                : await Db.Set<Product>().AnyAsync(p => p.Barcode == barcode && (exceptId == null || p.Id != exceptId), ct))
+            || await Db.Set<ProductUnitBarcode>().AnyAsync(b => b.Barcode == barcode && (exceptId == null || b.ProductId != exceptId), ct);
 
     protected override async Task ValidateAsync(CreateProductDto d, Product? existing, CancellationToken ct)
     {
@@ -70,6 +72,8 @@ public class ProductService : CrudService<Product, ProductDto, CreateProductDto,
                 if (string.Equals(u.UnitCode, baseUnit, StringComparison.OrdinalIgnoreCase) || !seen.Add(u.UnitCode))
                     throw new ValidationFailedException(string.Format(Messages.ProductUnitDuplicate, u.UnitCode));
                 if (u.Factor <= 0) throw new ValidationFailedException(string.Format(Messages.ProductUnitFactorPositive, u.UnitCode));
+                if (u.SellingPrice < 0 || u.PurchasePrice < 0) throw new ValidationFailedException(string.Format(Messages.ProductUnitPriceInvalid, u.UnitCode));
+                u.Notes = string.IsNullOrWhiteSpace(u.Notes) ? null : u.Notes.Trim();
             }
             var codes = seen.ToList();
             if (codes.Count > 0)
@@ -80,12 +84,101 @@ public class ProductService : CrudService<Product, ProductDto, CreateProductDto,
             }
         }
 
+        await ValidateBarcodesAsync(d, existing, baseUnit, ct);
+
         d.SalesUnit = string.IsNullOrWhiteSpace(d.SalesUnit) ? null : d.SalesUnit.Trim();
         if (d.SalesUnit == null || string.Equals(d.SalesUnit, baseUnit, StringComparison.OrdinalIgnoreCase)) { d.SalesUnit = null; return; }
         var alternatives = d.Units?.Select(u => u.UnitCode)
             ?? existing?.Units.Select(u => u.UnitCode) ?? Enumerable.Empty<string>();
         if (!alternatives.Contains(d.SalesUnit, StringComparer.OrdinalIgnoreCase))
             throw new ValidationFailedException(string.Format(Messages.ProductSalesUnitNotLinked, d.SalesUnit));
+    }
+
+    /// <summary>
+    /// باركودات الوحدات: كل باركود لوحدة من وحدات الصنف (الأساسية أو البديلة المرسلة/الحالية)، غير فارغ وحتى 64 حرفاً، بلا تكرار
+    /// في الصنف نفسه ولا مع باركوده الرئيسي، وغير مستخدم في صنف آخر. EAN-13 يُتحقق من رقمه، والنوع الفارغ يُستنتج من الرمز.
+    /// </summary>
+    private async Task ValidateBarcodesAsync(CreateProductDto d, Product? existing, string baseUnit, CancellationToken ct)
+    {
+        var units = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { baseUnit };
+        foreach (var u in d.Units?.Select(x => x.UnitCode) ?? existing?.Units.Select(x => x.UnitCode) ?? Enumerable.Empty<string>()) units.Add(u);
+        var main = d.Barcode?.Trim();
+        if (d.Barcodes == null)
+        {
+            // الباركودات الحالية تبقى: لا تُترك لوحدة حُذفت، ولا يطابقها الباركود الرئيسي الجديد
+            var kept = existing?.Barcodes ?? new List<ProductUnitBarcode>();
+            var orphan = kept.FirstOrDefault(b => !units.Contains(b.UnitCode));
+            if (orphan != null) throw new ValidationFailedException(string.Format(Messages.ProductBarcodeUnitNotLinked, orphan.Barcode));
+            if (!string.IsNullOrEmpty(main) && kept.Any(b => b.Barcode == main)) throw new ConflictException(Messages.BarcodeInUse);
+            return;
+        }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(main)) seen.Add(main);
+        for (var i = 0; i < d.Barcodes.Count; i++)
+        {
+            var b = d.Barcodes[i];
+            b.Barcode = b.Barcode?.Trim() ?? string.Empty;
+            b.UnitCode = b.UnitCode?.Trim() ?? string.Empty;
+            b.SortOrder = i;
+            if (b.Barcode.Length == 0 || b.Barcode.Length > 64) throw new ValidationFailedException(Messages.ProductBarcodeInvalid);
+            var unit = units.FirstOrDefault(u => string.Equals(u, b.UnitCode, StringComparison.OrdinalIgnoreCase));
+            if (unit == null) throw new ValidationFailedException(string.Format(Messages.ProductBarcodeUnitNotLinked, b.Barcode));
+            b.UnitCode = unit;
+            b.BarcodeType = string.IsNullOrWhiteSpace(b.BarcodeType) ? (Ean13.IsValid(b.Barcode) ? ProductBarcodeTypes.Ean13 : ProductBarcodeTypes.Code128) : b.BarcodeType.Trim().ToLowerInvariant();
+            if (!ProductBarcodeTypes.IsValid(b.BarcodeType)) throw new ValidationFailedException(Messages.ProductBarcodeInvalid);
+            if (b.BarcodeType == ProductBarcodeTypes.Ean13 && !Ean13.IsValid(b.Barcode))
+                throw new ValidationFailedException(string.Format(Messages.ProductBarcodeEan13Invalid, b.Barcode));
+            if (!seen.Add(b.Barcode)) throw new ConflictException(Messages.BarcodeInUse);
+            if (await BarcodeInUseAsync(b.Barcode, existing?.Id, ct)) throw new ConflictException(Messages.BarcodeInUse);
+        }
+    }
+
+    /// <summary>
+    /// قراءة باركود: الباركود الرئيسي للصنف (الوحدة الأساسية) أو باركود إحدى وحداته، مع معامل الوحدة وسعر بيعها
+    /// (سعرها المحدد، وإلا سعر الأساسية × المعامل). null = غير معروف.
+    /// </summary>
+    public async Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(string code, CancellationToken ct = default)
+    {
+        code = code?.Trim() ?? string.Empty;
+        if (code.Length == 0) return null;
+        string unitCode;
+        Guid productId;
+        var extra = await Db.Set<ProductUnitBarcode>().AsNoTracking().Where(b => b.Barcode == code)
+            .Select(b => new { b.ProductId, b.UnitCode }).FirstOrDefaultAsync(ct);
+        if (extra != null) { productId = extra.ProductId; unitCode = extra.UnitCode; }
+        else
+        {
+            var main = await (code.Length <= BarcodeLookupKeyLength
+                    ? Db.Set<Product>().AsNoTracking().Where(p => p.BarcodeLookupKey == code && p.Barcode == code)
+                    : Db.Set<Product>().AsNoTracking().Where(p => p.Barcode == code))
+                .Select(p => new { p.Id, p.Unit }).FirstOrDefaultAsync(ct);
+            if (main == null) return null;
+            productId = main.Id; unitCode = main.Unit;
+        }
+        var product = await GetAsync(productId, ct);
+        var unit = product.Units?.FirstOrDefault(u => string.Equals(u.UnitCode, unitCode, StringComparison.OrdinalIgnoreCase));
+        var factor = unit?.Factor ?? 1m;
+        return new ProductBarcodeMatchDto
+        {
+            Product = product, UnitCode = unit?.UnitCode ?? product.Unit, Factor = factor, Barcode = code,
+            SellingPrice = unit?.SellingPrice ?? Math.Round(product.SellingPrice * factor, 4),
+            PurchasePrice = unit?.PurchasePrice,
+        };
+    }
+
+    /// <summary>
+    /// باركود EAN-13 داخلي جديد غير مستخدم: بادئة 20 (نطاق الاستخدام الداخلي في GS1) ثم 10 أرقام عشوائية ثم رقم التحقق.
+    /// </summary>
+    public async Task<string> GenerateBarcodeAsync(CancellationToken ct = default)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var body = "20" + System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000_000).ToString("D9")
+                + System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 10);
+            var code = body + Ean13.CheckDigit(body);
+            if (!await BarcodeInUseAsync(code, null, ct)) return code;
+        }
+        throw new ConflictException(Messages.BarcodeInUse);
     }
 
     /// <summary>المكونات المتحقق منها لهذا الحفظ (تُكتب بعد حفظ الصنف)؛ null = لا تغيير على مكوناته.</summary>

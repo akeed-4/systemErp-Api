@@ -11,10 +11,39 @@ public class CompanyService : ICompanyService
     private readonly ITenantContext _tenant;
     private readonly ISecretProtector _secrets;
     private readonly ERP.Core.Contracts.Accounting.IZatcaApiClient _zatcaApi;
+    private readonly ISessionPolicyService _sessions;
+    private readonly IAuditService _audit;
 
-    public CompanyService(ErpDbContext db, ITenantContext tenant, ISecretProtector secrets, ERP.Core.Contracts.Accounting.IZatcaApiClient zatcaApi)
+    public CompanyService(ErpDbContext db, ITenantContext tenant, ISecretProtector secrets, ERP.Core.Contracts.Accounting.IZatcaApiClient zatcaApi,
+        ISessionPolicyService sessions, IAuditService audit)
     {
-        _db = db; _tenant = tenant; _secrets = secrets; _zatcaApi = zatcaApi;
+        _db = db; _tenant = tenant; _secrets = secrets; _zatcaApi = zatcaApi; _sessions = sessions; _audit = audit;
+    }
+
+    // ---------------- سياسة الدخول من جهاز واحد ----------------
+    public async Task<SessionPolicyDto> GetSessionPolicyAsync(CancellationToken ct = default)
+    {
+        var t = await LoadAsync(ct);
+        var (platformDefault, mayOverride) = await SessionPolicyService.PlatformPolicyAsync(_db, ct);
+        return new SessionPolicyDto
+        {
+            SingleSessionEnabled = SessionPolicyService.Effective(t.SingleSessionPerUser, platformDefault, mayOverride),
+            TenantChoice = t.SingleSessionPerUser, PlatformDefault = platformDefault, TenantMayOverride = mayOverride,
+        };
+    }
+
+    public async Task<SessionPolicyDto> SetSessionPolicyAsync(UpdateSessionPolicyDto request, CancellationToken ct = default)
+    {
+        var t = await LoadAsync(ct);
+        var (_, mayOverride) = await SessionPolicyService.PlatformPolicyAsync(_db, ct);
+        if (!mayOverride) throw new ForbiddenException(Messages.SessionPolicyLockedByPlatform);
+        var before = t.SingleSessionPerUser;
+        t.SingleSessionPerUser = request.SingleSessionEnabled;
+        await _db.SaveChangesAsync(ct);
+        _sessions.Invalidate(t.Id); // يسري فوراً بلا انتظار انتهاء الذاكرة المؤقتة
+        await _audit.LogAsync("SINGLE_SESSION_POLICY_CHANGED", nameof(Tenant), t.Id.ToString(),
+            $"{before?.ToString() ?? "default"} → {request.SingleSessionEnabled?.ToString() ?? "default"}", ct);
+        return await GetSessionPolicyAsync(ct);
     }
 
     private async Task<Tenant> LoadAsync(CancellationToken ct)

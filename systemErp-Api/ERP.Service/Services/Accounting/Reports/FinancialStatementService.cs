@@ -57,7 +57,8 @@ public class FinancialStatementService : IFinancialStatementService
         var entries = _db.Set<JournalEntry>().AsNoTracking();
         return from l in LedgerLines.Current(_db)
                 join e in ReportModuleScope.Entries(entries, moduleScope) on l.JournalEntryId equals e.Id
-                where e.Date < end && (start == null || e.Date >= start)
+                // المسودة لا تدخل القوائم (ككشف الحساب)؛ القيد المعكوس يبقى مع قيد عكسه فصافيهما صفر
+                where e.Date < end && (start == null || e.Date >= start) && e.Status != JournalEntryStatus.Draft
                       && (!excludeYearClosing || (e.SourceType != YearClosingSource
                           && !(e.SourceType == ReversalSource && entries.Any(o => o.Id == e.SourceReferenceId && o.SourceType == YearClosingSource))))
                       && (!warehouseId.HasValue || (e.WarehouseId == warehouseId && e.SourceType != "fixed_asset_depreciation"))
@@ -188,33 +189,153 @@ public class FinancialStatementService : IFinancialStatementService
     }
 
     // ---------------- قائمة المركز المالي ----------------
-    public async Task<FinancialPositionDto> GetFinancialPositionAsync(DateTime? asOf, DateTime? compareAsOf, string? module = null, CancellationToken ct = default)
+    public async Task<FinancialPositionDto> GetFinancialPositionAsync(DateTime? asOf, DateTime? compareAsOf, string? module = null, bool includeZero = false,
+        CancellationToken ct = default)
     {
         var date = (asOf ?? SaudiTime.Today).Date;
+        var compareDate = compareAsOf?.Date;
         var accounts = await AccountsAsync(ct);
         var current = await NetByAccountAsync(null, date, excludeYearClosing: false, module, ct);
-        var previous = compareAsOf.HasValue ? await NetByAccountAsync(null, compareAsOf.Value, excludeYearClosing: false, module, ct) : null;
+        var previous = compareDate.HasValue ? await NetByAccountAsync(null, compareDate.Value, excludeYearClosing: false, module, ct) : null;
         // التصنيف المستقل عن الرمز (الصريح أو الموروث من الأب)
         var sections = AccountSections.Resolve(accounts.Values);
-        bool IsNonCurrent(Account a) => sections[a.Id] == AccountStatementSection.NonCurrentAsset;
+        string? BucketOf(Account a) => a.Type switch
+        {
+            AccountCategory.Asset => sections[a.Id] == AccountStatementSection.NonCurrentAsset ? "nca" : "ca",
+            AccountCategory.Liability => sections[a.Id] == AccountStatementSection.NonCurrentLiability ? "ncl" : "cl",
+            AccountCategory.Equity => "eq",
+            _ => null, // الإيرادات والمصروفات: نتيجة غير مقفلة لا بنود ميزانية
+        };
+        Func<Account, bool> In(string bucket) => a => BucketOf(a) == bucket;
 
         var position = new FinancialPositionDto
         {
-            AsOf = date, CompareAsOf = compareAsOf?.Date,
-            CurrentAssets = Section(accounts, current, previous, a => a.Type == AccountCategory.Asset && !IsNonCurrent(a), 1),
-            NonCurrentAssets = Section(accounts, current, previous, a => a.Type == AccountCategory.Asset && IsNonCurrent(a), 1),
+            AsOf = date, CompareAsOf = compareDate,
+            CurrentAssets = Section(accounts, current, previous, In("ca"), 1),
+            NonCurrentAssets = Section(accounts, current, previous, In("nca"), 1),
             Liabilities = Section(accounts, current, previous, a => a.Type == AccountCategory.Liability, -1),
-            Equity = Section(accounts, current, previous, a => a.Type == AccountCategory.Equity, -1),
+            CurrentLiabilities = Section(accounts, current, previous, In("cl"), -1),
+            NonCurrentLiabilities = Section(accounts, current, previous, In("ncl"), -1),
+            Equity = Section(accounts, current, previous, In("eq"), -1),
         };
         // الإيرادات والمصروفات غير المقفلة: نتيجة تُضاف لحقوق الملكية حتى يُقفلها قيد إقفال السنة
-        var unclosed = Section(accounts, current, previous, a => a.Type is AccountCategory.Revenue or AccountCategory.Expense, -1);
+        bool IsResult(Account a) => a.Type is AccountCategory.Revenue or AccountCategory.Expense;
+        var unclosed = Section(accounts, current, previous, IsResult, -1);
         position.UnclosedProfit = new StatementSectionDto { Total = unclosed.Total, Comparative = unclosed.Comparative };
+
+        // نتيجة السنة المالية الحالية: حركة الإيرادات والمصروفات من بداية سنة التاريخ شاملة قيد إقفالها (فتصير صفراً بعد الإقفال)،
+        // والباقي من النتيجة غير المقفلة يخص سنوات سابقة لم تُقفل. التقسيم لا يغيّر المجموع.
+        var tenant = await _db.Set<Tenant>().AsNoTracking().FirstAsync(ct);
+        position.FiscalYearStart = FiscalPeriodService.YearOf(tenant, date).From;
+        position.CompareFiscalYearStart = compareDate.HasValue ? FiscalPeriodService.YearOf(tenant, compareDate.Value).From : null;
+        var yearCurrent = await NetByAccountAsync(position.FiscalYearStart, date, excludeYearClosing: false, module, ct);
+        var yearPrevious = compareDate.HasValue
+            ? await NetByAccountAsync(position.CompareFiscalYearStart, compareDate.Value, excludeYearClosing: false, module, ct) : null;
+        var yearResult = Section(accounts, yearCurrent, yearPrevious, IsResult, -1);
+        position.CurrentYearProfit = new StatementSectionDto { Total = yearResult.Total, Comparative = yearResult.Comparative };
+        position.PriorYearsUnclosedProfit = Total((position.UnclosedProfit, 1), (position.CurrentYearProfit, -1));
+
         position.TotalAssets = Total((position.CurrentAssets, 1), (position.NonCurrentAssets, 1));
+        position.TotalLiabilities = Total((position.Liabilities, 1));
+        position.TotalEquity = Total((position.Equity, 1), (position.UnclosedProfit, 1));
+        position.WorkingCapital = Total((position.CurrentAssets, 1), (position.CurrentLiabilities, -1));
         position.TotalLiabilitiesAndEquity = Total((position.Liabilities, 1), (position.Equity, 1), (position.UnclosedProfit, 1));
         position.IsBalanced = Math.Abs(position.TotalAssets.Total - position.TotalLiabilitiesAndEquity.Total) < 0.01m;
+
+        var tree = new PositionTree(accounts.Values, BucketOf, current, previous, includeZero);
+        position.Sections = new[] { ("ca", 1), ("nca", 1), ("cl", -1), ("ncl", -1), ("eq", -1) }
+            .Select(s => tree.Build(s.Item1, s.Item2)).ToList();
         // الجرد الدوري: قيود قديمة نقلت أصل المخزون إلى بضاعة أول المدة ولم تُعالج بعد (رصيد المخزون أقل من حقيقته)
         position.Warnings = await PeriodicLegacyRemediation.WarningsAsync(_db, ct);
         return position;
+    }
+
+    /// <summary>
+    /// شجرة أقسام الميزانية من دليل الحسابات الفعلي (ParentAccountId) بلا حد لعدد المستويات: الحساب برصيده المباشر، والأب = رصيده المباشر + فروعه.
+    /// الأب الذي تمتد فروعه على أكثر من قسم (مثل «الأصول» الذي يضم المتداولة وغير المتداولة) لا يظهر، فتصير فروعه جذوراً في أقسامها.
+    /// مجموع القسم = مجموع أرصدة حساباته المباشرة مقرّبة، كأقسام القائمة المسطحة نفسها.
+    /// </summary>
+    private sealed class PositionTree
+    {
+        private readonly Dictionary<Guid, Account> _byId;
+        private readonly Func<Account, string?> _bucketOf;
+        private readonly Dictionary<string, decimal> _current, _previous;
+        private readonly bool _includeZero;
+        private readonly HashSet<Guid> _parents;
+        /// <summary>الأقسام التي يمتد إليها كل حساب مع فروعه.</summary>
+        private readonly Dictionary<Guid, HashSet<string>> _spans = new();
+
+        public PositionTree(IEnumerable<Account> accounts, Func<Account, string?> bucketOf, IEnumerable<Movement> current, IEnumerable<Movement>? previous,
+            bool includeZero)
+        {
+            _byId = accounts.ToDictionary(a => a.Id);
+            _bucketOf = bucketOf;
+            _current = current.GroupBy(m => m.Code).ToDictionary(g => g.Key, g => g.Sum(m => m.Net));
+            _previous = (previous ?? Enumerable.Empty<Movement>()).GroupBy(m => m.Code).ToDictionary(g => g.Key, g => g.Sum(m => m.Net));
+            _includeZero = includeZero;
+            _parents = _byId.Values.Where(a => a.ParentAccountId != null).Select(a => a.ParentAccountId!.Value).ToHashSet();
+            foreach (var a in _byId.Values)
+            {
+                if (_bucketOf(a) is not { } bucket) continue;
+                var seen = new HashSet<Guid>();
+                for (var c = a; c != null && seen.Add(c.Id); c = Parent(c))
+                    (_spans.TryGetValue(c.Id, out var set) ? set : _spans[c.Id] = new HashSet<string>()).Add(bucket);
+            }
+        }
+
+        private Account? Parent(Account a) => a.ParentAccountId is { } p ? _byId.GetValueOrDefault(p) : null;
+
+        /// <summary>الحساب عقدة في القسم: من القسم نفسه وفروعه كلها فيه.</summary>
+        private bool Belongs(Account a, string bucket) => _bucketOf(a) == bucket && _spans.TryGetValue(a.Id, out var s) && s.Count == 1;
+
+        public PositionSectionDto Build(string bucket, int sign)
+        {
+            decimal Own(Dictionary<string, decimal> net, Account a) => net.TryGetValue(a.Code, out var v) ? DocumentPricing.Round(sign * v) : 0m;
+            var members = _byId.Values.Where(a => _bucketOf(a) == bucket
+                    && (Own(_current, a) != 0 || Own(_previous, a) != 0 || (_includeZero && a.IsActive && !_parents.Contains(a.Id))))
+                .ToList();
+
+            // العقد: الحسابات ذات الرصيد وسلسلة آبائها داخل القسم
+            var nodes = new Dictionary<Guid, Account>();
+            foreach (var m in members)
+            {
+                var seen = new HashSet<Guid>();
+                for (var c = m; c != null && seen.Add(c.Id) && (c == m || Belongs(c, bucket)); c = Parent(c))
+                    nodes[c.Id] = c;
+            }
+            Guid? TreeParent(Account a) => Parent(a) is { } p && nodes.ContainsKey(p.Id) ? p.Id : null;
+            var children = nodes.Values.GroupBy(TreeParent).ToDictionary(g => g.Key ?? Guid.Empty,
+                g => g.OrderBy(a => a.Code, StringComparer.Ordinal).ToList());
+
+            var section = new PositionSectionDto { Key = bucket };
+            (decimal Amount, decimal Comparative) Walk(Account a, string? parentCode, int depth)
+            {
+                var node = new PositionNodeDto
+                {
+                    AccountCode = a.Code, NameAr = a.NameAr, NameEn = a.NameEn, ParentCode = parentCode, Depth = depth,
+                    HasChildren = children.ContainsKey(a.Id),
+                };
+                section.Nodes.Add(node);
+                decimal amount = Own(_current, a), comparative = Own(_previous, a);
+                foreach (var child in children.GetValueOrDefault(a.Id) ?? new())
+                {
+                    var (ca, cc) = Walk(child, a.Code, depth + 1);
+                    amount += ca; comparative += cc;
+                }
+                node.Amount = amount;
+                node.Comparative = comparative;
+                node.Difference = amount - comparative;
+                node.ChangePercent = comparative == 0 ? null : Math.Round((amount - comparative) / Math.Abs(comparative) * 100m, 2);
+                return (amount, comparative);
+            }
+            foreach (var root in children.GetValueOrDefault(Guid.Empty) ?? new())
+            {
+                var (amount, comparative) = Walk(root, null, 0);
+                section.Total += amount;
+                section.Comparative += comparative;
+            }
+            return section;
+        }
     }
 
     // ---------------- قائمة التدفقات النقدية ----------------

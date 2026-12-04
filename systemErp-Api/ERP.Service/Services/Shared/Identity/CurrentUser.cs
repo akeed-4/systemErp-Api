@@ -8,6 +8,8 @@ public class CurrentUser : ICurrentUser
 {
     public const string TenantClaim = "tenant_id";
     public const string RoleIdClaim = "role_id";
+    /// <summary>معرّف جلسة الدخول في الـ JWT؛ يُقارن بـ User.ActiveSessionId حين تفعّل المنشأة الدخول من جهاز واحد.</summary>
+    public const string SessionClaim = "sid";
 
     private readonly ClaimsPrincipal? _principal;
 

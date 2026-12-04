@@ -364,6 +364,14 @@
   <data name="EmailAlreadyRegistered" xml:space="preserve"><value>هذا البريد الإلكتروني مسجّل مسبقاً.</value></data>
   <data name="EmailAndPasswordRequired" xml:space="preserve"><value>البريد الإلكتروني أو رقم الجوال وكلمة المرور مطلوبان.</value></data>
   <data name="LoginAmbiguousUseEmail" xml:space="preserve"><value>بيانات الدخول هذه مرتبطة بأكثر من حساب، سجّل الدخول بالبريد الإلكتروني.</value></data>
+  <data name="ProductUnitPriceInvalid" xml:space="preserve"><value>سعر الوحدة «{0}» لا يكون سالباً.</value></data>
+  <data name="ProductBarcodeInvalid" xml:space="preserve"><value>الباركود فارغ أو أطول من 64 حرفاً أو نوعه غير صالح.</value></data>
+  <data name="ProductBarcodeUnitNotLinked" xml:space="preserve"><value>الباركود «{0}» مرتبط بوحدة غير موجودة في وحدات الصنف.</value></data>
+  <data name="ProductBarcodeEan13Invalid" xml:space="preserve"><value>الباركود «{0}» ليس رمز EAN-13 صحيحاً (13 رقماً برقم تحقق صحيح).</value></data>
+  <data name="ProductBarcodeNotFound" xml:space="preserve"><value>لا يوجد صنف بهذا الباركود.</value></data>
+  <data name="InvoiceUnitInactive" xml:space="preserve"><value>الوحدة «{1}» للصنف «{0}» موقوفة ولا تُستخدم في مستند جديد.</value></data>
+  <data name="InvoiceUnitNotForSale" xml:space="preserve"><value>الوحدة «{1}» للصنف «{0}» غير مسموحة للبيع.</value></data>
+  <data name="InvoiceUnitNotForPurchase" xml:space="preserve"><value>الوحدة «{1}» للصنف «{0}» غير مسموحة للشراء.</value></data>
   <data name="EmailInvalid" xml:space="preserve"><value>البريد الإلكتروني غير صالح.</value></data>
   <data name="OwnerEmailFromProfileOnly" xml:space="preserve"><value>بريد مالك المنشأة يُغيَّر من ملفه الشخصي فقط.</value></data>
   <data name="EmployeeCodeInUse" xml:space="preserve"><value>رقم الموظف مستخدم مسبقاً.</value></data>
@@ -541,6 +549,9 @@
   <data name="LinkedTreasuryAccountRequired" xml:space="preserve"><value>حساب الخزينة/البنك المرتبط مطلوب.</value></data>
   <data name="ListSeparator" xml:space="preserve"><value>، </value></data>
   <data name="LoginRequired" xml:space="preserve"><value>يلزم تسجيل الدخول.</value></data>
+  <data name="SessionReplaced" xml:space="preserve"><value>تم تسجيل الدخول إلى حسابك من جهاز آخر، وتم إنهاء جلستك الحالية.</value></data>
+  <data name="SessionPolicyLockedByPlatform" xml:space="preserve"><value>سياسة الدخول من جهاز واحد محددة من إدارة المنصة ولا يمكن تغييرها للمنشأة.</value></data>
+  <data name="SessionPolicySaved" xml:space="preserve"><value>تم حفظ سياسة تسجيل الدخول.</value></data>
   <data name="LoginSucceeded" xml:space="preserve"><value>تم تسجيل الدخول بنجاح</value></data>
   <data name="LoyaltyBalanceNotFound" xml:space="preserve"><value>رصيد الولاء غير موجود</value></data>
   <data name="ManualAdjustmentTypeOnly" xml:space="preserve"><value>التسوية اليدوية: adjustment_in أو adjustment_out فقط.</value></data>
@@ -1521,6 +1532,10 @@
   <data name="AccountingSettingsSaved" xml:space="preserve"><value>تم حفظ إعدادات الحسابات</value></data>
   <data name="InvalidInventoryMethod" xml:space="preserve"><value>طريقة الجرد غير صحيحة؛ القيم المسموحة: مستمر أو دوري.</value></data>
   <data name="InvalidPrintFormat" xml:space="preserve"><value>مقاس الطباعة غير صحيح؛ القيم المسموحة: A4 أو حراري 80 ملم أو حراري 58 ملم.</value></data>
+  <data name="SalesDeliveryManagementDisabled" xml:space="preserve"><value>إدارة تسليم المبيعات معطّلة في إعدادات المنشأة: الفاتورة تصرف المخزون عند ترحيلها، ولا يُنشأ بيان تسليم منها.</value></data>
+  <data name="PurchaseReceiptManagementDisabled" xml:space="preserve"><value>إدارة استلام المشتريات معطّلة في إعدادات المنشأة: الفاتورة تضيف المخزون عند ترحيلها، ولا يُنشأ سند استلام منها.</value></data>
+  <data name="SalesDeliveryPolicyHasPending" xml:space="preserve"><value>لا يمكن تعطيل إدارة تسليم المبيعات: {0} فاتورة غير مسلّمة فيها كمية لم تُسلَّم بعد أو بيان تسليم لم يُؤكَّد توصيله. أكمل تسليمها أو أرجعها أولاً.</value></data>
+  <data name="PurchaseReceiptPolicyHasPending" xml:space="preserve"><value>لا يمكن تعطيل إدارة استلام المشتريات: {0} فاتورة غير مستلمة فيها كمية لم تُستلم بعد. أكمل استلامها أو أرجعها أولاً.</value></data>
   <data name="AccountSettingNotFound" xml:space="preserve"><value>{0}: الحساب {1} غير موجود في دليل الحسابات.</value></data>
   <data name="AccountSettingIsParent" xml:space="preserve"><value>{0}: الحساب {1} حساب رئيسي لا يُرحَّل إليه؛ اختر حساباً فرعياً.</value></data>
   <data name="AccountSettingIsPartyAccount" xml:space="preserve"><value>{0}: الحساب {1} حساب عميل أو مورد ولا يصلح لهذا الإعداد.</value></data>

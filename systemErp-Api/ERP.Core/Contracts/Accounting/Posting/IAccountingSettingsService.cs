@@ -13,6 +13,8 @@ public interface IAccountingSettingsService
     Task<bool> ItemPricesIncludeVatAsync(CancellationToken ct = default);
     /// <summary>مقاس الطباعة الافتراضي للمنشأة (a4 بلا إعداد).</summary>
     Task<string> DefaultPrintFormatAsync(CancellationToken ct = default);
+    /// <summary>سياسة المنشأة: إدارة تسليم المبيعات واستلام المشتريات (يقرؤها كل مستخدم، ويفرضها الخادم).</summary>
+    Task<DeliveryPolicyDto> DeliveryPolicyAsync(CancellationToken ct = default);
     Task<AccountingSettingsDto> SaveAsync(SaveAccountingSettingsDto settings, CancellationToken ct = default);
     /// <summary>ينشئ حسابات العقود الناقصة (أو يربط القائم المناسب) ويربطها بالإعدادات غير المحددة؛ لا يغيّر اختيار المستخدم.</summary>
     Task<ContractAccountsSetupDto> InitializeContractAccountsAsync(CancellationToken ct = default);

@@ -18,6 +18,8 @@ public class Product : BaseEntity
     public string? SalesUnit { get; set; }
     /// <summary>الوحدات البديلة المرتبطة بالصنف ومعامل تحويل كلٍّ منها إلى الأساسية.</summary>
     public virtual List<ProductUnit> Units { get; set; } = new();
+    /// <summary>باركودات إضافية لوحدات الصنف (الباركود الرئيسي للوحدة الأساسية في <see cref="Barcode"/>).</summary>
+    public virtual List<ProductUnitBarcode> Barcodes { get; set; } = new();
     public decimal CurrentStock { get; set; }
     public decimal AverageCost { get; set; }
     public decimal LastPurchaseCost { get; set; }

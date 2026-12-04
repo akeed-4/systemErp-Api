@@ -45,3 +45,15 @@ ERP.Api → ERP.Core (contracts/DTOs/models) → ERP.Service → ErpDbContext
 - السند المركب لا يتحول إلى بسيط (`VoucherCompoundTypeLocked`)، ولا إيداع مركب. البنود بلا فاتورة على حساب طرف تظهر دفعة مقدمة في أعمار الديون.
 - صلاحيات الشاشات المستقلة: `receipt-vouchers`، `payment-vouchers`، `compound-receipt-vouchers`، `compound-payment-vouchers` (ترث `vouchers`)، و`journal-entries` (ترث `accounts`)؛ `VouchersController` يفرض صلاحية النوع على الإنشاء والتعديل والحذف.
 - الاختبارات: `tests/ERP.Tests/Accounting/CompoundVoucherTests.cs`.
+
+## سياسة تسليم المبيعات واستلام المشتريات
+
+- `AccountingSettings.SalesDeliveryManagementEnabled` / `PurchaseReceiptManagementEnabled` لكل منشأة؛ القراءة لكل مستخدم `GET accounting-settings/delivery-options`.
+- الفرض في `DeliveryPolicy` (Contracts): `TradeInvoiceEngine.ApplyDeliveryPolicyAsync` يرفض «غير مسلّمة/غير مستلمة» الجديدة (المحفوظة بها تبقى) ولا يؤجّل التسليم بالتوصيل والسياسة معطّلة؛ و`DeliveryNoteService` يرفض إنشاء/تعديل/حذف البيان أو السند من فاتورة.
+- التعطيل يُرفض ما بقيت فواتير بكمية متبقية أو بيانات من فواتير لم يُؤكَّد توصيلها (`DeliveryPolicy.PendingCountAsync`). لا يمس القيود ولا حركات المخزون؛ دورة الاتفاقيات والبيانات المستقلة خارجها.
+- صلاحية إنشاء بيان التسليم من فاتورة: `sales-invoice-delivery-notes` (ترث `sales`)؛ سند الاستلام من فاتورة بـ `purchase-receipt-tracking`.
+
+## الجلسة الواحدة وعناوين البيئة
+
+- الـ JWT يحمل `sid`، وكل دخول (`AuthService`: الدخول، تسجيل المنشأة، قبول الدعوة) يكتب `User.ActiveSessionId` في تحديث واحد ذري. `SessionValidationMiddleware` (بعد `TenantMiddleware`) يرفض بـ 401 و`Errors=["SESSION_REPLACED"]` الرمز غير المطابق حين تكون السياسة مفعّلة؛ السياسة الفعلية من `ISessionPolicyService` (اختيار المنشأة `Tenant.SingleSessionPerUser` ضمن `PlatformSetting Security.*`) محفوظة في الذاكرة دقيقة وتُسقط عند تغييرها. `POST auth/logout` ينهي جلسة الجهاز إن كانت النشطة. لا Refresh Tokens.
+- `PublicApiUrl` (Webhook الدفع وواتساب) و`FrontendUrl` (نتيجة الدفع وبوابة الموظف) وCORS لكل بيئة: الإنتاج في `appsettings.json` والمحلي في `appsettings.Development.json`.

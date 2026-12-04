@@ -160,6 +160,10 @@ public static class PermissionCatalog
             Crud(A.Approve, A.Post, A.Cancel, A.Discount),
             new[] { "sales", "pos", "agreements", "sales/agreements", "purchases/agreements", "orders", "delivery-notes", "sales/delivery-notes", "contracts/delivery-notes" },
             Legacy: CancelFromEdit),
+        // بيان التسليم من فاتورة بيع «غير مسلّمة» (سياسة إدارة التسليم): إنشاؤه منفصل عن الفواتير، يرث «المبيعات» حتى تُحفظ له صلاحية.
+        // اعتماد التسليم في «متابعة التوصيل» (استلام)، واستلام المشتريات في «متابعة التوريد والاستلام» (مستقلة أصلاً)
+        new(SalesInvoiceDeliveryNotesScreenId, "sales", "بيانات التسليم من فواتير المبيعات", "Delivery Notes from Sales Invoices",
+            new[] { A.View, A.Create, A.Edit, A.Delete }, Array.Empty<string>(), InheritsFrom: "sales"),
         // متابعة التوصيل وتقاريرها: صلاحيات مستقلة لكل إجراء (لا ترث المبيعات)
         new(DeliveryTrackingScreenId, "sales", "متابعة التوصيل", "Delivery Tracking",
             new[] { A.View, A.Review, A.Send, A.Receive, A.Cancel, A.Print, A.Export }, new[] { "delivery-tracking", "sales/delivery-tracking" }),
@@ -422,6 +426,7 @@ public static class PermissionCatalog
     public const string RentalHandoversScreenId = "rental-handovers";
     /// <summary>متابعة توصيل بيانات التسليم: عرض، خروج للتوصيل (إرسال)، تأكيد الاستلام (استلام)، إلغاء البيان. مستقلة عن المبيعات.</summary>
     public const string DeliveryTrackingScreenId = "delivery-tracking";
+    public const string SalesInvoiceDeliveryNotesScreenId = "sales-invoice-delivery-notes";
     /// <summary>تقارير التوصيل (قراءة وطباعة وتصدير).</summary>
     public const string DeliveryReportsScreenId = "delivery-reports";
     /// <summary>متابعة توريد المشتريات: عرض، فتح متابعة/سند من فاتورة مشتريات (إضافة)، الموعد والملاحظات (تعديل)، رفض، إلغاء.</summary>

@@ -113,11 +113,18 @@ public class PlatformSettingsDto
     public bool IsCustomized { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
+    /// <summary>الدخول من جهاز واحد لكل مستخدم: السياسة الافتراضية للمنشآت التي لم تختر.</summary>
+    public bool SingleSessionDefault { get; set; }
+    /// <summary>هل يحق للمنشأة تفعيل السياسة أو تعطيلها لنفسها (false = الافتراضية ملزمة للجميع).</summary>
+    public bool SingleSessionTenantOverride { get; set; } = true;
 }
 
 public class UpdatePlatformSettingsDto
 {
     public TenantDatabaseMode DefaultDatabaseMode { get; set; } = TenantDatabaseMode.Shared;
+    /// <summary>فارغ = بلا تغيير.</summary>
+    public bool? SingleSessionDefault { get; set; }
+    public bool? SingleSessionTenantOverride { get; set; }
 }
 
 /// <summary>حساب Paymob الخاص بالمنصة لدفع الاشتراكات: المحفوظ من اللوحة، وإلا من إعدادات الخادم. الأسرار لا تُعاد أبداً.</summary>

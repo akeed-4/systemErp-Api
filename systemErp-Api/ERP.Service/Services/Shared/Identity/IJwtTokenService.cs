@@ -16,5 +16,6 @@ namespace ERP.Service.Services.Shared;
 
 public interface IJwtTokenService
 {
-    (string Token, DateTime ExpiresAtUtc) Create(User user);
+    /// <summary>يصدر رمز الدخول؛ <paramref name="sessionId"/> معرّف الجلسة (sid) الذي يتحقق منه الخادم مع كل طلب عند تفعيل الجلسة الواحدة.</summary>
+    (string Token, DateTime ExpiresAtUtc) Create(User user, Guid sessionId);
 }

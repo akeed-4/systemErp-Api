@@ -154,6 +154,10 @@ public class SaveAccountingSettingsDto
     public bool? ItemPricesIncludeVat { get; set; }
     /// <summary>مقاس الطباعة الافتراضي (a4 / thermal / thermal58)؛ فارغ = بلا تغيير.</summary>
     public string? DefaultPrintFormat { get; set; }
+    /// <summary>إدارة تسليم المبيعات؛ فارغ = بلا تغيير. التعطيل يُرفض إن بقيت فواتير غير مسلّمة بكمية متبقية.</summary>
+    public bool? SalesDeliveryManagementEnabled { get; set; }
+    /// <summary>إدارة استلام المشتريات؛ فارغ = بلا تغيير. التعطيل يُرفض إن بقيت فواتير غير مستلمة بكمية متبقية.</summary>
+    public bool? PurchaseReceiptManagementEnabled { get; set; }
 }
 
 public class AccountingSettingsDto : SaveAccountingSettingsDto
@@ -163,4 +167,11 @@ public class AccountingSettingsDto : SaveAccountingSettingsDto
     public Dictionary<string, string?> EffectiveAccounts { get; set; } = new();
     /// <summary>تقرير تهيئة حسابات الجرد الدوري إن شُغّلت تلقائياً مع الحفظ (اختيار الدوري وحساباته ناقصة)؛ وإلا فارغ.</summary>
     public ContractAccountsSetupDto? PeriodicAccountsSetup { get; set; }
+}
+
+/// <summary>سياسة تسليم المبيعات واستلام المشتريات للمنشأة.</summary>
+public class DeliveryPolicyDto
+{
+    public bool SalesDeliveryEnabled { get; set; }
+    public bool PurchaseReceiptEnabled { get; set; }
 }

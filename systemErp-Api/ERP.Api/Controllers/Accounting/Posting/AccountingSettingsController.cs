@@ -35,6 +35,10 @@ public class AccountingSettingsController : ErpControllerBase
     public async Task<IActionResult> PrintOptions(CancellationToken ct)
         => Success(new { defaultPrintFormat = await _settings.DefaultPrintFormatAsync(ct) });
 
+    /// <summary>سياسة تسليم المبيعات واستلام المشتريات لكل مستخدم (بلا صلاحية الشاشة): تُظهر/تُخفي حالة التسليم والبيانات من الفاتورة ومتابعتها.</summary>
+    [HttpGet("delivery-options"), AuthenticatedOnly]
+    public async Task<IActionResult> DeliveryOptions(CancellationToken ct) => Success(await _settings.DeliveryPolicyAsync(ct));
+
     [HttpPut]
     public async Task<IActionResult> Save([FromBody] SaveAccountingSettingsDto dto, CancellationToken ct)
         => Success(await _settings.SaveAsync(dto, ct), Messages.AccountingSettingsSaved);

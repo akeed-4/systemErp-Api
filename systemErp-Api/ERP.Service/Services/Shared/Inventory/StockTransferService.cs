@@ -49,13 +49,17 @@ public class StockTransferService : IStockTransferService
                 Date = r.Date ?? SaudiTime.Today, Notes = r.Notes,
                 FromWarehouseId = from.Id, FromWarehouseName = from.NameAr, ToWarehouseId = to.Id, ToWarehouseName = to.NameAr,
             };
-            // سطر واحد لكل صنف وتشغيلة: تكرارهما يُجمع (التشغيلة الفارغة = الأقرب انتهاءً)
-            foreach (var line in r.Items.GroupBy(i => (i.ItemId, i.ItemBatchId)))
+            // وحدة كل سطر ومعاملها من وحدات الصنف (الفارغة = الأساسية)؛ المخزون يتحرك بالكمية × المعامل
+            var units = await ProductLineUnits.ResolveAsync(_db, r.Items.Select(i => (i.ItemId, i.Unit)).ToList(), token, use: LineUnitUse.Stock);
+            var lines = r.Items.Select((i, n) => (Item: i, Unit: units[n].Unit ?? products.GetValueOrDefault(i.ItemId)?.Unit, Factor: units[n].Factor)).ToList();
+            // سطر واحد لكل صنف وتشغيلة ووحدة: تكرارها يُجمع (التشغيلة الفارغة = الأقرب انتهاءً)
+            foreach (var line in lines.GroupBy(l => (l.Item.ItemId, l.Item.ItemBatchId, l.Unit, l.Factor)))
             {
                 var product = products.GetValueOrDefault(line.Key.ItemId) ?? throw new NotFoundException(Messages.ProductNotFound);
                 transfer.Items.Add(new StockTransferItem
                 {
-                    ItemId = product.Id, Sku = product.Sku, ItemName = product.NameAr, Unit = product.Unit, Quantity = line.Sum(i => i.Quantity),
+                    ItemId = product.Id, Sku = product.Sku, ItemName = product.NameAr, Unit = line.Key.Unit ?? product.Unit,
+                    UnitFactor = line.Key.Factor > 0 ? line.Key.Factor : 1m, Quantity = line.Sum(l => l.Item.Quantity),
                     ItemBatchId = product.TracksLots ? line.Key.ItemBatchId : null,
                 });
             }
@@ -66,7 +70,7 @@ public class StockTransferService : IStockTransferService
             {
                 var moved = await _inventory.TransferAsync(new TransferStockDto
                 {
-                    ItemId = item.ItemId, FromWarehouseId = from.Id, ToWarehouseId = to.Id, Quantity = item.Quantity, Date = transfer.Date,
+                    ItemId = item.ItemId, FromWarehouseId = from.Id, ToWarehouseId = to.Id, Quantity = BaseQuantity(item), Date = transfer.Date,
                     ReferenceNumber = transfer.TransferNumber, SourceId = transfer.Id, Notes = $"تحويل من {from.NameAr} إلى {to.NameAr}",
                     ItemBatchId = item.ItemBatchId, SourceLineId = item.Id,
                 }, token);
@@ -100,7 +104,7 @@ public class StockTransferService : IStockTransferService
 
         var ids = transfer.Items.Select(i => i.ItemId).ToList();
         var costs = await _db.Set<Product>().AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.AverageCost, ct);
-        var value = DocumentPricing.Round(transfer.Items.Sum(i => i.Quantity * costs[i.ItemId]));
+        var value = DocumentPricing.Round(transfer.Items.Sum(i => BaseQuantity(i) * costs[i.ItemId]));
         if (value == 0) return;
         await DefaultAccounts.EnsureAsync(_db, ct, source.Code, target.Code);
         var description = $"تحويل مخزون {transfer.TransferNumber}: {from.NameAr} ← {to.NameAr}";
@@ -134,13 +138,16 @@ public class StockTransferService : IStockTransferService
         };
     }
 
+    /// <summary>كمية السطر بالوحدة الأساسية (السطور القديمة بمعامل 1).</summary>
+    private static decimal BaseQuantity(StockTransferItem i) => Math.Round(i.Quantity * (i.UnitFactor > 0 ? i.UnitFactor : 1m), 4);
+
     private static StockTransferDto Map(StockTransfer t) => new()
     {
         Id = t.Id, CreatedAt = t.CreatedAt, TransferNumber = t.TransferNumber, Date = t.Date, Notes = t.Notes,
         FromWarehouseId = t.FromWarehouseId, FromWarehouseName = t.FromWarehouseName, ToWarehouseId = t.ToWarehouseId, ToWarehouseName = t.ToWarehouseName,
         Items = t.Items.OrderBy(i => i.Sku).Select(i => new StockTransferItemDto
         {
-            ItemId = i.ItemId, Sku = i.Sku, ItemName = i.ItemName, Unit = i.Unit, Quantity = i.Quantity,
+            ItemId = i.ItemId, Sku = i.Sku, ItemName = i.ItemName, Unit = i.Unit, UnitFactor = i.UnitFactor, Quantity = i.Quantity,
             ItemBatchId = i.ItemBatchId, BatchNumber = i.BatchNumber, ExpiryDate = i.ExpiryDate,
         }).ToList(),
     };

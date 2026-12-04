@@ -52,6 +52,7 @@ public class DeliveryNoteService : IDeliveryNoteService
             case DeliveryNoteSources.SalesInvoice:
             {
                 await AuthorizeAsync("sales_delivery", ScreenAction.Create, null, ct);
+                await RequireSalesInvoiceDeliveryAsync(ScreenAction.Create, ct);
                 var notes = _db.Set<DeliveryNote>().AsNoTracking();
                 var noteLines = _db.Set<DeliveryNoteInvoiceLine>().AsNoTracking();
                 var rows = _db.Set<SalesInvoice>().AsNoTracking()
@@ -72,6 +73,7 @@ public class DeliveryNoteService : IDeliveryNoteService
             case DeliveryNoteSources.PurchaseInvoice:
             {
                 await AuthorizeAsync("purchase_delivery", ScreenAction.Create, null, ct);
+                await DeliveryPolicy.EnsureEnabledAsync(_db, purchase: true, ct);
                 var notes = _db.Set<DeliveryNote>().AsNoTracking();
                 var rows = _db.Set<PurchaseInvoice>().AsNoTracking()
                     .Where(i => i.Kind == InvoiceKind.Purchase && i.Status == "posted" && !i.IsReturn && i.OriginalInvoiceId == null
@@ -158,6 +160,14 @@ public class DeliveryNoteService : IDeliveryNoteService
         if (!await _permissions.HasPermissionAsync(screen, action, ct)) throw new ForbiddenException();
         if (screen == "purchases" && contractId is Guid id)
             await _permissions.AuthorizeRecordAsync(PermissionCatalog.CommercialContractsScreenId, ScreenAction.View, ScopedRecordTypes.CommercialContractKey, id, ct: ct);
+    }
+
+    /// <summary>بيان التسليم من فاتورة بيع: سياسة إدارة التسليم مفعّلة، وصلاحية «بيانات التسليم من فواتير المبيعات» (ترث المبيعات).</summary>
+    private async Task RequireSalesInvoiceDeliveryAsync(ScreenAction action, CancellationToken ct)
+    {
+        await DeliveryPolicy.EnsureEnabledAsync(_db, purchase: false, ct);
+        if (ApprovalExecutionScope.Active) return;
+        if (!await _permissions.HasPermissionAsync(PermissionCatalog.SalesInvoiceDeliveryNotesScreenId, action, ct)) throw new ForbiddenException();
     }
 
     /// <summary>أنواع السندات التي يراها المستخدم (المبيعات و/أو المشتريات).</summary>
@@ -311,7 +321,8 @@ public class DeliveryNoteService : IDeliveryNoteService
             note.InvoiceId = null; note.InvoiceNumber = null;
             foreach (var i in note.Items) i.ReturnedQty = 0;
             // وحدة السطر من وحدات صنفه (تنتقل إلى الفاتورة ويحدد محركها معاملها)
-            await ProductLineUnits.NormalizeAsync(_db, note.Items.ToList(), i => i.ItemId, i => i.Unit, (i, u) => i.Unit = u, token);
+            await ProductLineUnits.NormalizeAsync(_db, note.Items.ToList(), i => i.ItemId, i => i.Unit, (i, u) => i.Unit = u, token, (i, f) => i.UnitFactor = f);
+            await ApplySourceFactorsAsync(note, token);
             await DeliveryLocationSnapshot.ApplyAsync(_db, note, token);
             Price(note);
             _db.Add(note);
@@ -385,7 +396,8 @@ public class DeliveryNoteService : IDeliveryNoteService
                 && await _db.Set<CommercialContract>().AsNoTracking().Where(c => c.Id == boqCheckId).Select(c => c.ContractType).FirstOrDefaultAsync(token) is { } boqType
                 && await CommercialContractService.IsBoqContractAsync(_db, boqType, token);
             DeliverySources.ApplyReceiptQuantities(note, allowRejection: note.Type == "purchase_delivery" && !boqReceipt);
-            await ProductLineUnits.NormalizeAsync(_db, note.Items.ToList(), i => i.ItemId, i => i.Unit, (i, u) => i.Unit = u, token);
+            await ProductLineUnits.NormalizeAsync(_db, note.Items.ToList(), i => i.ItemId, i => i.Unit, (i, u) => i.Unit = u, token, (i, f) => i.UnitFactor = f);
+            await ApplySourceFactorsAsync(note, token);
             await DeliveryLocationSnapshot.ApplyAsync(_db, note, token);
             Price(note);
             if (tracked) DeliverySources.AddEvent(_db, note, _user, "updated", note.DeliveryStatus, note.DeliveryStatus);
@@ -405,6 +417,7 @@ public class DeliveryNoteService : IDeliveryNoteService
         if (r.Type != "purchase_delivery") throw new ValidationFailedException(Messages.DeliveryNoteTypeInvalid);
         if (r.Items.Count == 0) throw new ValidationFailedException(Messages.AtLeastOneLineRequired);
         await AuthorizeAsync(r.Type, ScreenAction.Create, null, token);
+        await DeliveryPolicy.EnsureEnabledAsync(_db, purchase: true, token);
         await RequireReceiptTrackingAsync(ScreenAction.Create, token);
         var note = Mapper.Map<DeliveryNote>(r);
         note.SourceType = DeliveryNoteSources.PurchaseInvoice;
@@ -432,6 +445,7 @@ public class DeliveryNoteService : IDeliveryNoteService
 
     private async Task<DeliveryNoteDto> UpdateFromPurchaseInvoiceAsync(DeliveryNote note, UpdateDeliveryNoteDto r, CancellationToken token)
     {
+        await DeliveryPolicy.EnsureEnabledAsync(_db, purchase: true, token);
         await RequireReceiptTrackingAsync(ScreenAction.Edit, token);
         if (r.Items.Count == 0) throw new ValidationFailedException(Messages.AtLeastOneLineRequired);
         // «غير مستلمة»: يُعكس ما دخل بالأسطر الحالية قبل تعديلها، ثم يُدخل المطلوب الجديد بعد الحفظ
@@ -466,6 +480,7 @@ public class DeliveryNoteService : IDeliveryNoteService
         if (r.Type != "sales_delivery") throw new ValidationFailedException(Messages.DeliveryNoteTypeInvalid);
         if (r.Items.Count == 0) throw new ValidationFailedException(Messages.AtLeastOneLineRequired);
         await AuthorizeAsync(r.Type, ScreenAction.Create, null, token);
+        await RequireSalesInvoiceDeliveryAsync(ScreenAction.Create, token);
         var note = Mapper.Map<DeliveryNote>(r);
         note.CustodyIssueId = null;
         note.SourceType = DeliveryNoteSources.SalesInvoice;
@@ -494,6 +509,7 @@ public class DeliveryNoteService : IDeliveryNoteService
 
     private async Task<DeliveryNoteDto> UpdateFromSalesInvoiceAsync(DeliveryNote note, UpdateDeliveryNoteDto r, CancellationToken token)
     {
+        await RequireSalesInvoiceDeliveryAsync(ScreenAction.Edit, token);
         if (r.Items.Count == 0) throw new ValidationFailedException(Messages.AtLeastOneLineRequired);
         // الفاتورة «غير المسلّمة»: يُعاد ما خرج بالأسطر الحالية قبل تعديلها، ثم يُصرف المطلوب الجديد بعد الحفظ (بلا خصم مكرر)
         await DeferredDeliveryStock.SyncAsync(_db, _inventory, _posting, note, removing: true, token);
@@ -546,6 +562,9 @@ public class DeliveryNoteService : IDeliveryNoteService
                 ?? throw new NotFoundException(Messages.DeliveryNoteNotFound);
             await AuthorizeAsync(note.Type, ScreenAction.Delete, note.ContractId, token);
             if (note.InvoiceId != null) throw new ConflictException(Messages.CannotDeleteBilledNote);
+            // بيان/سند من فاتورة: حذفه يعيد كمية معلقة، فلا يُحذف والسياسة معطّلة (لا متابعة لها)
+            if (note.SourceType == DeliveryNoteSources.SalesInvoice) await RequireSalesInvoiceDeliveryAsync(ScreenAction.Delete, token);
+            else if (note.SourceType == DeliveryNoteSources.PurchaseInvoice) await DeliveryPolicy.EnsureEnabledAsync(_db, purchase: true, token);
             // البيان المتتبَّع (له سجل أحداث) لا يُحذف نهائياً: يُلغى بسبب
             if (DeliveryTrackingStatuses.IsTracked(note.DeliveryStatus) || await _db.Set<DeliveryNoteEvent>().AnyAsync(e => e.DeliveryNoteId == id, token)
                 || await _db.Set<DeliveryNoteInvoiceLine>().AnyAsync(l => l.DeliveryNoteId == id, token))
@@ -875,6 +894,21 @@ public class DeliveryNoteService : IDeliveryNoteService
         }, ct);
 
     /// <summary>بيان مستقل على طرف مسجَّل (عميل للتسليم، مورد للاستلام): الاسم والرقم الضريبي (والجوال إن لم يُكتب) من بطاقته.</summary>
+    /// <summary>سطر منسوخ من فاتورة: وحدته ومعامله لقطة سطر الفاتورة نفسه (لا وحدات الصنف الحالية).</summary>
+    private async Task ApplySourceFactorsAsync(DeliveryNote note, CancellationToken ct)
+    {
+        var ids = note.Items.Where(i => i.SourceLineId.HasValue).Select(i => i.SourceLineId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return;
+        var source = await _db.Set<InvoiceItemBase>().AsNoTracking().Where(l => ids.Contains(l.Id))
+            .Select(l => new { l.Id, l.Unit, l.UnitFactor }).ToDictionaryAsync(l => l.Id, ct);
+        foreach (var item in note.Items)
+            if (item.SourceLineId is Guid id && source.TryGetValue(id, out var line))
+            {
+                item.Unit = line.Unit;
+                item.UnitFactor = line.UnitFactor > 0 ? line.UnitFactor : 1m;
+            }
+    }
+
     private async Task ApplyStandalonePartyAsync(DeliveryNote note, bool required, CancellationToken ct)
     {
         if (note.PartyId is not Guid partyId)

@@ -33,6 +33,16 @@ public class ProductsController : CrudController<ProductDto, CreateProductDto, U
     public async Task<IActionResult> AddUnit(Guid id, [FromBody] ProductUnitDto unit, CancellationToken ct)
         => Success(await _products.AddUnitAsync(id, unit, ct), Messages.UpdatedSuccessfully);
 
+    /// <summary>قراءة باركود: الصنف ووحدة الباركود ومعاملها وسعر بيعها (الصلاحية نفسها لقراءة الأصناف).</summary>
+    [HttpGet("by-barcode")]
+    public async Task<IActionResult> ByBarcode([FromQuery] string code, CancellationToken ct)
+        => await _products.FindByBarcodeAsync(code, ct) is { } match ? Success(match) : throw new NotFoundException(Messages.ProductBarcodeNotFound);
+
+    /// <summary>باركود EAN-13 داخلي جديد غير مستخدم (لصنف جديد أو وحدة).</summary>
+    [HttpPost("barcodes/generate"), RequireScreen("master-data", ScreenAction.Create)]
+    public async Task<IActionResult> GenerateBarcode(CancellationToken ct)
+        => Success(new { barcode = await _products.GenerateBarcodeAsync(ct) });
+
     /// <summary>هل دخل الصنف حركة أو مستنداً (يقفل تكلفته المعيارية في الواجهة لمن لا يملك صلاحية إعادة التقييم).</summary>
     [HttpGet("{id:guid}/usage")]
     public async Task<IActionResult> Usage(Guid id, CancellationToken ct)

@@ -2696,7 +2696,32 @@ public class ErpDbContext : DbContext
         {
             e.Property(u => u.UnitCode).HasMaxLength(50).IsRequired();
             e.Property(u => u.Factor).HasPrecision(18, 6);
+            e.Property(u => u.SellingPrice).HasPrecision(18, 4);
+            e.Property(u => u.PurchasePrice).HasPrecision(18, 4);
+            e.Property(u => u.AllowSale).HasDefaultValue(true);
+            e.Property(u => u.AllowPurchase).HasDefaultValue(true);
+            e.Property(u => u.IsActive).HasDefaultValue(true);
+            e.Property(u => u.Notes).HasMaxLength(500);
             e.HasOne(u => u.Product).WithMany(p => p.Units).HasForeignKey(u => u.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // لقطة معامل الوحدة في أسطر المستندات الأخرى (القائمة = 1: الوحدة الأساسية)، ووحدة العدّ في الجرد
+        foreach (var t in new[] { typeof(QuotationItem), typeof(CommercialOrderItem), typeof(DeliveryNoteItem), typeof(StockTransferItem) })
+            modelBuilder.Entity(t).Property<decimal>("UnitFactor").HasPrecision(18, 6).HasDefaultValue(1m);
+        modelBuilder.Entity<InventoryCountLine>(e =>
+        {
+            e.Property(l => l.CountUnit).HasMaxLength(50);
+            e.Property(l => l.CountUnitQuantity).HasPrecision(18, 4);
+            e.Property(l => l.CountUnitFactor).HasPrecision(18, 6).HasDefaultValue(1m);
+        });
+        // باركودات وحدات الصنف: فريدة في المنشأة (والتفرد مع Product.Barcode تفرضه خدمة الأصناف)، وتُحذف بحذف الصنف
+        modelBuilder.Entity<ProductUnitBarcode>(e =>
+        {
+            e.Property(b => b.UnitCode).HasMaxLength(50).IsRequired();
+            e.Property(b => b.Barcode).HasMaxLength(64).IsRequired();
+            e.Property(b => b.BarcodeType).HasMaxLength(16).IsRequired();
+            e.HasOne(b => b.Product).WithMany(p => p.Barcodes).HasForeignKey(b => b.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(b => new { b.TenantId, b.Barcode }).IsUnique();
+            e.HasIndex(b => b.ProductId);
         });
         // مكونات الصنف تُقرأ بمالكها، ويُفحص بها استخدام الصنف مكوّناً
         modelBuilder.Entity<ProductComponent>(e =>

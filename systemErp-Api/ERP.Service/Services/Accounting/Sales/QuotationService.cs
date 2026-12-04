@@ -28,7 +28,7 @@ public class QuotationService : CrudService<Quotation, QuotationDto, CreateQuota
     protected override async Task ValidateAsync(CreateQuotationDto d, Quotation? existing, CancellationToken ct)
     {
         // وحدة السطر من وحدات صنفه (تنتقل كما هي إلى الفاتورة أو الأمر عند التحويل)
-        await ProductLineUnits.NormalizeAsync(Db, d.Items, i => i.ItemId, i => i.Unit, (i, u) => i.Unit = u, ct);
+        await ProductLineUnits.NormalizeAsync(Db, d.Items, i => i.ItemId, i => i.Unit, (i, u) => i.Unit = u, ct, (i, f) => i.UnitFactor = f);
         var errors = new List<string>();
         TradeHelper.RequireParty(d.PartyName, errors);
         if (d.Type is not ("sales_quotation" or "purchase_quotation")) errors.Add(Messages.QuotationTypeValues);

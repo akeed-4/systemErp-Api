@@ -14,6 +14,8 @@ public partial class CreateProductDto
     public string? SalesUnit { get; set; }
     /// <summary>الوحدات البديلة المرتبطة بالصنف. إن أُرسلت تُستبدل بها كاملة؛ الغائبة (null) تُبقيها كما هي.</summary>
     public List<ProductUnitDto>? Units { get; set; }
+    /// <summary>باركودات إضافية لوحدات الصنف. إن أُرسلت تُستبدل بها كاملة؛ الغائبة (null) تُبقيها كما هي.</summary>
+    public List<ProductUnitBarcodeDto>? Barcodes { get; set; }
     public decimal CurrentStock { get; set; }
     public decimal AverageCost { get; set; }
     public decimal LastPurchaseCost { get; set; }

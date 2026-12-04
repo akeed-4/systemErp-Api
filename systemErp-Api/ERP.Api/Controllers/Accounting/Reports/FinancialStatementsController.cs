@@ -24,8 +24,9 @@ public class FinancialStatementsController : ErpControllerBase
         => Success(await _statements.GetCostCenterPerformanceAsync(from, to, costCenterId, module, ct));
 
     [HttpGet("FinancialPosition")]
-    public async Task<IActionResult> FinancialPosition([FromQuery] DateTime? asOf, [FromQuery] DateTime? compareAsOf, [FromQuery] string? module, CancellationToken ct)
-        => Success(await _statements.GetFinancialPositionAsync(asOf, compareAsOf, module, ct));
+    public async Task<IActionResult> FinancialPosition([FromQuery] DateTime? asOf, [FromQuery] DateTime? compareAsOf, [FromQuery] string? module,
+        [FromQuery] bool includeZero, CancellationToken ct)
+        => Success(await _statements.GetFinancialPositionAsync(asOf, compareAsOf, module, includeZero, ct));
 
     [HttpGet("CashFlow")]
     public async Task<IActionResult> CashFlow([FromQuery] DateTime from, [FromQuery] DateTime to,

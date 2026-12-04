@@ -52,6 +52,55 @@ public class FinancialPositionDto
     public bool IsBalanced { get; set; }
     /// <summary>تنبيهات تمس صحة القائمة (مثل قيود جرد دوري قديمة لم تُعالج فأظهرت المخزون أقل من حقيقته).</summary>
     public List<string> Warnings { get; set; } = new();
+
+    /// <summary>الالتزامات المتداولة وغير المتداولة (بالتصنيف المستقل للحساب)؛ مجموعهما = <see cref="Liabilities"/>.</summary>
+    public StatementSectionDto CurrentLiabilities { get; set; } = new();
+    public StatementSectionDto NonCurrentLiabilities { get; set; } = new();
+    /// <summary>بداية السنة المالية التي يقع فيها تاريخ القائمة وتاريخ المقارنة (حسب إعداد المنشأة).</summary>
+    public DateTime FiscalYearStart { get; set; }
+    public DateTime? CompareFiscalYearStart { get; set; }
+    /// <summary>
+    /// تقسيم <see cref="UnclosedProfit"/>: صافي ربح السنة المالية الحالية حتى التاريخ (صفر بعد قيد إقفالها)،
+    /// وأرباح سنوات سابقة لم تُقفل بعد في الأرباح المبقاة. مجموعهما = UnclosedProfit، فلا تُضاف النتيجة مرتين.
+    /// </summary>
+    public StatementSectionDto CurrentYearProfit { get; set; } = new();
+    public StatementSectionDto PriorYearsUnclosedProfit { get; set; } = new();
+    /// <summary>المؤشرات من بيانات القائمة نفسها: إجمالي الالتزامات، حقوق الملكية شاملة النتيجة غير المقفلة، رأس المال العامل.</summary>
+    public StatementSectionDto TotalLiabilities { get; set; } = new();
+    public StatementSectionDto TotalEquity { get; set; } = new();
+    public StatementSectionDto WorkingCapital { get; set; } = new();
+    /// <summary>القائمة الهرمية: لكل قسم (ca, nca, cl, ncl, eq) شجرة حساباته مسطّحة بترتيب العرض.</summary>
+    public List<PositionSectionDto> Sections { get; set; } = new();
+}
+
+/// <summary>قسم من الميزانية بشجرة حساباته (مرتبة: الأب قبل أبنائه) ومجموعه.</summary>
+public class PositionSectionDto
+{
+    /// <summary>ca = أصول متداولة، nca = غير متداولة، cl = التزامات متداولة، ncl = غير متداولة، eq = حقوق الملكية.</summary>
+    public string Key { get; set; } = string.Empty;
+    public List<PositionNodeDto> Nodes { get; set; } = new();
+    public decimal Total { get; set; }
+    public decimal Comparative { get; set; }
+}
+
+/// <summary>
+/// حساب في شجرة الميزانية: رصيده بطبيعة القسم (الحساب المقابل كمجمع الإهلاك سالب)، والتجميعي = رصيده المباشر + فروعه.
+/// الحساب الأب الذي تمتد فروعه على أكثر من قسم (مثل «الأصول») لا يظهر، وفروعه جذور أقسامها.
+/// </summary>
+public class PositionNodeDto
+{
+    public string AccountCode { get; set; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    /// <summary>الأب داخل شجرة القسم (فارغ = جذر).</summary>
+    public string? ParentCode { get; set; }
+    public int Depth { get; set; }
+    public bool HasChildren { get; set; }
+    public decimal Amount { get; set; }
+    public decimal Comparative { get; set; }
+    public decimal Difference { get; set; }
+    /// <summary>نسبة التغيّر عن المقارنة؛ فارغة إن كان رصيد المقارنة صفراً.</summary>
+    public decimal? ChangePercent { get; set; }
 }
 
 /// <summary>

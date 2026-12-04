@@ -24,6 +24,8 @@ public class StockTransferItem : BaseEntity
     public string Sku { get; set; } = string.Empty;
     public string ItemName { get; set; } = string.Empty;
     public string? Unit { get; set; }
+    /// <summary>معامل الوحدة إلى الأساسية (لقطة وقت الحفظ يحددها الخادم من وحدات الصنف؛ 1 = الأساسية).</summary>
+    public decimal UnitFactor { get; set; } = 1m;
     public decimal Quantity { get; set; }
     /// <summary>تشغيلة السطر (للصنف المتتبَّع): المختارة، أو ملخص ما خُصِّص تلقائياً بالأقرب انتهاءً.</summary>
     public Guid? ItemBatchId { get; set; }

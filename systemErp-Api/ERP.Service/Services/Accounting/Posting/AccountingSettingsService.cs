@@ -72,6 +72,8 @@ public class AccountingSettingsService : IAccountingSettingsService
     public async Task<string> DefaultPrintFormatAsync(CancellationToken ct = default)
         => await _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.DefaultPrintFormat).FirstOrDefaultAsync(ct) ?? PrintFormats.A4;
 
+    public Task<DeliveryPolicyDto> DeliveryPolicyAsync(CancellationToken ct = default) => DeliveryPolicy.GetAsync(_db, ct);
+
     public Task<AccountingSettingsDto> SaveAsync(SaveAccountingSettingsDto d, CancellationToken ct = default)
         => _tx.RunAsync(async token =>
         {
@@ -98,6 +100,21 @@ public class AccountingSettingsService : IAccountingSettingsService
                 var format = printFormat.Trim().ToLowerInvariant();
                 if (!PrintFormats.All.Contains(format)) throw new ValidationFailedException(Messages.InvalidPrintFormat);
                 settings.DefaultPrintFormat = format;
+            }
+            // سياسة التسليم والاستلام: لا تُعطَّل وفيها كمية معلقة؛ المستندات القائمة وحركاتها لا تُمس بالتغيير
+            if (d.SalesDeliveryManagementEnabled is { } salesDelivery)
+            {
+                if (!salesDelivery && settings.SalesDeliveryManagementEnabled
+                    && await DeliveryPolicy.PendingCountAsync(_db, purchase: false, token) is > 0 and var salesPending)
+                    throw new ConflictException(string.Format(Messages.SalesDeliveryPolicyHasPending, salesPending));
+                settings.SalesDeliveryManagementEnabled = salesDelivery;
+            }
+            if (d.PurchaseReceiptManagementEnabled is { } purchaseReceipt)
+            {
+                if (!purchaseReceipt && settings.PurchaseReceiptManagementEnabled
+                    && await DeliveryPolicy.PendingCountAsync(_db, purchase: true, token) is > 0 and var purchasePending)
+                    throw new ConflictException(string.Format(Messages.PurchaseReceiptPolicyHasPending, purchasePending));
+                settings.PurchaseReceiptManagementEnabled = purchaseReceipt;
             }
 
             // اختيار الدوري وحساباته الإلزامية ناقصة: تُهيّأ في المعاملة نفسها قبل التحقق (فشل الحفظ يلغي ما أُنشئ)
@@ -319,6 +336,8 @@ public class AccountingSettingsService : IAccountingSettingsService
         dto.AllowSalesVatInclusivePricing = s.AllowSalesVatInclusivePricing;
         dto.ItemPricesIncludeVat = s.ItemPricesIncludeVat;
         dto.DefaultPrintFormat = s.DefaultPrintFormat;
+        dto.SalesDeliveryManagementEnabled = s.SalesDeliveryManagementEnabled;
+        dto.PurchaseReceiptManagementEnabled = s.PurchaseReceiptManagementEnabled;
         dto.EffectiveAccounts = PostingAccounts.Roles.ToDictionary(r => r.Key, r => r.Effective(s));
         return dto;
     }

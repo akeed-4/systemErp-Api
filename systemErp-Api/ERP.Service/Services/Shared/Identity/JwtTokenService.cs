@@ -19,7 +19,7 @@ public class JwtTokenService : IJwtTokenService
     private readonly JwtOptions _options;
     public JwtTokenService(IOptions<JwtOptions> options) => _options = options.Value;
 
-    public (string Token, DateTime ExpiresAtUtc) Create(User user)
+    public (string Token, DateTime ExpiresAtUtc) Create(User user, Guid sessionId)
     {
         var expires = DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes);
         var claims = new[]
@@ -31,6 +31,7 @@ public class JwtTokenService : IJwtTokenService
             new Claim(ClaimTypes.Role, RoleIds.From(user.Role)),
             new Claim(CurrentUser.RoleIdClaim, RoleIds.From(user.Role)),
             new Claim(CurrentUser.TenantClaim, user.TenantId.ToString()),
+            new Claim(CurrentUser.SessionClaim, sessionId.ToString()),
         };
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key));
         var token = new JwtSecurityToken(_options.Issuer, _options.Audience, claims,

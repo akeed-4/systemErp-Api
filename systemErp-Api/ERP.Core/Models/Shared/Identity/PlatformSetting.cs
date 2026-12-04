@@ -8,6 +8,10 @@ public class PlatformSetting
 {
     public const string DefaultDatabaseMode = "DefaultDatabaseMode";
 
+    // سياسة الدخول من جهاز واحد: الافتراضية لكل المنشآت، وهل يحق للمنشأة تغييرها ("true"/"false"؛ الغياب = معطلة ومسموح التخصيص)
+    public const string SingleSessionDefault = "Security.SingleSessionDefault";
+    public const string SingleSessionTenantOverride = "Security.SingleSessionTenantOverride";
+
     // حساب Paymob الخاص بالمنصة (دفع الاشتراكات)؛ المفتاحان السريان مشفّران بـ ISecretProtector
     public const string PaymobBaseUrl = "Paymob.BaseUrl";
     public const string PaymobPublicKey = "Paymob.PublicKey";

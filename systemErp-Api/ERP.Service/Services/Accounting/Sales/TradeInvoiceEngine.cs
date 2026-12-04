@@ -360,7 +360,7 @@ public class TradeInvoiceEngine
             {
                 await EnsureOpenPeriodAsync(given!.IssueDate == default ? invoice.IssueDate : given.IssueDate, token);
                 // التوصيل للعميل «غير مسلّمة» حتماً: الأصناف تخرج ببيان التسليم الذي يحمل العنوان والرابط
-                if (given!.RequiresShipping) given.DeliveryDeferred = true;
+                await ApplyDeliveryPolicyAsync<T>(given!, id, token);
                 if (given.Kind != invoice.Kind) throw new ConflictException(Messages.CannotChangeDocumentType);
                 // حالة التسليم/الاستلام تحدد حركة مخزون مرتجعاتها (غير المسلّم/غير المستلَم بلا حركة): تغييرها بعد مرتجع مرحّل يعيد ترحيل
                 // الفاتورة بحالة جديدة ويُبقي المرتجع على القديمة فتنقلب الحركة المستودعية؛ يُمنع حتى تُحذف المرتجعات
@@ -966,7 +966,14 @@ public class TradeInvoiceEngine
         // الفاتورة المحوَّلة من مستند (عرض، أمر، بيان) تقبل نص وحدة قديماً غير مرتبط بمعنى الأساسية كما كان
         var result = await ProductLineUnits.ResolveAsync(_db, r.Items.Select((item, i) =>
             (fromOrigin[i] == null && products.ContainsKey(item.ItemId) ? item.ItemId : Guid.Empty, (string?)item.Unit)).ToList(), ct,
-            unlinkedAsBase: r.SystemGenerated);
+            unlinkedAsBase: r.SystemGenerated,
+            // البيع والشراء اليدويان يحترمان خاصيتي الوحدة وإيقافها؛ المحوَّل من مستند والمرتجع بلا قيد
+            use: r.SystemGenerated ? LineUnitUse.Any : r.Kind switch
+            {
+                InvoiceKind.Sales => LineUnitUse.Sale,
+                InvoiceKind.Purchase => LineUnitUse.Purchase,
+                _ => LineUnitUse.Any,
+            });
         for (var i = 0; i < result.Count; i++)
             if (fromOrigin[i] is { } o) result[i] = o;
         return result;
@@ -1721,6 +1728,33 @@ public class TradeInvoiceEngine
     }
 
     // ---------------- البناء والتحقق (بدون أي أثر جانبي) ----------------
+    /// <summary>
+    /// سياسة المنشأة لتسليم المبيعات/استلام المشتريات على فاتورة التجارة العامة: المفعّلة كما كانت (التوصيل «غير مسلّمة» حتماً)، والمعطّلة لا
+    /// تؤجّل بالتوصيل وترفض «غير مسلّمة/غير مستلمة» جديدة. الفاتورة المحفوظة بها من قبل تبقى كما هي (تغيير السياسة لا يمس القائم).
+    /// </summary>
+    private async Task ApplyDeliveryPolicyAsync<T>(CreateInvoiceDto r, Guid? existingId, CancellationToken ct) where T : InvoiceBase
+    {
+        var purchase = typeof(T) == typeof(PurchaseInvoice);
+        if (!purchase && typeof(T) != typeof(SalesInvoice) || r.Kind is not (InvoiceKind.Sales or InvoiceKind.Purchase))
+        {
+            if (r.RequiresShipping) r.DeliveryDeferred = true;
+            return;
+        }
+        var policy = await DeliveryPolicy.GetAsync(_db, ct);
+        var enabled = purchase ? policy.PurchaseReceiptEnabled : policy.SalesDeliveryEnabled;
+        if (!enabled && existingId is Guid id)
+            enabled = purchase
+                ? await _db.Set<PurchaseInvoice>().AsNoTracking().AnyAsync(i => i.Id == id && i.DeliveryDeferred, ct)
+                : await _db.Set<SalesInvoice>().AsNoTracking().AnyAsync(i => i.Id == id && i.DeliveryDeferred, ct);
+        if (enabled)
+        {
+            if (r.RequiresShipping) r.DeliveryDeferred = true;
+            return;
+        }
+        if (r.DeliveryDeferred)
+            throw new ValidationFailedException(purchase ? Messages.PurchaseReceiptManagementDisabled : Messages.SalesDeliveryManagementDisabled);
+    }
+
     private async Task<T> BuildAsync<T>(CreateInvoiceDto r, CancellationToken ct) where T : InvoiceBase, new()
     {
         // كل مستند في جدوله: فواتير المعارض في Invoice، والتجارة العامة في جدول نوعها
@@ -1729,7 +1763,7 @@ public class TradeInvoiceEngine
             throw new ValidationFailedException(showroom ? Messages.ShowroomInvoicesOnly : Messages.ShowroomInvoiceNotTradeDocument);
         if (KindOf<T>() is { } kind && r.Kind != kind) throw new ValidationFailedException(Messages.InvalidDocumentType);
         // الفاتورة التي تحتاج توصيلاً «غير مسلّمة» حتماً (وقيود «غير المسلّمة» تمنعها حيث لا يجوز التأجيل: نقطة البيع، المرتجع، الآلية)
-        if (r.RequiresShipping) r.DeliveryDeferred = true;
+        await ApplyDeliveryPolicyAsync<T>(r, r.ExistingInvoiceId, ct);
 
         if (r.ItemsDerivedFromVehicles) r.Items.Clear(); // إعادة تنفيذ بعد تعارض تزامن: البنود تُشتق من جديد
         // أسطر الوحدات (سيارات المعارض) تشتق r.Items وتتحقق منها

@@ -110,12 +110,15 @@ public class AuthService : IAuthService
         var tenant = await _db.Set<Tenant>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
         if (tenant is not { IsActive: true }) throw new LoginFailedForTenant(user.TenantId, user.Id, Messages.CompanyInactive);
 
-        // تحديث مباشر لعمود واحد: بلا تتبّع ولا مرور على سجل التدقيق (LastLoginAt ليس تعديلاً من مستخدم أصلاً).
+        // تحديث مباشر بلا تتبّع ولا مرور على سجل التدقيق (ليس تعديلاً من مستخدم). الجلسة الجديدة تُسجَّل في الأمر نفسه:
+        // تحديث صف واحد ذري، فدخولان متزامنان ينتهيان بجلسة نشطة واحدة (الأخير)، والسياسة المفعّلة ترفض رمز الأخرى.
         user.LastLoginAt = DateTime.UtcNow;
         var userId = user.Id;
         var loginAt = user.LastLoginAt;
+        Guid? sessionId = Guid.NewGuid();
+        user.ActiveSessionId = sessionId;
         await _db.Set<User>().IgnoreQueryFilters().Where(u => u.Id == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginAt, loginAt), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginAt, loginAt).SetProperty(u => u.ActiveSessionId, sessionId), ct);
 
         return (Build(user, tenant, Messages.LoginSucceeded), user.TenantId, user.Id);
     }
@@ -220,6 +223,7 @@ public class AuthService : IAuthService
             _db.Add(trial);
 
             var admin = TenantOnboarding.NewOwner(r, email, _hasher);
+            admin.ActiveSessionId = Guid.NewGuid(); // جلسة الدخول الأولى بعد التسجيل
             _db.Add(admin);
             if (dedicated) _db.Add(_databases.NewBinding(tenant.Id));
 
@@ -234,9 +238,10 @@ public class AuthService : IAuthService
         return result;
     }
 
+    /// <summary>رمز الدخول بجلسة المستخدم المسجّلة للتو (ActiveSessionId) معرّفاً للجلسة في الـ JWT.</summary>
     private AuthResultDto Build(User user, Tenant tenant, string message)
     {
-        var (token, expires) = _tokens.Create(user);
+        var (token, expires) = _tokens.Create(user, user.ActiveSessionId ?? throw new InvalidOperationException("Login session was not recorded."));
         return new AuthResultDto
         {
             Success = true,
@@ -352,6 +357,7 @@ public class AuthService : IAuthService
 
         user.PasswordHash = _hasher.HashPassword(user, password);
         user.LastLoginAt = DateTime.UtcNow;
+        user.ActiveSessionId = Guid.NewGuid(); // قبول الدعوة دخول: جلسة جديدة تستبدل أي جلسة سابقة
         invite.UsedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         return Build(user, tenant, Messages.LoginSucceeded);

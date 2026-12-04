@@ -225,6 +225,14 @@ public class AccountingSettings : BaseEntity
     /// </summary>
     [System.ComponentModel.DataAnnotations.MaxLength(16)]
     public string DefaultPrintFormat { get; set; } = PrintFormats.A4;
+    /// <summary>
+    /// إدارة تسليم المبيعات: يُتاح «غير مسلّمة» في فاتورة البيع وبيان التسليم منها ومتابعة التوصيل. المعطّل = الفاتورة تصرف المخزون عند
+    /// ترحيلها كما كان، ولا يُقبل «غير مسلّمة» جديدة ولا بيان من فاتورة (المستندات القائمة كما هي). لا يُعطَّل وفي الفواتير غير المسلّمة
+    /// كمية متبقية. لا يمس دورة الاتفاقيات ولا البيانات المستقلة.
+    /// </summary>
+    public bool SalesDeliveryManagementEnabled { get; set; }
+    /// <summary>إدارة استلام المشتريات (مستقلة عن التسليم): «غير مستلمة» في فاتورة الشراء وسند الاستلام منها، بالقواعد نفسها.</summary>
+    public bool PurchaseReceiptManagementEnabled { get; set; }
 }
 
 /// <summary>مقاسات الطباعة المقبولة لـ <see cref="AccountingSettings.DefaultPrintFormat"/>.</summary>

@@ -473,6 +473,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<Guid?>("ProjectRentedEquipmentCostAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("PurchaseReceiptManagementEnabled")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("PurchaseReturnPeriodDays")
                         .HasColumnType("int");
 
@@ -505,6 +508,9 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<Guid?>("RentalRevenueAccountId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("SalesDeliveryManagementEnabled")
+                        .HasColumnType("bit");
 
                     b.Property<int?>("SalesReturnPeriodDays")
                         .HasColumnType("int");
@@ -1922,6 +1928,12 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("UnitFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasDefaultValue(1m);
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 4)
@@ -4398,6 +4410,12 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("Unit")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("UnitFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasDefaultValue(1m);
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 4)
@@ -11215,6 +11233,12 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("UnitFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasDefaultValue(1m);
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 4)
@@ -23206,6 +23230,20 @@ namespace ERP.Service.Data.Migrations
                     b.Property<string>("ChassisNumber")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("CountUnit")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("CountUnitFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasDefaultValue(1m);
+
+                    b.Property<decimal?>("CountUnitQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<decimal?>("CountedQuantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -25031,12 +25069,84 @@ namespace ERP.Service.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AllowPurchase")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("AllowSale")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("Factor")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PurchasePrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("SellingPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("ProductUnit");
+                });
+
+            modelBuilder.Entity("ERP.Core.Models.Shared.ProductUnitBarcode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Barcode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("BarcodeType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
@@ -25061,7 +25171,10 @@ namespace ERP.Service.Data.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.ToTable("ProductUnit");
+                    b.HasIndex("TenantId", "Barcode")
+                        .IsUnique();
+
+                    b.ToTable("ProductUnitBarcode");
                 });
 
             modelBuilder.Entity("ERP.Core.Models.Shared.ProductionOrder", b =>
@@ -25719,6 +25832,12 @@ namespace ERP.Service.Data.Migrations
 
                     b.Property<string>("Unit")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("UnitFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasDefaultValue(1m);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -26400,6 +26519,9 @@ namespace ERP.Service.Data.Migrations
                     b.Property<bool>("RequireDeliveryLocationReview")
                         .HasColumnType("bit");
 
+                    b.Property<bool?>("SingleSessionPerUser")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -26669,6 +26791,9 @@ namespace ERP.Service.Data.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActiveSessionId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AllowedWarehouseIds")
@@ -31597,6 +31722,17 @@ namespace ERP.Service.Data.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("ERP.Core.Models.Shared.ProductUnitBarcode", b =>
+                {
+                    b.HasOne("ERP.Core.Models.Shared.Product", "Product")
+                        .WithMany("Barcodes")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("ERP.Core.Models.Shared.ProductionOrder", b =>
                 {
                     b.HasOne("ERP.Core.Models.Shared.Product", null)
@@ -32300,6 +32436,8 @@ namespace ERP.Service.Data.Migrations
 
             modelBuilder.Entity("ERP.Core.Models.Shared.Product", b =>
                 {
+                    b.Navigation("Barcodes");
+
                     b.Navigation("Units");
                 });
 

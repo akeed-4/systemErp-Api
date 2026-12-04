@@ -85,6 +85,23 @@ internal static class InventoryCountLines
         var batchOnHand = await BatchQuantitiesAsync(db, count.WarehouseId, all, ct);
         var batchIds = count.Lines.Where(l => l.ItemBatchId.HasValue).Select(l => l.ItemBatchId!.Value).Distinct().ToList();
         var batches = await db.Set<ItemBatch>().AsNoTracking().Where(b => batchIds.Contains(b.Id) || ids.Contains(b.ItemId)).ToListAsync(ct);
+        // العدّ بوحدة من وحدات الصنف: الكمية الأساسية = كمية العدّ × معامل الوحدة (الفارغة أو الأساسية = العدّ مباشرة بالأساسية)
+        var countLines = count.Lines.ToList();
+        var countUnits = await ProductLineUnits.ResolveAsync(db,
+            countLines.Select(l => (string.IsNullOrWhiteSpace(l.CountUnit) ? Guid.Empty : l.ItemId!.Value, l.CountUnit)).ToList(), ct);
+        for (var n = 0; n < countLines.Count; n++)
+        {
+            var line = countLines[n];
+            var (code, factor) = countUnits[n];
+            if (code == null || factor == 1m || !line.CountUnitQuantity.HasValue)
+            {
+                if (code == null || factor == 1m) { line.CountUnit = null; line.CountUnitQuantity = null; line.CountUnitFactor = 1m; }
+                continue;
+            }
+            if (line.CountUnitQuantity < 0) throw new ValidationFailedException(Messages.CountedQtyCannotBeNegative);
+            line.CountUnit = code; line.CountUnitFactor = factor;
+            line.CountedQuantity = Math.Round(line.CountUnitQuantity.Value * factor, 4);
+        }
         foreach (var line in count.Lines)
         {
             var p = products.GetValueOrDefault(line.ItemId!.Value) ?? throw new ValidationFailedException(Messages.ItemNotFoundInCountLines);

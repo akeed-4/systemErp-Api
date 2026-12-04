@@ -49,6 +49,8 @@ public class StockTransferItemDto
     public string? Sku { get; set; }
     public string? ItemName { get; set; }
     public string? Unit { get; set; }
+    /// <summary>معامل الوحدة إلى الأساسية (يحدده الخادم؛ الكمية بالوحدة المختارة، والمخزون يتحرك بالكمية × المعامل).</summary>
+    public decimal UnitFactor { get; set; } = 1m;
     public decimal Quantity { get; set; }
     /// <summary>للصنف المتتبَّع: تشغيلة مختارة، أو فارغة = الأقرب انتهاءً (FEFO).</summary>
     public Guid? ItemBatchId { get; set; }

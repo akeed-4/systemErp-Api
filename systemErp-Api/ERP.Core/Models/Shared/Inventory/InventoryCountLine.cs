@@ -21,6 +21,10 @@ public class InventoryCountLine : BaseEntity
     public decimal SystemQuantity { get; set; }
     /// <summary>null = لم يُعدّ بعد؛ الإرسال للاعتماد يتطلب عدّ كل الأسطر.</summary>
     public decimal? CountedQuantity { get; set; }
+    /// <summary>وحدة العدّ (الفارغة = الأساسية): الكمية المعدودة بها × معاملها = <see cref="CountedQuantity"/> بالأساسية.</summary>
+    public string? CountUnit { get; set; }
+    public decimal? CountUnitQuantity { get; set; }
+    public decimal CountUnitFactor { get; set; } = 1m;
     public decimal VarianceQuantity { get; set; }
     public decimal UnitCost { get; set; }
     public decimal VarianceValue { get; set; }

@@ -147,6 +147,7 @@ app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<TenantMiddleware>();
+app.UseMiddleware<SessionValidationMiddleware>(); // الجلسة الواحدة: رمز جلسة مستبدلة يُرفض قبل أي عمل
 app.UseMiddleware<WarehouseSessionMiddleware>();
 app.UseAuthorization();
 app.MapControllers();

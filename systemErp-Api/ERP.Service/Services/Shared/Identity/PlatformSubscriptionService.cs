@@ -21,12 +21,14 @@ public class PlatformSubscriptionService : IPlatformSubscriptionService
     private readonly ISecretProtector _secrets;
     private readonly PaymobOptions _paymob;
     private readonly ITransactionRunner _tx;
+    private readonly ISessionPolicyService _sessions;
 
     public PlatformSubscriptionService(ErpDbContext db, ITenantContext tenant, IPasswordHasher<User> hasher, TenantDatabaseProvisioner databases,
         IOptionsMonitor<PlatformOptions> options, ICurrentUser user, IAuditService audit, ISecretProtector secrets, IOptions<PaymobOptions> paymob,
-        ITransactionRunner tx)
+        ITransactionRunner tx, ISessionPolicyService sessions)
     {
         _tx = tx;
+        _sessions = sessions;
         _db = db;
         _tenant = tenant;
         _hasher = hasher;
@@ -100,16 +102,40 @@ public class PlatformSubscriptionService : IPlatformSubscriptionService
     public async Task<PlatformSettingsDto> GetSettingsAsync(CancellationToken ct = default)
     {
         var (mode, setting) = await TenantOnboarding.DefaultDatabaseModeAsync(_db, _options.CurrentValue, ct);
+        var (singleSession, tenantMayOverride) = await SessionPolicyService.PlatformPolicyAsync(_db, ct);
         return new PlatformSettingsDto
         {
             DefaultDatabaseMode = mode, IsCustomized = setting != null, UpdatedAt = setting?.UpdatedAt, UpdatedBy = setting?.UpdatedBy,
+            SingleSessionDefault = singleSession, SingleSessionTenantOverride = tenantMayOverride,
         };
     }
 
     public async Task<PlatformSettingsDto> UpdateSettingsAsync(UpdatePlatformSettingsDto request, CancellationToken ct = default)
     {
         if (!Enum.IsDefined(request.DefaultDatabaseMode)) throw new ValidationFailedException(Messages.TenantDatabaseModeInvalid);
-        var before = (await GetSettingsAsync(ct)).DefaultDatabaseMode;
+        var current = await GetSettingsAsync(ct);
+        // سياسة الجلسة الواحدة: الحقلان اختياريان (لوحة قديمة لا ترسلهما فلا تُغيّر السياسة)
+        if ((request.SingleSessionDefault is bool d && d != current.SingleSessionDefault)
+            || (request.SingleSessionTenantOverride is bool o && o != current.SingleSessionTenantOverride))
+        {
+            async Task Save(string key, bool value)
+            {
+                var row = await Catalog.Set<PlatformSetting>().FirstOrDefaultAsync(s => s.Key == key, ct);
+                if (row == null) Catalog.Add(row = new PlatformSetting { Key = key });
+                row.Value = value ? "true" : "false";
+                row.UpdatedAt = DateTime.UtcNow;
+                row.UpdatedBy = _user.Email;
+            }
+            var newDefault = request.SingleSessionDefault ?? current.SingleSessionDefault;
+            var newOverride = request.SingleSessionTenantOverride ?? current.SingleSessionTenantOverride;
+            await Save(PlatformSetting.SingleSessionDefault, newDefault);
+            await Save(PlatformSetting.SingleSessionTenantOverride, newOverride);
+            await Catalog.SaveChangesAsync(ct);
+            _sessions.Invalidate(); // كل المنشآت: تسري السياسة الجديدة فوراً
+            await _audit.LogAsync("PLATFORM_SINGLE_SESSION_POLICY_CHANGED", nameof(PlatformSetting), PlatformSetting.SingleSessionDefault,
+                $"default {current.SingleSessionDefault} → {newDefault}; tenant override {current.SingleSessionTenantOverride} → {newOverride}", ct);
+        }
+        var before = current.DefaultDatabaseMode;
         var setting = await Catalog.Set<PlatformSetting>().FirstOrDefaultAsync(s => s.Key == PlatformSetting.DefaultDatabaseMode, ct);
         if (setting == null) Catalog.Add(setting = new PlatformSetting { Key = PlatformSetting.DefaultDatabaseMode });
         setting.Value = request.DefaultDatabaseMode.ToString();

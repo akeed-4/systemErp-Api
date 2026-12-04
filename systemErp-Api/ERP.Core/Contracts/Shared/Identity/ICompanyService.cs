@@ -11,4 +11,7 @@ public interface ICompanyService
     /// <summary>الإرسال التلقائي للهيئة وحده (الخيار الافتراضي «إرسال للهيئة» في فواتير البيع)، بلا مساس ببقية إعدادات الربط.</summary>
     Task<TenantDto> SetZatcaAutoSendAsync(bool enabled, CancellationToken ct = default);
     Task<ZatcaConnectionTestResultDto> TestZatcaConnectionAsync(CancellationToken ct = default);
+    /// <summary>سياسة الدخول من جهاز واحد للمنشأة الحالية ضمن حدود سياسة المنصة.</summary>
+    Task<SessionPolicyDto> GetSessionPolicyAsync(CancellationToken ct = default);
+    Task<SessionPolicyDto> SetSessionPolicyAsync(UpdateSessionPolicyDto request, CancellationToken ct = default);
 }

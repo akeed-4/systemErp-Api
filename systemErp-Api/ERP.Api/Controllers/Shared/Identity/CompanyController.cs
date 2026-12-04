@@ -21,6 +21,14 @@ public class CompanyController : ErpControllerBase
     public async Task<IActionResult> Update([FromBody] UpdateTenantDto request, CancellationToken ct)
         => Success(await _company.UpdateAsync(request, ct), Messages.CompanyUpdated);
 
+    /// <summary>سياسة الدخول من جهاز واحد: يراها ويغيّرها من يدير صلاحيات المستخدمين فقط، ضمن حدود سياسة المنصة.</summary>
+    [HttpGet("SessionPolicy"), RequireScreen("user-permissions", ScreenAction.View)]
+    public async Task<IActionResult> SessionPolicy(CancellationToken ct) => Success(await _company.GetSessionPolicyAsync(ct));
+
+    [HttpPut("SessionPolicy"), RequireScreen("user-permissions", ScreenAction.Edit)]
+    public async Task<IActionResult> SetSessionPolicy([FromBody] UpdateSessionPolicyDto request, CancellationToken ct)
+        => Success(await _company.SetSessionPolicyAsync(request, ct), Messages.SessionPolicySaved);
+
     [HttpPut("ZatcaConfig"), RequireScreen("zatca", ScreenAction.Edit)]
     public async Task<IActionResult> UpdateZatca([FromBody] UpdateZatcaConfigDto request, CancellationToken ct)
         => Success(await _company.UpdateZatcaConfigAsync(request, ct), Messages.IntegrationSettingsSaved);

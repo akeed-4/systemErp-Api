@@ -11,6 +11,8 @@ public class DeliveryNoteItem : BaseEntity
     public decimal ReturnedQty { get; set; }
     public string? Sku { get; set; }
     public string? Unit { get; set; }
+    /// <summary>معامل الوحدة إلى الأساسية (لقطة وقت الحفظ يحددها الخادم من وحدات الصنف؛ 1 = الأساسية).</summary>
+    public decimal UnitFactor { get; set; } = 1m;
     public decimal UnitPrice { get; set; }
     /// <summary>خصم السطر مبلغاً قبل الضريبة (من الكمية المسلّمة × السعر)، وينتقل إلى سطر الفاتورة.</summary>
     public decimal Discount { get; set; }

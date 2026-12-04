@@ -26,6 +26,7 @@ public class AccountingReportService : IAccountingReportService
         var hasStart = start.HasValue;
         var lines = from l in Lines
                     join e in ReportModuleScope.Entries(Entries, moduleScope) on l.JournalEntryId equals e.Id
+                    where e.Status != JournalEntryStatus.Draft // المسودة لا تدخل الأرصدة (ككشف الحساب والقوائم المالية)
                     select new { l.AccountCode, l.Debit, l.Credit, e.Date };
         if (end.HasValue) lines = lines.Where(l => l.Date < end);
 
@@ -279,7 +280,7 @@ public class AccountingReportService : IAccountingReportService
         var moduleScope = ReportModuleScope.Normalize(module);
         var movements = from l in Lines
                         join e in ReportModuleScope.Entries(Entries, moduleScope) on l.JournalEntryId equals e.Id
-                        where e.Date < end
+                        where e.Date < end && e.Status != JournalEntryStatus.Draft
                         group l by l.AccountCode into g
                         select new { Code = g.Key, Net = g.Sum(x => x.Debit) - g.Sum(x => x.Credit) };
         // صف لكل حساب له رصيد: هذا حجم القائمة نفسها

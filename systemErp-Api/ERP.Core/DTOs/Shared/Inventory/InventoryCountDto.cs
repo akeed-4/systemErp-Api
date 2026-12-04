@@ -48,6 +48,10 @@ public class InventoryCountLineDto
     public string? ChassisNumber { get; set; }
     public decimal SystemQuantity { get; set; }
     public decimal? CountedQuantity { get; set; }
+    /// <summary>العدّ بوحدة أخرى من وحدات الصنف: الكمية بها، ويحسب الخادم الكمية الأساسية (الفارغة = العدّ بالأساسية).</summary>
+    public string? CountUnit { get; set; }
+    public decimal? CountUnitQuantity { get; set; }
+    public decimal CountUnitFactor { get; set; } = 1m;
     public decimal VarianceQuantity { get; set; }
     public decimal UnitCost { get; set; }
     public decimal VarianceValue { get; set; }
@@ -85,6 +89,10 @@ public class InventoryCountLineInputDto
     public DateTime? ExpiryDate { get; set; }
     public string? ChassisNumber { get; set; }
     public decimal? CountedQuantity { get; set; }
+    /// <summary>العدّ بوحدة أخرى من وحدات الصنف: الكمية بها، ويحسب الخادم الكمية الأساسية (الفارغة = العدّ بالأساسية).</summary>
+    public string? CountUnit { get; set; }
+    public decimal? CountUnitQuantity { get; set; }
+    public decimal CountUnitFactor { get; set; } = 1m;
     public string? Notes { get; set; }
 }
 

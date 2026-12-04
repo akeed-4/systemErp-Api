@@ -11,10 +11,11 @@ public class AuthController : ErpControllerBase
 {
     private readonly IAuthService _auth;
     private readonly IUserService _users;
+    private readonly ISessionPolicyService _sessions;
 
-    public AuthController(IAuthService auth, IUserService users)
+    public AuthController(IAuthService auth, IUserService users, ISessionPolicyService sessions)
     {
-        _auth = auth; _users = users;
+        _auth = auth; _users = users; _sessions = sessions;
     }
 
     // الاستجابة مسطّحة { success, message, token, user, tenant } كما يتوقعها auth.service.ts
@@ -50,6 +51,14 @@ public class AuthController : ErpControllerBase
     /// <summary>{ success, data: [users] } - يحمّلها الواجهة عند البدء لدمج مستخدمي المنشأة.</summary>
     [HttpGet("users")]
     public async Task<IActionResult> Users(CancellationToken ct) => Success(await _users.ListAsync(ct));
+
+    /// <summary>تسجيل الخروج: يُنهي جلسة هذا الجهاز على الخادم إن كانت هي النشطة (لا يمس جلسة أحدث على جهاز آخر).</summary>
+    [HttpPost("logout"), EmployeeSelfService]
+    public async Task<IActionResult> Logout(CancellationToken ct)
+    {
+        await _sessions.EndCurrentSessionAsync(ct);
+        return Success(true);
+    }
 
     [HttpGet("me"), EmployeeSelfService]
     public async Task<IActionResult> Me(CancellationToken ct) => Success(await _users.GetCurrentAsync(ct));

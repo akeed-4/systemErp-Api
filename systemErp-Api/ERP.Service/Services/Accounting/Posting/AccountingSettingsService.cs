@@ -116,6 +116,12 @@ public class AccountingSettingsService : IAccountingSettingsService
                     throw new ConflictException(string.Format(Messages.PurchaseReceiptPolicyHasPending, purchasePending));
                 settings.PurchaseReceiptManagementEnabled = purchaseReceipt;
             }
+            if (d.NegativeTreasuryPolicy is { } treasuryPolicy)
+            {
+                var policy = treasuryPolicy.Trim().ToLowerInvariant();
+                if (!NegativeTreasuryPolicies.All.Contains(policy)) throw new ValidationFailedException(Messages.InvalidNegativeTreasuryPolicy);
+                settings.NegativeTreasuryPolicy = policy;
+            }
 
             // اختيار الدوري وحساباته الإلزامية ناقصة: تُهيّأ في المعاملة نفسها قبل التحقق (فشل الحفظ يلغي ما أُنشئ)
             ContractAccountsSetupDto? periodicSetup = null;
@@ -338,6 +344,7 @@ public class AccountingSettingsService : IAccountingSettingsService
         dto.DefaultPrintFormat = s.DefaultPrintFormat;
         dto.SalesDeliveryManagementEnabled = s.SalesDeliveryManagementEnabled;
         dto.PurchaseReceiptManagementEnabled = s.PurchaseReceiptManagementEnabled;
+        dto.NegativeTreasuryPolicy = s.NegativeTreasuryPolicy;
         dto.EffectiveAccounts = PostingAccounts.Roles.ToDictionary(r => r.Key, r => r.Effective(s));
         return dto;
     }

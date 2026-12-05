@@ -69,6 +69,7 @@ public static class ApprovalDocumentCatalog
         new("material_requisition", "purchases", "طلب شراء داخلي", "Purchase requisition", new[] { Create, Edit, Approve, Delete }),
         new("purchase_quotation_award", "purchases", "ترسية عروض الموردين (دورة الشراء)", "Supplier quotation award (purchase cycle)", new[] { Approve }),
         new("purchase_landed_cost", "purchases", "تكاليف الشراء الإضافية", "Purchase landed cost", new[] { Create, Edit, Approve, Cancel, Delete }),
+        new("purchase_invoice_correction", "purchases", "تصحيح فاتورة مشتريات مرحّلة", "Posted purchase invoice correction", new[] { Create, Edit, Post, Cancel, Delete }),
 
         // الحسابات والخزينة
         new("receipt_voucher", "accounting", "سند قبض", "Receipt voucher", new[] { Create, Edit, Delete }),

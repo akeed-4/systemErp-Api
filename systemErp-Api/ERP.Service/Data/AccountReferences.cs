@@ -82,6 +82,8 @@ public static class AccountReferences
         new(typeof(PurchaseLandedCost), nameof(PurchaseLandedCost.PaymentAccountCode), nameof(PurchaseLandedCost.PaymentAccountId), AccountReferenceKind.Link),
         new(typeof(PurchaseLandedCost), nameof(PurchaseLandedCost.ExpensedAccountCode), nameof(PurchaseLandedCost.ExpensedAccountId), AccountReferenceKind.Link),
         new(typeof(PurchaseLandedCostLine), nameof(PurchaseLandedCostLine.ExpenseAccountCode), nameof(PurchaseLandedCostLine.ExpenseAccountId), AccountReferenceKind.Link),
+        new(typeof(PurchaseInvoiceCorrection), nameof(PurchaseInvoiceCorrection.ExpensedAccountCode), nameof(PurchaseInvoiceCorrection.ExpensedAccountId), AccountReferenceKind.Link),
+        new(typeof(PurchaseInvoiceCorrection), nameof(PurchaseInvoiceCorrection.SettlementAccountCode), nameof(PurchaseInvoiceCorrection.SettlementAccountId), AccountReferenceKind.Link),
         new(typeof(RentalChargeType), nameof(RentalChargeType.RevenueAccountCode), nameof(RentalChargeType.RevenueAccountId), AccountReferenceKind.Link),
         new(typeof(InvoiceBase), nameof(InvoiceBase.RevenueAccountCode), nameof(InvoiceBase.RevenueAccountId), AccountReferenceKind.Link),
         new(typeof(InvoiceBase), nameof(InvoiceBase.InventoryAccountCode), nameof(InvoiceBase.InventoryAccountId), AccountReferenceKind.Link),

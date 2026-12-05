@@ -48,4 +48,43 @@ public class FinancialStatementTests : TestBase
 
         Assert.Equal(400, (await api.Get($"/financialstatements/IncomeStatement?from={to}&to={from}")).Status);
     }
+
+    [Fact]
+    public async Task Financial_position_filters_balances_by_warehouse_and_keeps_each_site_balanced()
+    {
+        var api = await NewTenantAsync();
+        var main = (await api.Get("/warehouses")).Data!["items"]!.AsArray().First()!["id"].G();
+        var secondResult = await api.Post("/warehouses", new { code = "FIN-B", nameAr = "موقع ب", nameEn = "Site B", location = "الرياض", status = "active" });
+        Assert.Equal(201, secondResult.Status);
+        var second = secondResult.Data!["id"].G();
+
+        object Entry(decimal amount) => new
+        {
+            date = DateTime.UtcNow,
+            description = "warehouse statement test",
+            lines = new[]
+            {
+                new { accountCode = "1111", debit = amount, credit = 0m },
+                new { accountCode = "31", debit = 0m, credit = amount },
+            },
+        };
+
+        api.WarehouseId = main;
+        Assert.Equal(200, (await api.Post("/journalentries", Entry(300))).Status);
+        api.WarehouseId = second;
+        Assert.Equal(200, (await api.Post("/journalentries", Entry(700))).Status);
+        api.WarehouseId = null;
+
+        var asOf = DateTime.UtcNow.Date.AddDays(1).ToString("yyyy-MM-dd");
+        var company = (await api.Get($"/financialstatements/FinancialPosition?asOf={asOf}")).Data!;
+        var siteA = (await api.Get($"/financialstatements/FinancialPosition?asOf={asOf}&warehouseId={main}")).Data!;
+        var siteB = (await api.Get($"/financialstatements/FinancialPosition?asOf={asOf}&warehouseId={second}")).Data!;
+
+        Assert.Equal(1000, company["totalAssets"]!["total"].D());
+        Assert.Equal(300, siteA["totalAssets"]!["total"].D());
+        Assert.Equal(700, siteB["totalAssets"]!["total"].D());
+        Assert.True(company["isBalanced"]!.GetValue<bool>());
+        Assert.True(siteA["isBalanced"]!.GetValue<bool>());
+        Assert.True(siteB["isBalanced"]!.GetValue<bool>());
+    }
 }

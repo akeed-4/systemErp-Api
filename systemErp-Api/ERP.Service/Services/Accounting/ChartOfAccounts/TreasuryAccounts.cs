@@ -133,6 +133,7 @@ internal static class TreasuryAccounts
             _byCode = rows.GroupBy(r => r.Code, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             _parents = _byCode.Values.Select(r => r.ParentCode).OfType<string>().ToHashSet(StringComparer.Ordinal);
             Roots = TreasuryAccounts.Roots(c => _byCode.TryGetValue(c, out var r) ? r.IsSystem : null, cashBoxes, banks);
+            (_cashBoxesRoot, _banksRoot) = (Roots.Contains(cashBoxes) ? cashBoxes : null, Roots.Contains(banks) ? banks : null);
             foreach (var code in _byCode.Keys)
                 if (!Roots.Contains(code) && HasRootAncestor(code)) _descendants.Add(code);
         }
@@ -147,6 +148,24 @@ internal static class TreasuryAccounts
 
         /// <summary>كل رموز النقدية (للاستعلامات: IN بدل StartsWith).</summary>
         public List<string> CashCodes() => _descendants.Concat(Roots).ToList();
+
+        private readonly string? _cashBoxesRoot;
+        private readonly string? _banksRoot;
+
+        /// <summary>
+        /// صندوق نقدي (لا بنك): تحت مجموعة الصناديق وليس تحت مجموعة البنوك. المنشأة التي بقيت بنوكها تحت 111 تميّز البنك
+        /// بحسابه المرتبط ببطاقة بنك (<paramref name="linkedToBank"/>).
+        /// </summary>
+        public bool IsCashBox(string code, bool linkedToBank)
+            => !linkedToBank && _cashBoxesRoot != null && IsUnder(code, _cashBoxesRoot) && (_banksRoot == null || !IsUnder(code, _banksRoot));
+
+        private bool IsUnder(string code, string root)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (string? c = code; c != null && seen.Add(c); c = _byCode.TryGetValue(c, out var p) ? p.ParentCode : null)
+                if (c == root) return true;
+            return false;
+        }
 
         private bool HasRootAncestor(string code)
         {

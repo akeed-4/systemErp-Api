@@ -393,29 +393,10 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
     /// حركة الشراء لكل سطر صنف. فاتورة عُدِّلت بعد ترحيلها لها حركات قديمة عُكست: تُؤخذ حركات آخر ترحيل وحدها.
     /// يُطابَق السطر بحركته بالصنف والكمية بترتيب الإنشاء.
     /// </summary>
-    private async Task<Dictionary<Guid, StockMovement>> PurchaseMovementsAsync(List<Guid> invoiceIds, List<PurchaseLandedCostAllocation> allocations, CancellationToken ct)
-    {
-        var itemIds = allocations.Select(a => a.InvoiceItemId).Distinct().ToList();
-        var lines = await _db.Set<PurchaseInvoiceItem>().AsNoTracking().Where(i => itemIds.Contains(i.Id)).OrderBy(i => i.CreatedAt).ToListAsync(ct);
-        var moves = await _db.Set<StockMovement>().Where(m => m.SourceId != null && invoiceIds.Contains(m.SourceId.Value)
-            && (m.SourceType == "invoice" || m.SourceType == "invoice_reversal")).OrderBy(m => m.CreatedAt).ToListAsync(ct);
-        var result = new Dictionary<Guid, StockMovement>();
-        foreach (var invoiceLines in lines.GroupBy(l => l.InvoiceId))
-        {
-            var mine = moves.Where(m => m.SourceId == invoiceLines.Key).ToList();
-            var lastReversal = mine.Where(m => m.SourceType == "invoice_reversal").Select(m => (DateTime?)m.CreatedAt).Max();
-            var current = mine.Where(m => m.SourceType == "invoice" && m.Type == StockMovementType.InPurchase && (lastReversal == null || m.CreatedAt > lastReversal)).ToList();
-            foreach (var line in invoiceLines)
-            {
-                var movement = current.FirstOrDefault(m => m.ItemId == line.ItemId && m.Quantity == InvoiceLineStock.BaseQuantity(line))
-                    ?? current.FirstOrDefault(m => m.ItemId == line.ItemId)
-                    ?? throw new ConflictException(string.Format(Messages.PurchaseLandedCostInvoiceInvalid, line.ItemName));
-                current.Remove(movement);
-                result[line.Id] = movement;
-            }
-        }
-        return result;
-    }
+    private Task<Dictionary<Guid, StockMovement>> PurchaseMovementsAsync(List<Guid> invoiceIds, List<PurchaseLandedCostAllocation> allocations, CancellationToken ct)
+        // أسطر الفواتير المرتبطة وحدها (invoiceIds يحدد الفواتير؛ الأسطر من التوزيع)
+        => InventoryCostAdjustment.PurchaseMovementsAsync(_db, allocations.Where(a => invoiceIds.Contains(a.InvoiceId)).Select(a => a.InvoiceItemId),
+            Messages.PurchaseLandedCostInvoiceInvalid, ct);
 
     /// <summary>حركة الاستلام لكل سطر فاتورة استلام في التوزيع (محفوظة على السطر عند ترحيله).</summary>
     private async Task<Dictionary<Guid, StockMovement>> ReceiptMovementsAsync(List<PurchaseLandedCostAllocation> allocations, CancellationToken ct)
@@ -433,39 +414,9 @@ public class PurchaseLandedCostService : IPurchaseLandedCostService
     /// يغيّر تكلفة حركات الشراء ويعيد بناء تكلفة أصنافها. التغيّر يُحسب بإعادة البناء قبل التغيير وبعده (فلا يدخل فيه أي فرق سابق
     /// بين التكلفة الحية وحركاتها) ثم يُضاف للمتوسط الحي. يُرجع تغيّر قيمة كل صنف كما يراه حساب المخزون.
     /// </summary>
-    private async Task<(Dictionary<Guid, decimal> ValueChange, CostingMethod Method)> ApplyCostAsync(Dictionary<Guid, decimal> increases,
+    private Task<(Dictionary<Guid, decimal> ValueChange, CostingMethod Method)> ApplyCostAsync(Dictionary<Guid, decimal> increases,
         PurchaseLandedCost voucher, string notes, CancellationToken ct)
-    {
-        var policy = await _db.Set<CostingPolicy>().AsNoTracking().FirstOrDefaultAsync(ct) ?? new CostingPolicy();
-        var ids = increases.Keys.ToList();
-        var touched = await _db.Set<StockMovement>().Where(m => ids.Contains(m.Id)).Select(m => m.ItemId).Distinct().ToListAsync(ct);
-        var change = new Dictionary<Guid, decimal>();
-        foreach (var itemId in touched)
-        {
-            var product = await _db.Set<Product>().FirstAsync(p => p.Id == itemId, ct);
-            var ordered = (await _db.Set<StockMovement>().Where(m => m.ItemId == itemId).ToListAsync(ct)).OrderBy(m => m.Date).ThenBy(m => m.CreatedAt).ToList();
-            var before = Replayed(product, ordered, policy);
-            foreach (var m in ordered.Where(m => increases.ContainsKey(m.Id))) m.UnitCost = Math.Max(0, m.UnitCost + increases[m.Id]);
-            var after = Replayed(product, ordered, policy);
-
-            var liveBefore = InventoryValuation.Value(product);
-            var delta = InventoryValuation.Value(after) - InventoryValuation.Value(before);
-            if (product.CurrentStock > 0 && delta != 0)
-                product.AverageCost = Math.Max(0, Math.Round(product.AverageCost + delta / product.CurrentStock, 4));
-            if (after.LastPurchaseCost != before.LastPurchaseCost) product.LastPurchaseCost = after.LastPurchaseCost;
-            change[itemId] = InventoryValuation.Value(product) - liveBefore;
-            InventoryValuation.AddRevaluation(_db, product, change[itemId], voucher.VoucherNumber, notes, voucher.Id); // أثر السند في سجل الصنف
-        }
-        await _db.SaveChangesAsync(ct);
-        return (change, policy.Method);
-    }
-
-    private static Product Replayed(Product product, List<StockMovement> ordered, CostingPolicy policy)
-    {
-        var copy = new Product { StandardCost = product.StandardCost, LastPurchaseCost = 0 };
-        StockReplay.Apply(copy, ordered, policy);
-        return copy;
-    }
+        => InventoryCostAdjustment.ApplyAsync(_db, increases, voucher.VoucherNumber, notes, voucher.Id, ct);
 
     private sealed record Posted(Guid? EntryId, decimal Inventory, decimal Expensed, AccountRef ExpensedAccount);
 

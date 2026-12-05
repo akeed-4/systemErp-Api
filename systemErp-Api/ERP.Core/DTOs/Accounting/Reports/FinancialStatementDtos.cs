@@ -41,6 +41,8 @@ public class FinancialPositionDto
 {
     public DateTime AsOf { get; set; }
     public DateTime? CompareAsOf { get; set; }
+    /// <summary>الموقع الذي نُسبت إليه الأرصدة؛ null = المنشأة كاملة.</summary>
+    public Guid? WarehouseId { get; set; }
     public StatementSectionDto CurrentAssets { get; set; } = new();
     public StatementSectionDto NonCurrentAssets { get; set; } = new();
     public StatementSectionDto TotalAssets { get; set; } = new();

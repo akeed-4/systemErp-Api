@@ -158,6 +158,8 @@ public class SaveAccountingSettingsDto
     public bool? SalesDeliveryManagementEnabled { get; set; }
     /// <summary>إدارة استلام المشتريات؛ فارغ = بلا تغيير. التعطيل يُرفض إن بقيت فواتير غير مستلمة بكمية متبقية.</summary>
     public bool? PurchaseReceiptManagementEnabled { get; set; }
+    /// <summary>سياسة الرصيد السالب للخزينة (allow / prohibit_cash_boxes / prohibit_all)؛ فارغ = بلا تغيير.</summary>
+    public string? NegativeTreasuryPolicy { get; set; }
 }
 
 public class AccountingSettingsDto : SaveAccountingSettingsDto

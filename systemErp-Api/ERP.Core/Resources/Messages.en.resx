@@ -2726,4 +2726,43 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="StorageFileNotFound" xml:space="preserve"><value>File not found.</value></data>
   <data name="StorageRetentionNotExpired" xml:space="preserve"><value>A file cannot be permanently deleted before its retention period ends.</value></data>
   <data name="StorageLinkExpired" xml:space="preserve"><value>The download link is invalid or expired.</value></data>
+  <data name="PurchaseCorrectionNotFound" xml:space="preserve"><value>Purchase invoice correction not found.</value></data>
+  <data name="PurchaseCorrectionNotDraft" xml:space="preserve"><value>The correction is not a draft: it cannot be edited, deleted or posted again.</value></data>
+  <data name="PurchaseCorrectionAlreadyCancelled" xml:space="preserve"><value>The correction is already cancelled.</value></data>
+  <data name="PurchaseCorrectionTypeInvalid" xml:space="preserve"><value>Invalid correction type.</value></data>
+  <data name="PurchaseCorrectionReasonRequired" xml:space="preserve"><value>A correction reason is required.</value></data>
+  <data name="PurchaseCorrectionCancelReasonRequired" xml:space="preserve"><value>A cancellation reason is required.</value></data>
+  <data name="PurchaseCorrectionInvoiceInvalid" xml:space="preserve"><value>Corrections apply to posted purchase invoices only (not returns, drafts or cancelled): {0}.</value></data>
+  <data name="PurchaseCorrectionDeliveryDeferred" xml:space="preserve"><value>This purchase invoice is "not received": its value sits on goods-not-received and cannot be corrected with this document; edit it before receipt or after cancelling its receipts.</value></data>
+  <data name="PurchaseCorrectionDateBeforeInvoice" xml:space="preserve"><value>The correction date cannot precede the invoice date ({0:yyyy-MM-dd}).</value></data>
+  <data name="PurchaseCorrectionNoChange" xml:space="preserve"><value>Nothing to correct: no price, discount, cost center or quantity changed.</value></data>
+  <data name="PurchaseCorrectionLineInvalid" xml:space="preserve"><value>Correction lines do not match the lines of invoice {0} (missing or duplicated line).</value></data>
+  <data name="PurchaseCorrectionLineLocked" xml:space="preserve"><value>"{0}" cannot be corrected with this document: it is a kit/assembly (its components carry the cost) or rented equipment tied to a rental accrual.</value></data>
+  <data name="PurchaseCorrectionNoNetQuantity" xml:space="preserve"><value>"{0}": its full quantity was returned to the supplier, so it cannot be corrected.</value></data>
+  <data name="PurchaseCorrectionValuesInvalid" xml:space="preserve"><value>Invalid correction values: price, discount and quantity cannot be negative, and the discount cannot exceed the line amount.</value></data>
+  <data name="PurchaseCorrectionSupplierNoteRequired" xml:space="preserve"><value>Adjusting input VAT requires a tax document from the supplier: enter the supplier note number and date.</value></data>
+  <data name="PurchaseCorrectionSettlementRequired" xml:space="preserve"><value>The invoice has no supplier account: choose the cash or bank account to settle the difference.</value></data>
+  <data name="PurchaseCorrectionSettlementInvalid" xml:space="preserve"><value>The settlement account must be an active, postable cash or bank account.</value></data>
+  <data name="PurchaseCorrectionMovementMissing" xml:space="preserve"><value>The purchase movement of "{0}" was not found: its cost cannot be corrected.</value></data>
+  <data name="PurchaseCorrectionOpenDraftExists" xml:space="preserve"><value>Purchase invoice {0} already has an open correction draft ({1}): complete or delete it first.</value></data>
+  <data name="PurchaseCorrectionSupplementaryNoCancel" xml:space="preserve"><value>A quantity-increase correction is not cancelled here: supplementary invoice {0} follows its own rules (purchase return or edit).</value></data>
+  <data name="PurchaseCorrectionSupplementaryNotPosted" xml:space="preserve"><value>The supplementary invoice was not posted (pending approval or draft), so the correction was not posted.</value></data>
+  <data name="PurchaseCorrectionHasLaterCorrection" xml:space="preserve"><value>This correction cannot be cancelled: a later correction on the same lines builds on it ({0}); cancel the later one first.</value></data>
+  <data name="PurchaseCorrectionHasLaterReturn" xml:space="preserve"><value>This correction cannot be cancelled: a purchase return was posted after it at the corrected price ({0}); delete the return or correct with a new document.</value></data>
+  <data name="PurchaseCorrectionPreviewUnavailable" xml:space="preserve"><value>The correction journal preview is not available inside another operation.</value></data>
+  <data name="PurchaseCorrectionPosted" xml:space="preserve"><value>Purchase invoice correction posted</value></data>
+  <data name="PurchaseCorrectionCancelled" xml:space="preserve"><value>Purchase invoice correction cancelled</value></data>
+  <data name="PurchaseInvoiceHasCorrections" xml:space="preserve"><value>Purchase invoice {0} has corrections ({1}): its items and amounts cannot be edited, nor can it be deleted. Correct it with a new correction document, or cancel the corrections first.</value></data>
+  <data name="PurchaseInvoiceIsSupplementary" xml:space="preserve"><value>Purchase invoice {0} is supplementary to correction {1}: it cannot be deleted; handle it with a purchase return.</value></data>
+  <data name="PostedPurchaseEditBlocked" xml:space="preserve"><value>Purchase invoice {0} is posted, and the requested change ({1}) means fully reversing and reposting it, which is not allowed once later movements exist on its items: "{2}" came in at {3} {6}, {4} of it was used later, and {5} is available now at its location. To change it correctly: the description and supplier invoice number save without changing items or amounts; price, discount, cost-center or quantity-increase changes go through a "Purchase invoice correction"; quantity decreases go through a purchase return.</value></data>
+  <data name="PostedPurchaseEditKindQuantities" xml:space="preserve"><value>changing quantities or items</value></data>
+  <data name="PostedPurchaseEditKindPrices" xml:space="preserve"><value>changing prices, discounts or VAT</value></data>
+  <data name="PostedPurchaseEditKindCostCenters" xml:space="preserve"><value>changing cost centers or locations</value></data>
+  <data name="PostedPurchaseEditKindOther" xml:space="preserve"><value>changing data that affects the journal (supplier, date, payment, accounts)</value></data>
+  <data name="PurchaseInvoiceMetadataUpdated" xml:space="preserve"><value>Invoice details (description and reference) updated without reversing its journal or movements.</value></data>
+  <data name="DuplicateRequestInProgress" xml:space="preserve"><value>This request is already being processed (the same form was submitted twice). Wait a moment and refresh the list; the document will not be created twice.</value></data>
+  <data name="PostedInvoiceEditHasReturns" xml:space="preserve"><value>A posted invoice with posted returns cannot be edited: the returns were based on its current quantities and prices. Delete the returns first, or settle the difference with a return or note.</value></data>
+  <data name="PostedInvoiceEditHasPayments" xml:space="preserve"><value>A posted invoice with allocated receipt/payment vouchers cannot be edited: remove the voucher allocations first, then edit the invoice.</value></data>
+  <data name="NegativeTreasuryBalance" xml:space="preserve"><value>The balance of {0} "{1}" is not enough for this operation: it would become {2}. The treasury policy in settings does not allow a negative balance for this account.</value></data>
+  <data name="InvalidNegativeTreasuryPolicy" xml:space="preserve"><value>Invalid negative treasury policy: allow, prohibit cash boxes, or prohibit cash boxes and banks.</value></data>
 </root>

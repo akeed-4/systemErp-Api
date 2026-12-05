@@ -2,6 +2,9 @@ namespace ERP.Core.DTOs.Accounting;
 
 public partial class CreateVoucherDto
 {
+    /// <summary>معرّف طلب الإنشاء يولّده النموذج عند فتحه ويعيد إرساله مع كل محاولة: إعادة الطلب نفسه تُرجع المستند الأول ولا تُنشئ نسخة ثانية (AUD-04).</summary>
+    public Guid? ClientRequestId { get; set; }
+
     public string? Module { get; set; }
     /// <summary>الرقم اليدوي (يُعتمد فقط إن كان نوع السند مضبوطاً يدوياً).</summary>
     public string VoucherNumber { get; set; } = string.Empty;

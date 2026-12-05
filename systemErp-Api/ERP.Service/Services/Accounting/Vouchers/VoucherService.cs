@@ -73,6 +73,9 @@ public class VoucherService : IVoucherService
     public Task<VoucherDto> CreateAsync(CreateVoucherDto r, CancellationToken ct = default)
         => _tx.RunAsync(async token =>
         {
+            // إعادة إرسال الطلب نفسه تُرجع السند الأول ولا تُنشئ ثانياً
+            var claim = await IdempotencyClaims.ClaimAsync(_db, IdempotencyClaims.Voucher, r.ClientRequestId, token);
+            if (claim.ExistingDocumentId is { } replayed) return await GetAsync(replayed, token);
             await PrepareDepositAsync(r, null, token);
             // السند الجديد الذي يدخله المستخدم: طريقة الدفع يختارها بنفسه (سندات النظام تحدد حسابها)
             if (!r.SystemGenerated && !r.IsSplitPayment && r.PaymentMethod != "deposit")
@@ -94,6 +97,7 @@ public class VoucherService : IVoucherService
             }, token);
             voucher.AmountInWordsAr = ArabicAmountInWords.Riyals(r.Amount);
             _db.Add(voucher);
+            claim.Complete(voucher.Id);
             await _db.SaveChangesAsync(token);
             await PostAsync(voucher, r, token);
             if (r.DepositVehicleId.HasValue)

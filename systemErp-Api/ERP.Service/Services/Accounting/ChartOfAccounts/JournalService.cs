@@ -78,9 +78,13 @@ public class JournalService : IJournalService
     public Task<JournalEntryDto> CreateManualAsync(CreateJournalEntryDto r, CancellationToken ct = default)
         => _tx.RunAsync(async token =>
         {
+            // إعادة إرسال الطلب نفسه تُرجع القيد الأول ولا تُنشئ ثانياً
+            var claim = await IdempotencyClaims.ClaimAsync(_db, IdempotencyClaims.JournalEntry, r.ClientRequestId, token);
+            if (claim.ExistingDocumentId is { } replayed) return await GetAsync(replayed, token);
             var request = ToRequest(r);
             request.UserEntered = true; request.ManualNumber = r.EntryNumber; // قيد يدوي: رقمه يدوي إن ضُبط نوع القيود يدوياً
             var result = await _posting.PostAsync(request, token);
+            await claim.CompleteAsync(_db, result.JournalEntryId, token);
             await _audit.LogAsync("JOURNAL_ENTRY_CREATED", nameof(JournalEntry), result.JournalEntryId.ToString(), $"قيد يدوي {result.EntryNumber}", token);
             return await GetAsync(result.JournalEntryId, token);
         }, ct);

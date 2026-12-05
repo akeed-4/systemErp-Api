@@ -233,6 +233,24 @@ public class AccountingSettings : BaseEntity
     public bool SalesDeliveryManagementEnabled { get; set; }
     /// <summary>إدارة استلام المشتريات (مستقلة عن التسليم): «غير مستلمة» في فاتورة الشراء وسند الاستلام منها، بالقواعد نفسها.</summary>
     public bool PurchaseReceiptManagementEnabled { get; set; }
+    /// <summary>
+    /// سياسة الرصيد السالب للخزينة عند الترحيل (<see cref="NegativeTreasuryPolicies"/>): يُرفض القيد الذي ينزل بحساب نقدية مشمول تحت الصفر
+    /// أو يزيد سالبه. لا تشمل قيود العكس والإقفال والأرصدة الافتتاحية، ولا تمس أي قيد قائم.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(24)]
+    public string NegativeTreasuryPolicy { get; set; } = NegativeTreasuryPolicies.ProhibitCashBoxes;
+}
+
+/// <summary>قيم <see cref="AccountingSettings.NegativeTreasuryPolicy"/>.</summary>
+public static class NegativeTreasuryPolicies
+{
+    /// <summary>بلا منع (السلوك السابق).</summary>
+    public const string Allow = "allow";
+    /// <summary>الصناديق النقدية لا تنزل تحت الصفر؛ البنوك مسموح لها (سحب على المكشوف).</summary>
+    public const string ProhibitCashBoxes = "prohibit_cash_boxes";
+    /// <summary>الصناديق والبنوك معاً.</summary>
+    public const string ProhibitAll = "prohibit_all";
+    public static readonly IReadOnlySet<string> All = new HashSet<string> { Allow, ProhibitCashBoxes, ProhibitAll };
 }
 
 /// <summary>مقاسات الطباعة المقبولة لـ <see cref="AccountingSettings.DefaultPrintFormat"/>.</summary>

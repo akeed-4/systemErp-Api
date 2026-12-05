@@ -184,6 +184,8 @@ public static class PermissionCatalog
             Crud(A.Approve, A.Post), new[] { "purchases", "stock-transfers", "costing", "purchases/delivery-notes" }),
         new(PurchaseLandedCostsScreenId, "purchases", "التكاليف الإضافية للمشتريات (شحن، جمارك، تخليص)", "Purchase Landed Costs (Freight, Customs, Clearance)",
             Crud(A.Approve, A.Cancel), new[] { "purchases/landed-costs" }, InheritsFrom: "purchases"),
+        new(PurchaseInvoiceCorrectionsScreenId, "purchases", "تصحيح فواتير المشتريات المرحّلة (فرق السعر، المراكز، زيادة الكمية)", "Posted Purchase Invoice Corrections",
+            Crud(A.Post, A.Cancel), new[] { "purchases/invoice-corrections" }, InheritsFrom: "purchases"),
         // اعتماد طلب الشراء منفصلاً عن اعتماد فواتير المشتريات: مدير يعتمد الطلبات (بحد اعتماده) دون صلاحية على الفواتير؛
         // يرث «اعتماد» المشتريات حتى تُحفظ له صلاحية مستقلة
         new(PurchaseRequisitionApprovalScreenId, "purchases", "طلبات الشراء: اعتماد الطلب", "Purchase Requisitions: Approve",
@@ -385,6 +387,7 @@ public static class PermissionCatalog
     public const string WhatsAppScreenId = "whatsapp";
     public const string WhatsAppSendScreenId = "whatsapp-send";
     public const string PurchaseLandedCostsScreenId = "purchase-landed-costs";
+    public const string PurchaseInvoiceCorrectionsScreenId = "purchase-invoice-corrections";
     public const string PurchaseRequisitionApprovalScreenId = "purchase-requisition-approval";
     public const string PurchaseQuotationAwardScreenId = "purchase-quotation-award";
     public const string ContractCertificateApprovalScreenId = "contract-certificate-approval";

@@ -24,7 +24,7 @@ public class FinancialStatementService : IFinancialStatementService
     /// استبعاد الإقفال يشمل عكس قيد الإقفال (إعادة فتح السنة)، وإلا حُسب إيراد السنة ومصروفها مرتين.
     /// </summary>
     private async Task<List<Movement>> NetByAccountAsync(DateTime? from, DateTime to, bool excludeYearClosing, string? module, CancellationToken ct,
-        List<Guid>? costCenters = null, Guid? warehouseId = null)
+        List<Guid>? costCenters = null, Guid? warehouseId = null, bool includeDepreciationCredits = false)
     {
         var q = from l in IncomeLines(@from, to, excludeYearClosing, module, costCenters, warehouseId)
                 group l by l.AccountCode into g
@@ -39,7 +39,7 @@ public class FinancialStatementService : IFinancialStatementService
                                       join line in LedgerLines.Current(_db) on e.Id equals line.JournalEntryId
                                       where d.WarehouseId == site && e.Date < end && (start == null || e.Date >= start)
                                             && (costCenters == null || (d.CostCenterId != null && costCenters.Contains(d.CostCenterId.Value)))
-                                            && line.Debit > line.Credit
+                                            && (includeDepreciationCredits || line.Debit > line.Credit)
                                       group line by line.AccountCode into grouped
                                       select new { Code = grouped.Key, Amount = grouped.Sum(x => x.Debit - x.Credit) }).ToListAsync(ct);
             movements.AddRange(depreciation.Select(d => new Movement(d.Code, d.Amount)));
@@ -190,13 +190,14 @@ public class FinancialStatementService : IFinancialStatementService
 
     // ---------------- قائمة المركز المالي ----------------
     public async Task<FinancialPositionDto> GetFinancialPositionAsync(DateTime? asOf, DateTime? compareAsOf, string? module = null, bool includeZero = false,
-        CancellationToken ct = default)
+        Guid? warehouseId = null, CancellationToken ct = default)
     {
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
         var date = (asOf ?? SaudiTime.Today).Date;
         var compareDate = compareAsOf?.Date;
         var accounts = await AccountsAsync(ct);
-        var current = await NetByAccountAsync(null, date, excludeYearClosing: false, module, ct);
-        var previous = compareDate.HasValue ? await NetByAccountAsync(null, compareDate.Value, excludeYearClosing: false, module, ct) : null;
+        var current = await NetByAccountAsync(null, date, excludeYearClosing: false, module, ct, warehouseId: warehouseId, includeDepreciationCredits: true);
+        var previous = compareDate.HasValue ? await NetByAccountAsync(null, compareDate.Value, excludeYearClosing: false, module, ct, warehouseId: warehouseId, includeDepreciationCredits: true) : null;
         // التصنيف المستقل عن الرمز (الصريح أو الموروث من الأب)
         var sections = AccountSections.Resolve(accounts.Values);
         string? BucketOf(Account a) => a.Type switch
@@ -210,7 +211,7 @@ public class FinancialStatementService : IFinancialStatementService
 
         var position = new FinancialPositionDto
         {
-            AsOf = date, CompareAsOf = compareDate,
+            AsOf = date, CompareAsOf = compareDate, WarehouseId = warehouseId,
             CurrentAssets = Section(accounts, current, previous, In("ca"), 1),
             NonCurrentAssets = Section(accounts, current, previous, In("nca"), 1),
             Liabilities = Section(accounts, current, previous, a => a.Type == AccountCategory.Liability, -1),
@@ -228,9 +229,9 @@ public class FinancialStatementService : IFinancialStatementService
         var tenant = await _db.Set<Tenant>().AsNoTracking().FirstAsync(ct);
         position.FiscalYearStart = FiscalPeriodService.YearOf(tenant, date).From;
         position.CompareFiscalYearStart = compareDate.HasValue ? FiscalPeriodService.YearOf(tenant, compareDate.Value).From : null;
-        var yearCurrent = await NetByAccountAsync(position.FiscalYearStart, date, excludeYearClosing: false, module, ct);
+        var yearCurrent = await NetByAccountAsync(position.FiscalYearStart, date, excludeYearClosing: false, module, ct, warehouseId: warehouseId, includeDepreciationCredits: true);
         var yearPrevious = compareDate.HasValue
-            ? await NetByAccountAsync(position.CompareFiscalYearStart, compareDate.Value, excludeYearClosing: false, module, ct) : null;
+            ? await NetByAccountAsync(position.CompareFiscalYearStart, compareDate.Value, excludeYearClosing: false, module, ct, warehouseId: warehouseId, includeDepreciationCredits: true) : null;
         var yearResult = Section(accounts, yearCurrent, yearPrevious, IsResult, -1);
         position.CurrentYearProfit = new StatementSectionDto { Total = yearResult.Total, Comparative = yearResult.Comparative };
         position.PriorYearsUnclosedProfit = Total((position.UnclosedProfit, 1), (position.CurrentYearProfit, -1));

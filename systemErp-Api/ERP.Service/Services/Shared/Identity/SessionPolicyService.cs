@@ -43,7 +43,7 @@ public class SessionPolicyService : ISessionPolicyService
             .Where(s => s.Key == PlatformSetting.SingleSessionDefault || s.Key == PlatformSetting.SingleSessionTenantOverride)
             .ToDictionaryAsync(s => s.Key, s => s.Value, ct);
         bool Read(string key, bool fallback) => rows.TryGetValue(key, out var v) && bool.TryParse(v, out var b) ? b : fallback;
-        return (Read(PlatformSetting.SingleSessionDefault, false), Read(PlatformSetting.SingleSessionTenantOverride, true));
+        return (Read(PlatformSetting.SingleSessionDefault, true), Read(PlatformSetting.SingleSessionTenantOverride, true));
     }
 
     internal static bool Effective(bool? tenantChoice, bool platformDefault, bool tenantMayOverride)

@@ -270,6 +270,9 @@ public class TradeInvoiceEngine
     public async Task<InvoiceDto> CreateAsync<T>(CreateInvoiceDto r, CancellationToken ct) where T : InvoiceBase, new()
         => await SendToZatcaIfRequestedAsync<T>(await _tx.RunAsync(async token =>
         {
+            // إعادة إرسال الطلب نفسه (انقطاع بعد الحفظ أو نقرتان) تُرجع الفاتورة الأولى ولا تُنشئ ثانية
+            var claim = await IdempotencyClaims.ClaimAsync(_db, typeof(T).Name, r.ClientRequestId, token);
+            if (claim.ExistingDocumentId is { } replayed) return await GetAsync<T>(replayed, token);
             await EnsureOpenPeriodAsync(r.IssueDate, token);
             r.ExistingInvoiceId = null;
             // المستند الجديد الذي يدخله المستخدم: طريقة الدفع الفوري يختارها بنفسه (المرتجع يرث طريقة أصله)
@@ -283,6 +286,7 @@ public class TradeInvoiceEngine
             // ترقيم يدوي لهذا النوع: الرقم المُدخل (بعد التحقق من صيغته وتكراره) من الإنشاء ولو مسودة
             if (await ManualNumberAsync(invoice, r.InvoiceNumber, r.SystemGenerated, token) is { } manual) invoice.InvoiceNumber = manual;
             _db.Add(invoice);
+            claim.Complete(invoice.Id);
             await OnSavingAsync(invoice, deleting: false, token);
             await ClaimSourceAsync(invoice, token);
             await _db.SaveChangesAsync(token);
@@ -368,6 +372,34 @@ public class TradeInvoiceEngine
                 if (given.DeliveryDeferred != currentDeferred
                     && await _db.Set<InvoiceBase>().AnyAsync(i => i.OriginalInvoiceId == invoice.Id && i.Status == "posted", token))
                     throw new ConflictException(Messages.InvoiceDeliveryModeHasReturns);
+            }
+            // فاتورة مشتريات مرحّلة: ما لا يمس القيد والحركات (البيان، رقم فاتورة المورد) يُحفظ دون عكسها؛ وما يمسّها لا يُعكس كاملاً
+            // بعد تصحيحات عليها أو حركات لاحقة على أصنافها، بل يُوجَّه لمستند التصحيح أو المرتجع برسالة تبيّن المستهلك والمتاح
+            if (!returnEdit && invoice.Status == "posted" && invoice.Kind == InvoiceKind.Purchase && !invoice.IsReturn)
+            {
+                given!.ExistingInvoiceId = id;
+                var proposed = await BuildAsync<T>(given, token);
+                if (given.IssueDate == default) proposed.IssueDate = invoice.IssueDate;
+                var changeKind = PurchaseCorrections.FinancialChangeKind(invoice, proposed);
+                if (changeKind == null)
+                {
+                    var (oldNotes, oldReference) = (invoice.Notes, invoice.ReferenceNumber);
+                    (invoice.Notes, invoice.ReferenceNumber) = (proposed.Notes, proposed.ReferenceNumber);
+                    await _db.SaveChangesAsync(token);
+                    await _audit.LogAsync("PURCHASE_POSTED_METADATA_EDITED", typeof(T).Name, invoice.Id.ToString(),
+                        $"تعديل بيانات فاتورة المشتريات المرحّلة {invoice.InvoiceNumber} دون عكسها: البيان «{oldNotes}» ← «{invoice.Notes}»، رقم فاتورة المورد «{oldReference}» ← «{invoice.ReferenceNumber}»", token);
+                    return await GetAsync<T>(id, token);
+                }
+                var corrections = await PurchaseCorrections.ActiveNumbersAsync(_db, invoice.Id, token);
+                if (corrections.Count > 0)
+                    throw new ConflictException(string.Format(Messages.PurchaseInvoiceHasCorrections, invoice.InvoiceNumber, string.Join("، ", corrections)));
+                if (await PurchaseCorrections.FullEditBlockerAsync(_db, invoice, token) is { } blocker)
+                {
+                    var factor = InvoiceLineStock.Factor(blocker.Line);
+                    throw new ConflictException(string.Format(Messages.PostedPurchaseEditBlocked, invoice.InvoiceNumber, changeKind, blocker.Line.ItemName,
+                        blocker.Line.Quantity.ToString("0.####"), (blocker.Consumed / factor).ToString("0.####"),
+                        (blocker.Available / factor).ToString("0.####"), blocker.Line.Unit));
+                }
             }
             // المرحّلة (قبل إرسالها للهيئة): يُعكس قيدها وحركاتها المخزنية ثم يُعاد ترحيلها بنفس رقمها بعد التعديل
             var wasPosted = invoice.Status == "posted";
@@ -503,6 +535,15 @@ public class TradeInvoiceEngine
         if (invoice.Kind == InvoiceKind.Purchase && await _db.Set<PurchaseLandedCostInvoice>()
                 .AnyAsync(l => l.InvoiceId == invoice.Id && l.Voucher.Status == PurchaseLandedCostStatus.Approved, ct))
             throw new ConflictException(Messages.PurchaseInvoiceHasLandedCosts);
+        // تصحيحات مستندية على الفاتورة: عكسها وإعادة ترحيلها يُسقط فروقها (السعر/المراكز)؛ تُلغى التصحيحات أولاً
+        if (invoice.Kind == InvoiceKind.Purchase && !isReturnDoc
+            && await PurchaseCorrections.ActiveNumbersAsync(_db, invoice.Id, ct) is { Count: > 0 } corrections)
+            throw new ConflictException(string.Format(Messages.PurchaseInvoiceHasCorrections, invoice.InvoiceNumber, string.Join("، ", corrections)));
+        // الفاتورة التكميلية لتصحيح زيادة الكمية: جزء من التصحيح المرحّل، فلا تُحذف (يُرجع ما زاد بمرتجع مشتريات)
+        if (forDelete && invoice.Kind == InvoiceKind.Purchase && await _db.Set<PurchaseInvoiceCorrection>().AsNoTracking()
+                .Where(c => c.SupplementaryInvoiceId == invoice.Id && c.Status == PurchaseCorrectionStatus.Posted)
+                .Select(c => c.CorrectionNumber).FirstOrDefaultAsync(ct) is { } correctionNumber)
+            throw new ConflictException(string.Format(Messages.PurchaseInvoiceIsSupplementary, invoice.InvoiceNumber, correctionNumber));
 
         var stockItems = invoice.Lines.Where(InvoiceLineStock.MovesItself).ToList();
         var policy = await _db.Set<CostingPolicy>().AsNoTracking().FirstOrDefaultAsync(ct) ?? new CostingPolicy();
@@ -525,6 +566,13 @@ public class TradeInvoiceEngine
             // الحذف: لا يُحذف مستند بُني عليه مرتجع أو وُزّع عليه سند (يبقى أثرهما بلا أصل)
             if (await _db.Set<InvoiceBase>().AnyAsync(i => i.OriginalInvoiceId == invoice.Id, ct)) throw new ConflictException(Messages.PostedInvoiceDeleteHasReturns);
             if (await _db.Set<VoucherAllocation>().AnyAsync(a => a.InvoiceId == invoice.Id, ct)) throw new ConflictException(Messages.PostedInvoiceDeleteHasPayments);
+        }
+        else if (!isReturnDoc)
+        {
+            // التعديل المالي (AUD-08): المرتجع المرحّل بُني على كميات الفاتورة وأسعارها، والسند الموزّع سدّد مبلغها؛
+            // إعادة ترحيلها بأرقام جديدة تترك المرتجع يتجاوز الأصل أو التوزيع يتجاوز المستحق. يُعالج الفرق بمرتجع/إشعار أو يُلغى ما عليها أولاً
+            if (await _db.Set<InvoiceBase>().AnyAsync(i => i.OriginalInvoiceId == invoice.Id && i.Status == "posted", ct)) throw new ConflictException(Messages.PostedInvoiceEditHasReturns);
+            if (await _db.Set<VoucherAllocation>().AnyAsync(a => a.InvoiceId == invoice.Id, ct)) throw new ConflictException(Messages.PostedInvoiceEditHasPayments);
         }
         if (invoice is Invoice car) foreach (var ext in _extensions) await ext.OnUnpostingAsync(car, ct);
         // التعديل: يبقى القيد ويُستبدل في مكانه بنفس رقمه عند إعادة الترحيل (FinalizeAsync). الحذف: يُحذف القيد وأسطره نهائياً بلا قيد عكسي.
@@ -665,13 +713,24 @@ public class TradeInvoiceEngine
         where TOriginal : InvoiceBase, new() where TReturn : InvoiceBase, new()
         => await SendToZatcaIfRequestedAsync<TReturn>(await _tx.RunAsync(async token =>
         {
+            // إعادة إرسال طلب المرتجع نفسه تُرجع المرتجع الأول؛ الحجز قبل فحص المتبقي حتى لا يُرفض التكرار برسالة كمية مضللة
+            var claim = await IdempotencyClaims.ClaimAsync(_db, typeof(TReturn).Name, r.ClientRequestId, token);
+            if (claim.ExistingDocumentId is { } replayed) return await GetAsync<TReturn>(replayed, token);
+            r.ClientRequestId = null; // حُجز هنا؛ الإنشاء الداخلي (والامتدادات) بلا معرّف
             var original = await ReturnOriginalAsync<TOriginal>(r, token);
+            InvoiceDto? created = null;
             if (original is Invoice car)
                 foreach (var ext in _extensions)
-                    if (await ext.CreateReturnAsync(r, car, CreateAsync<TReturn>, token) is { } extensionReturn) return extensionReturn;
+                    if (await ext.CreateReturnAsync(r, car, CreateAsync<TReturn>, token) is { } extensionReturn) { created = extensionReturn; break; }
 
-            var dto = await BuildTradeReturnRequestAsync<TReturn>(original, r, null, token);
-            return await CreateAsync<TReturn>(dto, token);
+            if (created == null)
+            {
+                var dto = await BuildTradeReturnRequestAsync<TReturn>(original, r, null, token);
+                dto.ClientRequestId = null;
+                created = await CreateAsync<TReturn>(dto, token);
+            }
+            await claim.CompleteAsync(_db, created.Id, token);
+            return created;
         }, ct), ct);
 
     /// <summary>
@@ -721,6 +780,8 @@ public class TradeInvoiceEngine
         var original = await Detailed(_db.Set<TOriginal>().AsNoTracking()).FirstOrDefaultAsync(i => i.Id == r.OriginalInvoiceId, token)
             ?? throw new NotFoundException(Messages.OriginalInvoiceNotFound);
         if (original.Status != "posted" || original.IsReturn) throw new ConflictException(Messages.OnlyPostedOriginalInvoiceCanBeReturned);
+        // مرتجع المشتريات يُبنى على الأسعار والمراكز السارية بعد تصحيحات الفاتورة المرحّلة (نسخة غير متتبَّعة)
+        await PurchaseCorrections.ApplyPostedAsync(_db, original, token);
         // فاتورة المستخلص تُلغى من المستخلص نفسه (يعكس معها قيدي الاسترداد والتكلفة ويعيد كمياته)؛ المرتجع الحر يفصلها عن مستخلصها
         if (original.ReferenceType == "contract_certificate" && !r.SystemGenerated)
             throw new ConflictException("فاتورة المستخلص تُلغى من شاشة المستخلصات (إلغاء الفاتورة) لا بمرتجع مستقل.");
@@ -772,6 +833,8 @@ public class TradeInvoiceEngine
         var original = await Detailed(_db.Set<TOriginal>().AsNoTracking()).FirstOrDefaultAsync(i => i.Id == r.OriginalInvoiceId, ct)
             ?? throw new NotFoundException(Messages.OriginalInvoiceNotFound);
         if (original.Status != "posted" || original.IsReturn) throw new ConflictException(Messages.OnlyPostedOriginalInvoiceCanBeReturned);
+        // مرتجع المشتريات يُبنى على الأسعار والمراكز السارية بعد تصحيحات الفاتورة المرحّلة (نسخة غير متتبَّعة)
+        await PurchaseCorrections.ApplyPostedAsync(_db, original, ct);
         // فترة الإرجاع تُفحص هنا أيضاً فيعرفها المستخدم قبل الاختيار لا عند الحفظ؛ تعديل مرتجع بتاريخه نفسه لا يُفحص (كالحفظ)
         var returnDate = r.ReturnDate ?? SaudiTime.Now;
         var savedDate = r.ExcludeReturnId is Guid editingId

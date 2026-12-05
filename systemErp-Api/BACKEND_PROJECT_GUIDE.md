@@ -53,7 +53,21 @@ ERP.Api → ERP.Core (contracts/DTOs/models) → ERP.Service → ErpDbContext
 - التعطيل يُرفض ما بقيت فواتير بكمية متبقية أو بيانات من فواتير لم يُؤكَّد توصيلها (`DeliveryPolicy.PendingCountAsync`). لا يمس القيود ولا حركات المخزون؛ دورة الاتفاقيات والبيانات المستقلة خارجها.
 - صلاحية إنشاء بيان التسليم من فاتورة: `sales-invoice-delivery-notes` (ترث `sales`)؛ سند الاستلام من فاتورة بـ `purchase-receipt-tracking`.
 
+## ضوابط تدقيق 2026-12-05 (المرحلة الأولى)
+
+- منع تكرار الإنشاء (AUD-04): `ClientRequestId` في `CreateInvoiceDto` و`CreateReturnInvoiceRequestDto` و`CreateVoucherDto` و`CreateJournalEntryDto`. `IdempotencyClaims.ClaimAsync` أول معاملة الإنشاء يحجزه في `IdempotencyRecord` (فريد `TenantId+Scope+Key`)؛ المعرّف المكتمل يُرجع المستند الأول، والمتزامن يُرفض `DuplicateRequestInProgress`. إنشاء جديد بمسار عام: احجز ثم `Complete`/`CompleteAsync` بمعرّف المستند داخل المعاملة نفسها.
+- الرصيد السالب للخزينة (AUD-05): `AccountingSettings.NegativeTreasuryPolicy` (`allow` / `prohibit_cash_boxes` الافتراضي / `prohibit_all`). يفرضه `AccountingPostingService.EnsureTreasuryPolicyAsync` في كل ترحيل واستبدال قيد: يُرفض ما ينزل بحساب مشمول تحت الصفر أو يزيد سالبه؛ العكس والإقفال والافتتاحي مستثناة. الصندوق: تحت مجموعة الصناديق وليس تحت البنوك ولا مرتبطاً ببطاقة بنك (`TreasuryAccounts.Snapshot.IsCashBox`). الهجرة تُبقي «allow» لمن في صناديقه سالب الآن.
+- تعديل فاتورة مرحّلة (AUD-08): `UnpostForEditAsync` يرفض التعديل المالي لفاتورة بيع/شراء عليها مرتجع مرحّل (`PostedInvoiceEditHasReturns`) أو سند موزّع (`PostedInvoiceEditHasPayments`). تعديل بيانات المشتريات غير المالية لا يمر به فيبقى مسموحاً.
+- البيع بالسالب (AUD-01) صلاحية مقصودة بقرار الإدارة؛ لا تُغيَّر.
+
 ## الجلسة الواحدة وعناوين البيئة
 
-- الـ JWT يحمل `sid`، وكل دخول (`AuthService`: الدخول، تسجيل المنشأة، قبول الدعوة) يكتب `User.ActiveSessionId` في تحديث واحد ذري. `SessionValidationMiddleware` (بعد `TenantMiddleware`) يرفض بـ 401 و`Errors=["SESSION_REPLACED"]` الرمز غير المطابق حين تكون السياسة مفعّلة؛ السياسة الفعلية من `ISessionPolicyService` (اختيار المنشأة `Tenant.SingleSessionPerUser` ضمن `PlatformSetting Security.*`) محفوظة في الذاكرة دقيقة وتُسقط عند تغييرها. `POST auth/logout` ينهي جلسة الجهاز إن كانت النشطة. لا Refresh Tokens.
+- الـ JWT يحمل `sid`، وكل دخول (`AuthService`: الدخول، تسجيل المنشأة، قبول الدعوة) يكتب `User.ActiveSessionId` في تحديث واحد ذري. سياسة الجلسة الواحدة مفعّلة افتراضياً، ويمكن ضبط افتراض المنصة والسماح بتجاوز المنشأة عبر `PlatformSetting Security.*`؛ عند تفعيلها يرفض `SessionValidationMiddleware` (بعد `TenantMiddleware`) بـ 401 و`Errors=["SESSION_REPLACED"]` الرمز غير المطابق. السياسة الفعلية من `ISessionPolicyService` محفوظة في الذاكرة دقيقة وتُسقط عند تغييرها. `POST auth/logout` ينهي جلسة الجهاز إن كانت النشطة. لا Refresh Tokens.
 - `PublicApiUrl` (Webhook الدفع وواتساب) و`FrontendUrl` (نتيجة الدفع وبوابة الموظف) وCORS لكل بيئة: الإنتاج في `appsettings.json` والمحلي في `appsettings.Development.json`.
+
+## تصحيح فواتير المشتريات المرحّلة
+
+- `PurchaseInvoiceCorrection` + `PurchaseInvoiceCorrectionLine` (ترحيل `20261207090000_PurchaseInvoiceCorrections`): أنواع `PriceAdjustment` (سعر/خصم/ضريبة بإشعار المورد)، `CostCenterReclass` (قيد إعادة تصنيف بتاريخ التصحيح)، `SupplementaryQuantity` (فاتورة مشتريات تكميلية مرتبطة). الحالات Draft → Posted → Cancelled؛ مسودة واحدة مفتوحة لكل فاتورة (فهرس فريد مُرشَّح).
+- الخدمة `PurchaseInvoiceCorrectionService` و`api/v1/purchase-invoice-corrections` (شاشة `purchase-invoice-corrections` ترث `purchases`، وسياسة اعتماد `purchase_invoice_correction`). التصحيح بتاريخه في فترة مفتوحة، على الكمية الصافية بعد المرتجعات، ولا يمس قيد الفاتورة ولا حركتها؛ «غير المستلمة» مستثناة، والفاتورة بلا حساب مورد تُسوّى على خزينة/بنك.
+- فرق التكلفة عبر `InventoryCostAdjustment.ApplyAsync` (المشترك مع التكاليف الإضافية): المخزون بتغيّر قيمته الفعلي والباقي تكلفة مبيعات أو فرق سعر حسب طريقة التكلفة. `PurchaseCorrections` مصدر القيم السارية للمرتجع والتصحيح التالي، والمستحق في `InvoiceBalances`.
+- `TradeInvoiceEngine.UpdateCoreAsync` لفاتورة مشتريات مرحّلة: البيان ورقم فاتورة المورد يُحفظان دون عكس (`PURCHASE_POSTED_METADATA_EDITED`)؛ وتغيير يمس القيد يُرفض بـ 409 إذا وُجدت تصحيحات أو حركات لاحقة/نقص رصيد (`PostedPurchaseEditBlocked` بالمستهلك والمتاح). الاختبارات: `tests/ERP.Tests/Accounting/PurchaseInvoiceCorrectionTests.cs`.

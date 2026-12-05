@@ -151,6 +151,15 @@ public static class ApprovalRegistry
             .Act(Cancel, (s, id, ct) => s.CancelAsync(id, ct))
             .Delete(Delete, (s, id, ct) => s.DeleteAsync(id, ct)).Handler;
 
+        // تصحيح فاتورة المشتريات المرحّلة: المبلغ قيمة الفرق المطلقة؛ الترحيل يُجرَّب في معاملة تُلغى قبل حجزه
+        yield return For<IPurchaseInvoiceCorrectionService, PurchaseInvoiceCorrectionDto>("purchase-invoice-corrections", "purchase_invoice_correction")
+            .Get((s, id, ct) => s.GetAsync(id, ct)).Amount(c => Math.Abs(c.TotalDifference))
+            .Create<SavePurchaseInvoiceCorrectionDto>(Create, (s, d, ct) => s.CreateAsync(d, ct))
+            .Update<SavePurchaseInvoiceCorrectionDto>(Edit, (s, id, d, ct) => s.UpdateAsync(id, d, ct))
+            .Act(Post, (s, id, ct) => s.PostAsync(id, ct))
+            .Update<CancelPurchaseInvoiceCorrectionDto>(Cancel, (s, id, d, ct) => s.CancelAsync(id, d, ct))
+            .Delete(Delete, (s, id, ct) => s.DeleteAsync(id, ct)).Handler;
+
         // ترسية عروض الموردين: المعرّف طلب عروض الأسعار، والمبلغ إجمالي أوامر الشراء الناتجة (من التجربة)؛ يُنفَّذ بالترسية نفسها عند الاعتماد النهائي
         yield return For<IPurchaseCycleService, PurchaseRfqDto>("purchase-rfq-award", "purchase_quotation_award")
             .Get((s, id, ct) => s.GetRfqAsync(id, ct)).Amount(r => r.Orders.Where(o => o.Status != "cancelled").Sum(o => o.GrandTotal))

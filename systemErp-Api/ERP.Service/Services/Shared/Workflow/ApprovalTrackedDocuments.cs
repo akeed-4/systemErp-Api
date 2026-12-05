@@ -114,6 +114,9 @@ public static class ApprovalTrackedDocuments
         Doc<PurchaseLandedCost>("purchase_landed_cost", "purchase-landed-costs", "سند تكاليف شحن مشتريات", "Purchase landed cost voucher",
             nameof(PurchaseLandedCost.Status), S(nameof(PurchaseLandedCostStatus.Draft)), S(nameof(PurchaseLandedCostStatus.Approved)),
             v => v.VoucherNumber, _ => "/purchases/landed-costs", amount: v => v.GrandTotal),
+        Doc<PurchaseInvoiceCorrection>("purchase_invoice_correction", PermissionCatalog.PurchaseInvoiceCorrectionsScreenId, "تصحيح فاتورة مشتريات", "Purchase invoice correction",
+            nameof(PurchaseInvoiceCorrection.Status), S(nameof(PurchaseCorrectionStatus.Draft)), S(nameof(PurchaseCorrectionStatus.Posted)),
+            c => c.CorrectionNumber, c => $"/purchases/invoice-corrections?id={c.Id}", amount: c => Math.Abs(c.TotalDifference)),
 
         // ---------- المقاولات والعقود ----------
         Doc<SiteDailyReport>("site_daily_report", PermissionCatalog.SiteDailyReportsScreenId, "تقرير يومي للموقع", "Site daily report",

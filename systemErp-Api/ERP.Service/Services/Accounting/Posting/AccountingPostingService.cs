@@ -29,6 +29,7 @@ public class AccountingPostingService : IAccountingPostingService
         if (request.ReplaceEntryId is { } replaceId) return await ReplaceDocumentEntryAsync(replaceId, request, ct);
         await _periods.EnsureOpenAsync(request.Date, ct);
         var prepared = await PrepareAsync(request, ct);
+        var balancesBefore = BalancesOf(prepared);
         var entry = new JournalEntry
         {
             Module = ResolveModule(request.Module, request.SourceType),
@@ -49,6 +50,7 @@ public class AccountingPostingService : IAccountingPostingService
         };
         Attach(entry, prepared);
         _db.Add(entry);
+        await EnsureTreasuryPolicyAsync(request, prepared, balancesBefore, ct);
         await SyncLinkedEntityBalancesAsync(_db, prepared.Accounts, ct);
         await _db.SaveChangesAsync(ct);
         return new PostingResult(entry.Id, entry.EntryNumber);
@@ -61,6 +63,7 @@ public class AccountingPostingService : IAccountingPostingService
         await _periods.EnsureOpenAsync(entry.Date, ct);   // لا يُسحب قيد من فترة مقفلة
         await _periods.EnsureOpenAsync(request.Date, ct); // ولا يُنقل إليها
         var prepared = await PrepareAsync(request, ct);
+        var balancesBefore = BalancesOf(prepared);
         await UnapplyAsync(entry, ct);
         _db.RemoveRange(entry.Lines);
         entry.Lines.Clear();
@@ -68,6 +71,7 @@ public class AccountingPostingService : IAccountingPostingService
         entry.Description = request.Description;
         entry.Module = ResolveModule(request.Module ?? entry.Module, request.SourceType);
         Attach(entry, prepared);
+        await EnsureTreasuryPolicyAsync(request, prepared, balancesBefore, ct);
         await SyncLinkedEntityBalancesAsync(_db, prepared.Accounts, ct);
         await _db.SaveChangesAsync(ct);
     }
@@ -85,6 +89,7 @@ public class AccountingPostingService : IAccountingPostingService
         await _periods.EnsureOpenAsync(entry.Date, ct);
         await _periods.EnsureOpenAsync(request.Date, ct);
         var prepared = await PrepareAsync(request, ct);
+        var balancesBefore = BalancesOf(prepared);
         await UnapplyAsync(entry, ct);
         _db.RemoveRange(entry.Lines);
         entry.Lines.Clear();
@@ -93,6 +98,7 @@ public class AccountingPostingService : IAccountingPostingService
         entry.Module = ResolveModule(request.Module ?? entry.Module, request.SourceType);
         entry.ReferenceNumber = request.SourceNumber;
         Attach(entry, prepared);
+        await EnsureTreasuryPolicyAsync(request, prepared, balancesBefore, ct);
         await SyncLinkedEntityBalancesAsync(_db, prepared.Accounts, ct);
         await _db.SaveChangesAsync(ct);
         return new PostingResult(entry.Id, entry.EntryNumber);
@@ -639,6 +645,31 @@ public class AccountingPostingService : IAccountingPostingService
         => party ?? throw new ValidationFailedException(string.Format(Messages.PartyAccountRequiredForCredit, who));
 
     private static decimal Round(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
+
+    private static Dictionary<Guid, decimal> BalancesOf(Prepared p) => p.Accounts.ToDictionary(a => a.Id, a => a.Balance);
+
+    /// <summary>
+    /// سياسة الرصيد السالب للخزينة (AUD-05): بعد تطبيق القيد على الأرصدة، يُرفض إن نزل بحساب نقدية مشمول تحت الصفر أو زاد سالبه
+    /// (المقارنة بالرصيد قبل القيد، وفي الاستبدال قبل سحب القيد القديم: تعديل لا يزيد السالب يُقبل). قيود العكس والإقفال والأرصدة
+    /// الافتتاحية صورة لحركات قائمة أو بداية الدفاتر فلا تُمنع. يعمل داخل معاملة المتصل، فالرفض يُلغي المستند كله.
+    /// </summary>
+    private async Task EnsureTreasuryPolicyAsync(GenericPostingRequest request, Prepared p, Dictionary<Guid, decimal> before, CancellationToken ct)
+    {
+        if (request.SourceType is ReversalSource or FiscalPeriodService.ClosingSource or OpeningBalances.SourceType) return;
+        var dropped = p.Accounts.Where(a => a.IsDebitNature && a.Balance < -Tolerance && a.Balance < before[a.Id] - Tolerance).ToList();
+        if (dropped.Count == 0) return;
+        // منشأة قديمة بلا صف إعدادات لم تشملها الهجرة بسياستها: تبقى على السلوك السابق حتى يُحفظ لها إعداد
+        var policy = await _db.Set<AccountingSettings>().AsNoTracking().Select(s => s.NegativeTreasuryPolicy).FirstOrDefaultAsync(ct)
+            ?? NegativeTreasuryPolicies.Allow;
+        if (policy == NegativeTreasuryPolicies.Allow) return;
+        var chart = await TreasuryAccounts.LoadAsync(_db, ct);
+        var violating = dropped.FirstOrDefault(a => policy == NegativeTreasuryPolicies.ProhibitAll
+            ? chart.IsCash(a.Code)
+            : chart.IsCashBox(a.Code, a.LinkedEntityType == LinkedEntityType.Bank));
+        if (violating != null)
+            throw new ValidationFailedException(string.Format(Messages.NegativeTreasuryBalance, violating.Code, violating.NameAr,
+                violating.Balance.ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture)));
+    }
 
     /// <summary>الرصيد الطبيعي: مدين الطبيعة = مدين - دائن، ودائن الطبيعة = دائن - مدين.</summary>
     internal static void ApplyToBalance(Account account, decimal debit, decimal credit)

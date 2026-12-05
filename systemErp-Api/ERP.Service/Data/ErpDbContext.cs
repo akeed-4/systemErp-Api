@@ -156,6 +156,12 @@ public class ErpDbContext : DbContext
         (typeof(PurchaseLandedCost), nameof(PurchaseLandedCost.SupplierId), typeof(Supplier)),
         (typeof(PurchaseLandedCostLine), nameof(PurchaseLandedCostLine.ExpenseTypeId), typeof(PurchaseExpenseType)),
         (typeof(PurchaseLandedCostAllocation), nameof(PurchaseLandedCostAllocation.ItemId), typeof(Product)),
+        // تصحيح فاتورة المشتريات: الأصل والتكميلية في جدول PurchaseInvoice وحده، وسطره على سطر الأصل؛ لا يُحذف ما صُحِّح
+        (typeof(PurchaseInvoiceCorrection), nameof(PurchaseInvoiceCorrection.OriginalInvoiceId), typeof(PurchaseInvoice)),
+        (typeof(PurchaseInvoiceCorrection), nameof(PurchaseInvoiceCorrection.SupplementaryInvoiceId), typeof(PurchaseInvoice)),
+        (typeof(PurchaseInvoiceCorrection), nameof(PurchaseInvoiceCorrection.SupplierId), typeof(Supplier)),
+        (typeof(PurchaseInvoiceCorrectionLine), nameof(PurchaseInvoiceCorrectionLine.OriginalLineId), typeof(PurchaseInvoiceItem)),
+        (typeof(PurchaseInvoiceCorrectionLine), nameof(PurchaseInvoiceCorrectionLine.ItemId), typeof(Product)),
         // PurchaseLandedCostInvoice.InvoiceId وAllocation.InvoiceId: فاتورة في جدول PurchaseInvoice (TPC) أو فاتورة استلام مخزني (SourceType)، فلا قيد قاعدة بيانات عليه.
         (typeof(ContractApproval), nameof(ContractApproval.ContractId), typeof(CommercialContract)),
         (typeof(ContractStatusLog), nameof(ContractStatusLog.ContractId), typeof(CommercialContract)),
@@ -570,6 +576,7 @@ public class ErpDbContext : DbContext
         (typeof(ImportCostAdvance), nameof(ImportCostAdvance.Number)),
         (typeof(PurchaseExpenseType), nameof(PurchaseExpenseType.Code)),
         (typeof(PurchaseLandedCost), nameof(PurchaseLandedCost.VoucherNumber)),
+        (typeof(PurchaseInvoiceCorrection), nameof(PurchaseInvoiceCorrection.CorrectionNumber)),
         (typeof(User), nameof(User.Email)),
     };
 
@@ -2776,6 +2783,12 @@ public class ErpDbContext : DbContext
         PurchaseCycleModel.Configure(modelBuilder);
         DeliveryTrackingModel.Configure(modelBuilder);
         InventoryVoucherModel.Configure(modelBuilder);
+        PurchaseInvoiceCorrectionModel.Configure(modelBuilder);
+        modelBuilder.Entity<IdempotencyRecord>(e =>
+        {
+            e.Property(r => r.Scope).HasMaxLength(64).IsRequired();
+            e.HasIndex(r => new { r.TenantId, r.Scope, r.Key }).IsUnique();
+        });
         modelBuilder.Entity<ProductionOrderLine>(e =>
         {
             e.Property(l => l.Kind).HasMaxLength(16).IsRequired();

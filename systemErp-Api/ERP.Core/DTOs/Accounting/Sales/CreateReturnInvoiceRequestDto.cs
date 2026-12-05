@@ -4,6 +4,9 @@ namespace ERP.Core.DTOs.Accounting;
 
 public class CreateReturnInvoiceRequestDto
 {
+    /// <summary>معرّف طلب الإنشاء يولّده النموذج عند فتحه ويعيد إرساله مع كل محاولة: إعادة الطلب نفسه تُرجع المستند الأول ولا تُنشئ نسخة ثانية (AUD-04).</summary>
+    public Guid? ClientRequestId { get; set; }
+
     public Guid OriginalInvoiceId { get; set; }
     public string ReturnReason { get; set; } = string.Empty;
     /// <summary>رقم المرتجع اليدوي (إن كان نوع المرتجع مضبوطاً يدوياً).</summary>

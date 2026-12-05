@@ -34,12 +34,15 @@ internal static class InvoiceBalances
                 .GroupBy(a => a.InvoiceId).Select(g => new { g.Key, Sum = g.Sum(a => a.Amount) }).ToListAsync(ct))
             .ToDictionary(x => x.Key, x => x.Sum);
 
+        // تصحيحات فواتير المشتريات المرحّلة على حساب المورد: فرقها (زيادةً أو تخفيضاً) جزء من المستحق على الفاتورة
+        var corrections = await PurchaseCorrections.DueAdjustmentsAsync(db, invoiceIds, before, ct);
+
         decimal Credit(Guid id) { var d = documents.First(x => x.Id == id); return CreditPortion(d.PaymentMethod, d.IsSplitPayment, d.GrandTotal, splits[id]); }
 
         var result = new Dictionary<Guid, Balance>();
         foreach (var id in invoiceIds.Where(id => documents.Any(d => d.Id == id)))
         {
-            var credit = Credit(id);
+            var credit = Credit(id) + corrections.GetValueOrDefault(id);
             var returned = documents.Where(d => d.OriginalInvoiceId == id).Sum(d => Credit(d.Id));
             result[id] = new Balance(credit, Math.Max(0, credit - allocated.GetValueOrDefault(id) - returned));
         }

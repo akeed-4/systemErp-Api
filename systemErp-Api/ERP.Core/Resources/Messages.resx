@@ -2734,4 +2734,43 @@
   <data name="StorageFileNotFound" xml:space="preserve"><value>الملف غير موجود.</value></data>
   <data name="StorageRetentionNotExpired" xml:space="preserve"><value>لا يُحذف الملف نهائياً قبل انتهاء فترة الاحتفاظ.</value></data>
   <data name="StorageLinkExpired" xml:space="preserve"><value>رابط التنزيل غير صالح أو منتهي.</value></data>
+  <data name="PurchaseCorrectionNotFound" xml:space="preserve"><value>مستند تصحيح فاتورة المشتريات غير موجود.</value></data>
+  <data name="PurchaseCorrectionNotDraft" xml:space="preserve"><value>مستند التصحيح ليس مسودة: لا يُعدَّل ولا يُحذف ولا يُرحَّل مرة أخرى.</value></data>
+  <data name="PurchaseCorrectionAlreadyCancelled" xml:space="preserve"><value>مستند التصحيح ملغى من قبل.</value></data>
+  <data name="PurchaseCorrectionTypeInvalid" xml:space="preserve"><value>نوع التصحيح غير صالح.</value></data>
+  <data name="PurchaseCorrectionReasonRequired" xml:space="preserve"><value>سبب التصحيح مطلوب.</value></data>
+  <data name="PurchaseCorrectionCancelReasonRequired" xml:space="preserve"><value>سبب إلغاء التصحيح مطلوب.</value></data>
+  <data name="PurchaseCorrectionInvoiceInvalid" xml:space="preserve"><value>التصحيح لفاتورة مشتريات مرحّلة فقط (ليست مرتجعاً ولا مسودة ولا ملغاة): {0}.</value></data>
+  <data name="PurchaseCorrectionDeliveryDeferred" xml:space="preserve"><value>فاتورة المشتريات «غير مستلمة»: قيمتها على حساب البضاعة غير المستلمة ولا تُصحَّح بهذا المستند؛ عدّلها قبل الاستلام أو بعد إلغاء سندات استلامها.</value></data>
+  <data name="PurchaseCorrectionDateBeforeInvoice" xml:space="preserve"><value>تاريخ التصحيح لا يسبق تاريخ الفاتورة ({0:yyyy-MM-dd}).</value></data>
+  <data name="PurchaseCorrectionNoChange" xml:space="preserve"><value>لا فرق في التصحيح: لم يتغير سعر ولا خصم ولا مركز تكلفة ولا كمية.</value></data>
+  <data name="PurchaseCorrectionLineInvalid" xml:space="preserve"><value>أسطر التصحيح لا تطابق أسطر الفاتورة {0} (سطر غير موجود أو مكرر).</value></data>
+  <data name="PurchaseCorrectionLineLocked" xml:space="preserve"><value>«{0}» لا يُصحَّح بهذا المستند: صنف مجمّع أو مركّب (تكلفة مكوناته على حركاتها)، أو معدة مستأجرة يتبعها استحقاق الإيجار.</value></data>
+  <data name="PurchaseCorrectionNoNetQuantity" xml:space="preserve"><value>«{0}»: أُرجعت كميته كلها للمورد، فلا يُصحَّح.</value></data>
+  <data name="PurchaseCorrectionValuesInvalid" xml:space="preserve"><value>قيم التصحيح غير صالحة: السعر والخصم والكمية لا تكون سالبة، والخصم لا يتجاوز قيمة السطر.</value></data>
+  <data name="PurchaseCorrectionSupplierNoteRequired" xml:space="preserve"><value>تعديل ضريبة المدخلات يتطلب مستنداً ضريبياً من المورد: أدخل رقم إشعار المورد وتاريخه.</value></data>
+  <data name="PurchaseCorrectionSettlementRequired" xml:space="preserve"><value>الفاتورة بلا حساب مورد: اختر حساب الخزينة أو البنك الذي يُسوّى عليه الفرق.</value></data>
+  <data name="PurchaseCorrectionSettlementInvalid" xml:space="preserve"><value>حساب التسوية يجب أن يكون حساب صندوق أو بنك نشطاً يُرحَّل عليه.</value></data>
+  <data name="PurchaseCorrectionMovementMissing" xml:space="preserve"><value>حركة الشراء للصنف «{0}» غير موجودة: لا يمكن تصحيح تكلفته.</value></data>
+  <data name="PurchaseCorrectionOpenDraftExists" xml:space="preserve"><value>على فاتورة المشتريات {0} مسودة تصحيح مفتوحة ({1}): أكملها أو احذفها أولاً.</value></data>
+  <data name="PurchaseCorrectionSupplementaryNoCancel" xml:space="preserve"><value>تصحيح زيادة الكمية لا يُلغى من هنا: الفاتورة التكميلية {0} تُعالج بقواعدها (مرتجع مشتريات أو تعديل).</value></data>
+  <data name="PurchaseCorrectionSupplementaryNotPosted" xml:space="preserve"><value>لم تُرحَّل الفاتورة التكميلية (بانتظار الاعتماد أو مسودة)، فلم يُرحَّل التصحيح.</value></data>
+  <data name="PurchaseCorrectionHasLaterCorrection" xml:space="preserve"><value>لا يُلغى هذا التصحيح: بُني عليه تصحيح أحدث على الأسطر نفسها ({0})؛ ألغِ الأحدث أولاً.</value></data>
+  <data name="PurchaseCorrectionHasLaterReturn" xml:space="preserve"><value>لا يُلغى هذا التصحيح: رُحِّل بعده مرتجع مشتريات بالسعر المصحَّح ({0})؛ احذف المرتجع أو صحّح بمستند جديد.</value></data>
+  <data name="PurchaseCorrectionPreviewUnavailable" xml:space="preserve"><value>معاينة قيد التصحيح غير متاحة داخل عملية أخرى.</value></data>
+  <data name="PurchaseCorrectionPosted" xml:space="preserve"><value>تم ترحيل تصحيح فاتورة المشتريات</value></data>
+  <data name="PurchaseCorrectionCancelled" xml:space="preserve"><value>تم إلغاء تصحيح فاتورة المشتريات</value></data>
+  <data name="PurchaseInvoiceHasCorrections" xml:space="preserve"><value>على فاتورة المشتريات {0} تصحيحات ({1}): لا تُعدَّل أصنافها ومبالغها ولا تُحذف. صحّحها بمستند تصحيح جديد، أو ألغِ التصحيحات أولاً.</value></data>
+  <data name="PurchaseInvoiceIsSupplementary" xml:space="preserve"><value>فاتورة المشتريات {0} تكميلية للتصحيح {1}: لا تُحذف؛ عالجها بمرتجع مشتريات.</value></data>
+  <data name="PostedPurchaseEditBlocked" xml:space="preserve"><value>فاتورة المشتريات {0} مرحّلة، والتعديل المطلوب ({1}) يعني عكسها كاملة وإعادة ترحيلها، وهذا لا يجوز بعد أن تلتها حركات على أصنافها: الصنف «{2}» ورد منه {3} {6}، واستُخدم منها لاحقاً {4}، والمتاح الآن في موقعه {5}. للتعديل الصحيح: البيان ورقم فاتورة المورد يُحفظان دون تغيير الأصناف والمبالغ؛ وتصحيح السعر أو الخصم أو مراكز التكلفة أو زيادة الكمية بمستند «تصحيح فاتورة مشتريات»؛ وتخفيض الكمية بمرتجع مشتريات.</value></data>
+  <data name="PostedPurchaseEditKindQuantities" xml:space="preserve"><value>تغيير الكميات أو الأصناف</value></data>
+  <data name="PostedPurchaseEditKindPrices" xml:space="preserve"><value>تغيير الأسعار أو الخصومات أو الضريبة</value></data>
+  <data name="PostedPurchaseEditKindCostCenters" xml:space="preserve"><value>تغيير مراكز التكلفة أو المواقع</value></data>
+  <data name="PostedPurchaseEditKindOther" xml:space="preserve"><value>تغيير بيانات تمس القيد (المورد، التاريخ، الدفع، الحسابات)</value></data>
+  <data name="PurchaseInvoiceMetadataUpdated" xml:space="preserve"><value>تم تحديث بيانات الفاتورة (البيان والمرجع) دون عكس قيدها أو حركاتها.</value></data>
+  <data name="DuplicateRequestInProgress" xml:space="preserve"><value>هذا الطلب قيد المعالجة بالفعل (إرسال مكرر للنموذج نفسه). انتظر لحظة ثم حدّث القائمة؛ لن يُنشأ المستند مرتين.</value></data>
+  <data name="PostedInvoiceEditHasReturns" xml:space="preserve"><value>لا يمكن تعديل فاتورة مرحّلة عليها مرتجعات مرحّلة: المرتجعات بُنيت على كمياتها وأسعارها الحالية. احذف المرتجعات أولاً أو عالج الفرق بمرتجع أو إشعار.</value></data>
+  <data name="PostedInvoiceEditHasPayments" xml:space="preserve"><value>لا يمكن تعديل فاتورة مرحّلة وُزِّعت عليها سندات قبض/صرف: ألغِ توزيع السندات أولاً ثم عدّل الفاتورة.</value></data>
+  <data name="NegativeTreasuryBalance" xml:space="preserve"><value>رصيد {0} «{1}» لا يكفي لهذه العملية: سيصبح {2}. سياسة الخزينة في الإعدادات تمنع الرصيد السالب لهذا الحساب.</value></data>
+  <data name="InvalidNegativeTreasuryPolicy" xml:space="preserve"><value>سياسة الرصيد السالب للخزينة غير صحيحة: السماح، أو منع الصناديق، أو منع الصناديق والبنوك.</value></data>
 </root>

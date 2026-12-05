@@ -91,22 +91,22 @@ public class ReportsController : ErpControllerBase
     /// <summary>رأس كشف الحساب (الرصيد الافتتاحي والختامي) مع الحركات كاملة؛ entries=false يعيد الرأس وحده (الحركات من /Entries).</summary>
     [HttpGet("AccountStatement/{code}"), RequireScreen("reports")]
     public async Task<IActionResult> Statement(string code, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? module, [FromQuery] Guid? costCenterId,
-        [FromQuery] bool entries = true, CancellationToken ct = default)
-        => Success(await _accounting.GetAccountStatementAsync(code, from, to, module, costCenterId, entries, ct));
+        [FromQuery] bool entries = true, [FromQuery] Guid? warehouseId = null, CancellationToken ct = default)
+        => Success(await _accounting.GetAccountStatementAsync(code, from, to, module, costCenterId, entries, warehouseId, ct));
 
     // ---------- تقارير قائمية (DevExtreme loadOptions) ----------
     [HttpGet("TrialBalance"), RequireScreen("reports")]
-    public async Task<IActionResult> TrialBalance([FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? module, DataSourceLoadOptions loadOptions, CancellationToken ct)
-        => Ok(await _accounting.LoadTrialBalanceAsync(from, to, loadOptions, module, ct));
+    public async Task<IActionResult> TrialBalance([FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? module, DataSourceLoadOptions loadOptions, [FromQuery] Guid? warehouseId, CancellationToken ct)
+        => Ok(await _accounting.LoadTrialBalanceAsync(from, to, loadOptions, module, warehouseId, ct));
 
     [HttpGet("AccountStatement/{code}/Entries"), RequireScreen("reports")]
-    public async Task<IActionResult> StatementEntries(string code, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? module, [FromQuery] Guid? costCenterId, DataSourceLoadOptions loadOptions, CancellationToken ct)
-        => Ok(await _accounting.LoadAccountStatementEntriesAsync(code, from, to, loadOptions, module, costCenterId, ct));
+    public async Task<IActionResult> StatementEntries(string code, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? module, [FromQuery] Guid? costCenterId, DataSourceLoadOptions loadOptions, [FromQuery] Guid? warehouseId, CancellationToken ct)
+        => Ok(await _accounting.LoadAccountStatementEntriesAsync(code, from, to, loadOptions, module, costCenterId, warehouseId, ct));
 
     /// <summary>الأرصدة الحالية للحسابات بعمودي مدين/دائن (ميزان الأرصدة في شاشة التقارير).</summary>
     [HttpGet("AccountBalances"), RequireScreen("reports")]
-    public async Task<IActionResult> AccountBalances([FromQuery] string? module, DataSourceLoadOptions loadOptions, CancellationToken ct)
-        => Ok(await _accounting.LoadAccountBalancesAsync(loadOptions, module, ct));
+    public async Task<IActionResult> AccountBalances([FromQuery] string? module, DataSourceLoadOptions loadOptions, [FromQuery] Guid? warehouseId, CancellationToken ct)
+        => Ok(await _accounting.LoadAccountBalancesAsync(loadOptions, module, warehouseId, ct));
 
     /// <summary>دفتر اليومية: سطر لكل طرف مدين/دائن.</summary>
     [HttpGet("JournalLedger"), RequireScreen("reports")]

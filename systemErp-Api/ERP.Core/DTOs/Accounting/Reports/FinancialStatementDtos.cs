@@ -111,6 +111,8 @@ public class PositionNodeDto
 /// </summary>
 public class CashFlowDto
 {
+    /// <summary>الموقع المختار؛ فارغ = كل المواقع.</summary>
+    public Guid? WarehouseId { get; set; }
     public DateTime From { get; set; }
     public DateTime To { get; set; }
     public DateTime? CompareFrom { get; set; }

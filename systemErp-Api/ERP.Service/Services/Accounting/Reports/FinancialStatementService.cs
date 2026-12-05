@@ -117,6 +117,7 @@ public class FinancialStatementService : IFinancialStatementService
         var statement = new IncomeStatementDto
         {
             From = from.Date, To = to.Date, CompareFrom = compare ? compareFrom!.Value.Date : null, CompareTo = compare ? compareTo!.Value.Date : null,
+            WarehouseId = warehouseId,
             CostCenterId = costCenterId, WarehouseId = warehouseId,
             Revenue = Section(accounts, current, previous, a => a.Type == AccountCategory.Revenue && !isCostOfSales(a), -1),
             CostOfSales = Section(accounts, current, previous, isCostOfSales, 1),
@@ -340,15 +341,17 @@ public class FinancialStatementService : IFinancialStatementService
     }
 
     // ---------------- قائمة التدفقات النقدية ----------------
-    public async Task<CashFlowDto> GetCashFlowAsync(DateTime from, DateTime to, DateTime? compareFrom, DateTime? compareTo, string? module = null, CancellationToken ct = default)
+    public async Task<CashFlowDto> GetCashFlowAsync(DateTime from, DateTime to, DateTime? compareFrom, DateTime? compareTo, string? module = null,
+        Guid? warehouseId = null, CancellationToken ct = default)
     {
         EnsurePeriod(from, to);
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
         var compare = compareFrom.HasValue && compareTo.HasValue;
         if (compare) EnsurePeriod(compareFrom!.Value, compareTo!.Value);
 
         var accounts = await AccountsAsync(ct);
-        var current = await CashCounterpartsAsync(from.Date, to, module, ct);
-        var previous = compare ? await CashCounterpartsAsync(compareFrom!.Value.Date, compareTo!.Value, module, ct) : null;
+        var current = await CashCounterpartsAsync(from.Date, to, module, ct, warehouseId);
+        var previous = compare ? await CashCounterpartsAsync(compareFrom!.Value.Date, compareTo!.Value, module, ct, warehouseId) : null;
 
         // الاستثمار: الأصول غير المتداولة؛ التمويل: حقوق الملكية والالتزامات غير المتداولة (بالتصنيف لا بالرمز)
         var sections = AccountSections.Resolve(accounts.Values);
@@ -364,8 +367,8 @@ public class FinancialStatementService : IFinancialStatementService
             Financing = Section(accounts, current, previous, IsFinancing, -1),
             OpeningCash = new StatementSectionDto
             {
-                Total = await CashBalanceAsync(from.Date.AddDays(-1), module, ct),
-                Comparative = compare ? await CashBalanceAsync(compareFrom!.Value.Date.AddDays(-1), module, ct) : 0,
+                Total = await CashBalanceAsync(from.Date.AddDays(-1), module, ct, warehouseId),
+                Comparative = compare ? await CashBalanceAsync(compareFrom!.Value.Date.AddDays(-1), module, ct, warehouseId) : 0,
             },
         };
         flow.NetChange = Total((flow.Operating, 1), (flow.Investing, 1), (flow.Financing, 1));
@@ -377,7 +380,8 @@ public class FinancialStatementService : IFinancialStatementService
     /// السطور غير النقدية في القيود التي حرّكت النقدية خلال الفترة: مجموع (دائن − مدين) لها يساوي صافي حركة النقد
     /// في القيد نفسه (القيد متوازن)، فتُنسب كل حركة نقد إلى حسابها المقابل بدقة.
     /// </summary>
-    private async Task<List<Movement>> CashCounterpartsAsync(DateTime from, DateTime to, string? module, CancellationToken ct)
+    /// <remarks>مع موقع: قيود النقد المسجّلة على الموقع وحدها (بموقع القيد، كقائمة الدخل).</remarks>
+    private async Task<List<Movement>> CashCounterpartsAsync(DateTime from, DateTime to, string? module, CancellationToken ct, Guid? warehouseId = null)
     {
         var end = to.Date.AddDays(1);
         var moduleScope = ReportModuleScope.Normalize(module);
@@ -387,15 +391,16 @@ public class FinancialStatementService : IFinancialStatementService
         var cashEntryIds = from l in lines
                            join e in ReportModuleScope.Entries(_db.Set<JournalEntry>().AsNoTracking(), moduleScope) on l.JournalEntryId equals e.Id
                            where e.Date >= @from && e.Date < end && cash.Contains(l.AccountCode)
+                                 && (warehouseId == null || (e.WarehouseId == warehouseId && e.SourceType != "fixed_asset_depreciation"))
                            select e.Id;
         var counterparts = await lines.Where(l => cashEntryIds.Contains(l.JournalEntryId) && !cash.Contains(l.AccountCode))
             .GroupBy(l => l.AccountCode).Select(g => new { Code = g.Key, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) }).ToListAsync(ct);
         return counterparts.Select(c => new Movement(c.Code, c.Debit - c.Credit)).ToList();
     }
 
-    private async Task<decimal> CashBalanceAsync(DateTime asOf, string? module, CancellationToken ct)
+    private async Task<decimal> CashBalanceAsync(DateTime asOf, string? module, CancellationToken ct, Guid? warehouseId = null)
     {
         var treasury = await TreasuryAccounts.LoadAsync(_db, ct);
-        return DocumentPricing.Round((await NetByAccountAsync(null, asOf, excludeYearClosing: false, module, ct)).Where(m => treasury.IsCash(m.Code)).Sum(m => m.Net));
+        return DocumentPricing.Round((await NetByAccountAsync(null, asOf, excludeYearClosing: false, module, ct, warehouseId: warehouseId)).Where(m => treasury.IsCash(m.Code)).Sum(m => m.Net));
     }
 }

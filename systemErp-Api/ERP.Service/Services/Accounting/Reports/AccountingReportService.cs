@@ -14,11 +14,14 @@ public class AccountingReportService : IAccountingReportService
 
     /// <summary>سطور القيود برمز الحساب الحالي (الربط بالمعرّف؛ رمز السطر لقطة تاريخية).</summary>
     private IQueryable<JournalEntryLine> Lines => LedgerLines.Current(_db);
+    /// <summary>قيود الإهلاك تجمع أصول عدة مواقع في قيد واحد، فلا تُنسب لموقع القيد (كقائمة الدخل).</summary>
+    private const string DepreciationSource = "fixed_asset_depreciation";
     private IQueryable<JournalEntry> Entries => _db.Set<JournalEntry>().AsNoTracking();
     private IQueryable<Account> Accounts => _db.Set<Account>().AsNoTracking();
 
     /// <summary>ميزان المراجعة: صف لكل حساب تحرّك حتى نهاية الفترة، مجمَّعاً في قاعدة البيانات.</summary>
-    private IQueryable<TrialBalanceItemDto> TrialBalanceQuery(DateTime? from, DateTime? to, string? module)
+    /// <remarks>مع موقع: قيود الموقع وحدها (بموقع القيد، بلا قيود الإهلاك الموزعة على عدة مواقع).</remarks>
+    private IQueryable<TrialBalanceItemDto> TrialBalanceQuery(DateTime? from, DateTime? to, string? module, Guid? warehouseId = null)
     {
         // القيود تحمل وقت المستند: الفترة بالأيام، فنهايتها قبل بداية اليوم التالي
         DateTime? start = from?.Date, end = to?.Date.AddDays(1);
@@ -27,6 +30,7 @@ public class AccountingReportService : IAccountingReportService
         var lines = from l in Lines
                     join e in ReportModuleScope.Entries(Entries, moduleScope) on l.JournalEntryId equals e.Id
                     where e.Status != JournalEntryStatus.Draft // المسودة لا تدخل الأرصدة (ككشف الحساب والقوائم المالية)
+                          && (warehouseId == null || (e.WarehouseId == warehouseId && e.SourceType != DepreciationSource))
                     select new { l.AccountCode, l.Debit, l.Credit, e.Date };
         if (end.HasValue) lines = lines.Where(l => l.Date < end);
 
@@ -78,13 +82,15 @@ public class AccountingReportService : IAccountingReportService
     /// حركات الحساب؛ مرشّح المراكز (المركز وفروعه) يجعل الكشف كشفَ الحساب في المركز، برصيده الافتتاحي والجاري فيه.
     /// المسودة لا تدخل الكشف، والقيد المعكوس يبقى مع قيد عكسه (صافيهما صفر) كما في الأرصدة المرحّلة.
     /// </summary>
-    private IQueryable<LedgerLine> AccountLines(string accountCode, string? module, List<Guid>? costCenters)
+    /// <summary>أسطر الحساب؛ مرشّح الموقع بموقع القيد (كقائمة الدخل: قيود الإهلاك الموزعة على عدة مواقع خارجه).</summary>
+    private IQueryable<LedgerLine> AccountLines(string accountCode, string? module, List<Guid>? costCenters, Guid? warehouseId = null)
     {
         var moduleScope = ReportModuleScope.Normalize(module);
         return from l in Lines
                join e in ReportModuleScope.Entries(Entries, moduleScope) on l.JournalEntryId equals e.Id
                where l.AccountCode == accountCode && e.Status != JournalEntryStatus.Draft
                      && (costCenters == null || (l.CostCenterId != null && costCenters.Contains(l.CostCenterId.Value)))
+                     && (warehouseId == null || (e.WarehouseId == warehouseId && e.SourceType != DepreciationSource))
                select new LedgerLine
                {
                    Id = l.Id, EntryId = e.Id, Debit = l.Debit, Credit = l.Credit, Date = e.Date, Day = e.Date.Date, RecordedAt = e.CreatedAt, EntryNumber = e.EntryNumber,
@@ -108,11 +114,12 @@ public class AccountingReportService : IAccountingReportService
     /// حركات الحساب في الفترة، والرصيد الجاري لكل حركة يُحسب في قاعدة البيانات: مجموع كل ما سبقها (ومنه ما قبل الفترة)
     /// بترتيب الكشف الموحّد (<see cref="RunningBalances"/>)، و<see cref="AccountLedgerEntryDto.Sequence"/> موضعها فيه.
     /// </summary>
-    private IQueryable<AccountLedgerEntryDto> StatementEntries(Account account, DateTime? from, DateTime? to, string? module, List<Guid>? costCenters, decimal rate)
+    private IQueryable<AccountLedgerEntryDto> StatementEntries(Account account, DateTime? from, DateTime? to, string? module, List<Guid>? costCenters, decimal rate,
+        Guid? warehouseId = null)
     {
-        var all = AccountLines(account.Code, module, costCenters);
+        var all = AccountLines(account.Code, module, costCenters, warehouseId);
         return from x in InPeriod(all, @from, to)
-               join w in RunningBalances(account, module, costCenters) on x.Id equals w.LineId
+               join w in RunningBalances(account, module, costCenters, warehouseId) on x.Id equals w.LineId
                select new AccountLedgerEntryDto
                {
                    Id = x.Id, EntryId = x.EntryId, Date = x.Date, EntryNumber = x.EntryNumber, Description = string.IsNullOrWhiteSpace(x.Notes) ? x.Description : x.Notes!,
@@ -138,10 +145,10 @@ public class AccountingReportService : IAccountingReportService
     /// EF.Functions.Sum/RowNumber/Over من Zomp.EFCore.WindowFunctions (مسجّلة بـ UseWindowFunctions في إعداد SQL Server). الإطار ROWS لا RANGE
     /// الافتراضي: RANGE يرفض مفتاح ترتيب يتجاوز 900 بايت (رقم القيد نص طويل)، والترتيب فريد بالسطر فالنتيجة واحدة.
     /// </summary>
-    private IQueryable<RunningRow> RunningBalances(Account account, string? module, List<Guid>? costCenters)
+    private IQueryable<RunningRow> RunningBalances(Account account, string? module, List<Guid>? costCenters, Guid? warehouseId = null)
     {
         var sign = account.IsDebitNature ? 1m : -1m;
-        return AccountLines(account.Code, module, costCenters).Select(x => new RunningRow
+        return AccountLines(account.Code, module, costCenters, warehouseId).Select(x => new RunningRow
         {
             LineId = x.Id,
             Running = EF.Functions.Sum(sign * (x.Debit - x.Credit),
@@ -174,13 +181,14 @@ public class AccountingReportService : IAccountingReportService
     }
 
     public async Task<AccountStatementDto> GetAccountStatementAsync(string accountCode, DateTime? from, DateTime? to, string? module = null,
-        Guid? costCenterId = null, bool includeEntries = true, CancellationToken ct = default)
+        Guid? costCenterId = null, bool includeEntries = true, Guid? warehouseId = null, CancellationToken ct = default)
     {
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
         var account = await AccountAsync(accountCode, ct);
         var debitNature = account.IsDebitNature;
         var (currency, rate) = await AccountCurrencyAsync(account, ct);
         var centers = await CostCenterRules.ScopeAsync(_db, costCenterId, ct);
-        var all = AccountLines(account.Code, module, centers);
+        var all = AccountLines(account.Code, module, centers, warehouseId);
         var start = from?.Date;
         var opening = start.HasValue ? await all.Where(x => x.Date < start).SumAsync(x => debitNature ? x.Debit - x.Credit : x.Credit - x.Debit, ct) : 0m;
         var period = await InPeriod(all, from, to).GroupBy(x => 1)
@@ -193,7 +201,7 @@ public class AccountingReportService : IAccountingReportService
             Currency = currency, ExchangeRate = rate, OpeningBalance = opening, PeriodDebit = debit, PeriodCredit = credit,
             ClosingBalance = closing, ClosingBalanceInAccountCurrency = closing / rate, CostCenterId = costCenterId,
             Entries = includeEntries
-                ? await StatementEntries(account, from, to, module, centers, rate).OrderBy(x => x.Sequence).ToListAsync(ct)
+                ? await StatementEntries(account, from, to, module, centers, rate, warehouseId).OrderBy(x => x.Sequence).ToListAsync(ct)
                 : new(),
         };
     }
@@ -651,26 +659,33 @@ public class AccountingReportService : IAccountingReportService
         };
     }
 
-    public Task<LoadResult> LoadTrialBalanceAsync(DateTime? from, DateTime? to, DataSourceLoadOptions options, string? module = null, CancellationToken ct = default)
-        => ReportLoader.LoadAsync(TrialBalanceQuery(from, to, module), options, nameof(TrialBalanceItemDto.AccountCode), ct,
+    public Task<LoadResult> LoadTrialBalanceAsync(DateTime? from, DateTime? to, DataSourceLoadOptions options, string? module = null, Guid? warehouseId = null,
+        CancellationToken ct = default)
+    {
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
+        return ReportLoader.LoadAsync(TrialBalanceQuery(from, to, module, warehouseId), options, nameof(TrialBalanceItemDto.AccountCode), ct,
             EntityLoader.Asc(nameof(TrialBalanceItemDto.AccountCode)));
+    }
 
     public async Task<LoadResult> LoadAccountStatementEntriesAsync(string accountCode, DateTime? from, DateTime? to, DataSourceLoadOptions options, string? module = null,
-        Guid? costCenterId = null, CancellationToken ct = default)
+        Guid? costCenterId = null, Guid? warehouseId = null, CancellationToken ct = default)
     {
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
         var account = await AccountAsync(accountCode, ct);
         var (_, rate) = await AccountCurrencyAsync(account, ct);
         if (options != null) StatementSort(options);
         // Sequence فريد في الكشف: هو الفرز الافتراضي والفرز الثانوي الثابت لأي فرز يختاره المستخدم
-        return await ReportLoader.LoadAsync(StatementEntries(account, from, to, module, await CostCenterRules.ScopeAsync(_db, costCenterId, ct), rate), options, nameof(AccountLedgerEntryDto.Sequence), ct,
+        return await ReportLoader.LoadAsync(StatementEntries(account, from, to, module, await CostCenterRules.ScopeAsync(_db, costCenterId, ct), rate, warehouseId), options, nameof(AccountLedgerEntryDto.Sequence), ct,
             EntityLoader.Asc(nameof(AccountLedgerEntryDto.Sequence)));
     }
 
-    public Task<LoadResult> LoadAccountBalancesAsync(DataSourceLoadOptions options, string? module = null, CancellationToken ct = default)
+    /// <summary>أرصدة الحسابات؛ مع موقع: من قيود الموقع وحدها (بموقع القيد، بلا قيود الإهلاك الموزعة) لا من الرصيد المخزّن للحساب.</summary>
+    public Task<LoadResult> LoadAccountBalancesAsync(DataSourceLoadOptions options, string? module = null, Guid? warehouseId = null, CancellationToken ct = default)
     {
+        if (warehouseId is { } site) _db.EnsureWarehouseAllowed(site);
         var moduleScope = ReportModuleScope.Normalize(module);
         IQueryable<AccountBalanceRowDto> rows;
-        if (moduleScope == null)
+        if (moduleScope == null && warehouseId == null)
         {
             rows = Accounts.Select(a => new AccountBalanceRowDto
             {
@@ -685,6 +700,7 @@ public class AccountingReportService : IAccountingReportService
         {
             var totals = from line in Lines
                          join entry in ReportModuleScope.Entries(Entries, moduleScope) on line.JournalEntryId equals entry.Id
+                         where warehouseId == null || (entry.WarehouseId == warehouseId && entry.SourceType != DepreciationSource)
                          group line by line.AccountCode into grouped
                          select new { Code = grouped.Key, Debit = grouped.Sum(x => x.Debit), Credit = grouped.Sum(x => x.Credit) };
             rows = from total in totals

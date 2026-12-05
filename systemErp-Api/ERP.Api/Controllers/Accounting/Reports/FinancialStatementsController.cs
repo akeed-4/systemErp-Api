@@ -30,6 +30,6 @@ public class FinancialStatementsController : ErpControllerBase
 
     [HttpGet("CashFlow")]
     public async Task<IActionResult> CashFlow([FromQuery] DateTime from, [FromQuery] DateTime to,
-        [FromQuery] DateTime? compareFrom, [FromQuery] DateTime? compareTo, [FromQuery] string? module, CancellationToken ct)
-        => Success(await _statements.GetCashFlowAsync(from, to, compareFrom, compareTo, module, ct));
+        [FromQuery] DateTime? compareFrom, [FromQuery] DateTime? compareTo, [FromQuery] string? module, [FromQuery] Guid? warehouseId, CancellationToken ct)
+        => Success(await _statements.GetCashFlowAsync(from, to, compareFrom, compareTo, module, warehouseId, ct));
 }

@@ -2242,6 +2242,29 @@ public class ErpDbContext : DbContext
             e.Property(r => r.Error).HasMaxLength(500);
             e.HasIndex(r => new { r.TenantId, r.StartedAt });
         });
+        // تكامل العنوان الوطني (سبل) المركزي: على مستوى المنصة في القاعدة المشتركة وحدها، بلا مرشّح منشأة (الهجرة NationalAddressIntegration)
+        modelBuilder.Entity<NationalAddressPlatformSettings>(e =>
+        {
+            e.ToTable("NationalAddressPlatformSettings");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.ApprovalReference).HasMaxLength(200);
+            e.Property(s => s.ApprovalNotes).HasMaxLength(1000);
+            e.Property(s => s.UpdatedByName).HasMaxLength(256);
+        });
+        modelBuilder.Entity<NationalAddressTenantSettings>(e =>
+        {
+            e.ToTable("NationalAddressTenantSettings");
+            e.HasKey(s => s.TenantId);
+            e.Property(s => s.TenantId).ValueGeneratedNever();
+        });
+        modelBuilder.Entity<NationalAddressUsageDay>(e =>
+        {
+            e.ToTable("NationalAddressUsageDay");
+            e.HasKey(u => new { u.TenantId, u.Day });
+            e.Property(u => u.Day).HasColumnType("date");
+            e.HasIndex(u => u.Day);
+        });
         // على مستوى المنصة (القاعدة المشتركة وحدها، بلا مرشّح منشأة): الدخول وأخطاء الخادم وفحوص المنصة
         modelBuilder.Entity<LoginEvent>(e =>
         {
@@ -2648,6 +2671,22 @@ public class ErpDbContext : DbContext
             e.Property(i => i.PartyShortAddress).HasMaxLength(16);
             e.Property(i => i.PartyLocationUrl).HasMaxLength(1000);
             e.HasIndex(i => new { i.TenantId, i.PartyShortAddress });
+            // لقطة عنوان التوصيل (الهجرة CustomerAddressesAndDeliverySnapshot)
+            e.Property(i => i.DeliveryAddress).HasMaxLength(500);
+            e.Property(i => i.DeliveryShortAddress).HasMaxLength(16);
+            e.Property(i => i.DeliveryBuildingNo).HasMaxLength(10);
+            e.Property(i => i.DeliveryStreet).HasMaxLength(200);
+            e.Property(i => i.DeliveryDistrict).HasMaxLength(100);
+            e.Property(i => i.DeliveryCity).HasMaxLength(100);
+            e.Property(i => i.DeliveryPostalCode).HasMaxLength(10);
+            e.Property(i => i.DeliveryAdditionalNo).HasMaxLength(10);
+            e.Property(i => i.DeliveryLatitude).HasPrecision(9, 6);
+            e.Property(i => i.DeliveryLongitude).HasPrecision(9, 6);
+            e.Property(i => i.DeliveryLocationUrl).HasMaxLength(1000);
+            e.Property(i => i.DeliveryContactName).HasMaxLength(150);
+            e.Property(i => i.DeliveryContactPhone).HasMaxLength(30);
+            e.Property(i => i.DeliveryVerificationStatus).HasMaxLength(20);
+            e.HasIndex(i => new { i.TenantId, i.DeliveryLocationId });
         });
         modelBuilder.Entity<DeliveryNote>().Property(n => n.DeliveryLocationUrl).HasMaxLength(1000);
         // رصيد واحد لكل صنف في كل موقع

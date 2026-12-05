@@ -82,6 +82,24 @@ public partial class CreateInvoiceDto
     public string? PartyLocationUrl { get; set; }
     /// <summary>فاتورة بيع تحتاج توصيلاً للعميل: «غير مسلّمة» حتماً، ولا تُحفظ إلا بالعنوان الوطني ورابط الموقع، وينتقلان لبيان التسليم.</summary>
     public bool RequiresShipping { get; set; }
+    /// <summary>
+    /// عنوان التوصيل لفاتورة البيع (لقطة ثابتة منفصلة عن عنوان المشتري): عنوان من عناوين العميل (DeliveryLocationId) تُعبّأ حقوله الفارغة منه،
+    /// أو عنوان مُدخل. فارغ = التوصيل على عنوان المشتري.
+    /// </summary>
+    public Guid? DeliveryLocationId { get; set; }
+    public string? DeliveryAddress { get; set; }
+    public string? DeliveryShortAddress { get; set; }
+    public string? DeliveryBuildingNo { get; set; }
+    public string? DeliveryStreet { get; set; }
+    public string? DeliveryDistrict { get; set; }
+    public string? DeliveryCity { get; set; }
+    public string? DeliveryPostalCode { get; set; }
+    public string? DeliveryAdditionalNo { get; set; }
+    public decimal? DeliveryLatitude { get; set; }
+    public decimal? DeliveryLongitude { get; set; }
+    public string? DeliveryLocationUrl { get; set; }
+    public string? DeliveryContactName { get; set; }
+    public string? DeliveryContactPhone { get; set; }
     public decimal Subtotal { get; set; }
     public decimal ItemsDiscountTotal { get; set; }
     public decimal InvoiceDiscount { get; set; }

@@ -32,12 +32,16 @@ public class TradeInvoiceEngine
     /// <summary>تجاوزات التصنيف الضريبي التي أقرّها آخر بناء؛ تُسجَّل في سجل التدقيق بعد حفظ المستند.</summary>
     private List<ItemTaxTreatment.Override> _taxOverrides = new();
 
+    /// <summary>عناوين أكّدها سبل مؤخراً عبر الخادم: لقطة توصيل بأرقامها تُحفظ «محققة» بلا طلب جديد.</summary>
+    private readonly ERP.Service.Services.Shared.NationalAddressCache _addressEvidence;
+
     public TradeInvoiceEngine(ErpDbContext db, IAccountingPostingService posting, IInventoryService inventory,
         INumberSequenceService numbers, IZatcaService zatca, ITransactionRunner tx, ERP.Core.Contracts.Shared.IAuditService audit,
         IEnumerable<IInvoiceExtension> extensions, IApprovalService approvals, ERP.Core.Contracts.Shared.IPermissionService permissions,
-        ERP.Core.Contracts.Shared.ISubscriptionEntitlements entitlements, IPeriodLock periods, IRentalAccrualService rentals)
+        ERP.Core.Contracts.Shared.ISubscriptionEntitlements entitlements, IPeriodLock periods, IRentalAccrualService rentals,
+        ERP.Service.Services.Shared.NationalAddressCache addressEvidence)
     {
-        _entitlements = entitlements; _periods = periods; _rentals = rentals;
+        _entitlements = entitlements; _periods = periods; _rentals = rentals; _addressEvidence = addressEvidence;
         _audit = audit; _extensions = extensions.ToList(); _approvals = approvals; _permissions = permissions;
         _db = db; _posting = posting; _inventory = inventory; _numbers = numbers; _zatca = zatca; _tx = tx;
     }
@@ -2053,7 +2057,11 @@ public class TradeInvoiceEngine
         // وللبيع بلا عميل (الافتراضي)
         if (showroom && r.Kind == InvoiceKind.Sales) invoice.InvoiceType = vatRegisteredCustomer ? InvoiceType.TaxInvoice : InvoiceType.Simplified;
         if (r.Kind == InvoiceKind.Sales && invoice.InvoiceType == InvoiceType.TaxInvoice) ValidateTaxInvoiceBuyer(invoice, domesticParty);
-        if (invoice is SalesInvoice shipSale) ValidateShipping(shipSale, domesticParty);
+        if (invoice is SalesInvoice shipSale)
+        {
+            await ApplyDeliveryAddressAsync(shipSale, r.ExistingInvoiceId, ct);
+            ValidateShipping(shipSale);
+        }
 
         // استقطاع العقد يُرحِّل على حساب يحدده رمزه: مسموح لفواتير المستخلصات التي ينشئها النظام وحدها (والمرتجع يرثه من فاتورته)
         if (!isReturn && !r.SystemGenerated
@@ -2316,29 +2324,92 @@ public class TradeInvoiceEngine
     private static bool IsDigits(string? value, int length) => value?.Trim() is { } v && v.Length == length && v.All(char.IsAsciiDigit);
 
     /// <summary>
-    /// العنوان المختصر ورابط الموقع بصيغتهما متى أُدخلا. والفاتورة التي تحتاج توصيلاً لا تُحفظ إلا بالعنوان الوطني كاملاً
-    /// (الشارع والمدينة، ورقم المبنى والحي والرمز البريدي للعنوان السعودي) ورابط موقع العميل، لينتقلا لبيان التسليم.
+    /// لقطة عنوان التوصيل لفاتورة البيع (منفصلة عن عنوان المشتري للهيئة): العنوان المختار يجب أن يكون عنواناً لعميل الفاتورة، فعالاً
+    /// (أو هو نفسه المحفوظ على الفاتورة)، وحقول اللقطة الفارغة تُعبّأ منه. اللقطة لا تتغير بتعديل عناوين العميل لاحقاً.
+    /// حالة التحقق يحسبها الخادم: من العنوان المختار إن طابقت حقوله، أو المحفوظة على الفاتورة إن لم تتغير، وإلا «غير محقق».
     /// </summary>
-    private static void ValidateShipping(SalesInvoice invoice, bool domestic)
+    private async Task ApplyDeliveryAddressAsync(SalesInvoice invoice, Guid? existingId, CancellationToken ct)
+    {
+        var clean = NationalAddressLinks.Clean;
+        invoice.DeliveryShortAddress = NationalAddressLinks.NormalizeShortAddress(invoice.DeliveryShortAddress);
+        (invoice.DeliveryBuildingNo, invoice.DeliveryStreet, invoice.DeliveryDistrict, invoice.DeliveryCity) =
+            (clean(invoice.DeliveryBuildingNo), clean(invoice.DeliveryStreet), clean(invoice.DeliveryDistrict), clean(invoice.DeliveryCity));
+        (invoice.DeliveryPostalCode, invoice.DeliveryAdditionalNo, invoice.DeliveryAddress) =
+            (clean(invoice.DeliveryPostalCode), clean(invoice.DeliveryAdditionalNo), clean(invoice.DeliveryAddress));
+        (invoice.DeliveryContactName, invoice.DeliveryContactPhone) = (clean(invoice.DeliveryContactName), clean(invoice.DeliveryContactPhone));
+        invoice.DeliveryLocationUrl = NationalAddressLinks.NormalizeUrl(invoice.DeliveryLocationUrl);
+
+        var saved = existingId is Guid id
+            ? await _db.Set<SalesInvoice>().AsNoTracking().Where(i => i.Id == id)
+                .Select(i => new
+                {
+                    i.DeliveryLocationId, i.DeliveryVerificationStatus, i.DeliveryShortAddress, i.DeliveryBuildingNo, i.DeliveryStreet,
+                    i.DeliveryDistrict, i.DeliveryCity, i.DeliveryPostalCode, i.DeliveryAdditionalNo,
+                }).FirstOrDefaultAsync(ct)
+            : null;
+
+        CustomerDeliveryLocation? location = null;
+        if (invoice.DeliveryLocationId is Guid locationId)
+        {
+            location = await _db.Set<CustomerDeliveryLocation>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == locationId, ct);
+            // عنوان معطّل بعد اختياره يبقى على الفاتورة القائمة، ولا يُختار لفاتورة جديدة
+            if (location == null || location.CustomerId != invoice.PartyId || (!location.IsActive && saved?.DeliveryLocationId != locationId))
+                throw new ValidationFailedException(Messages.DeliveryLocationInvalid);
+            invoice.DeliveryShortAddress ??= location.ShortAddress;
+            invoice.DeliveryBuildingNo ??= location.BuildingNo; invoice.DeliveryStreet ??= location.Street;
+            invoice.DeliveryDistrict ??= location.District; invoice.DeliveryCity ??= location.City;
+            invoice.DeliveryPostalCode ??= location.PostalCode; invoice.DeliveryAdditionalNo ??= location.AdditionalNo;
+            invoice.DeliveryAddress ??= location.Address;
+            invoice.DeliveryLocationUrl ??= location.LocationUrl;
+            if (invoice.DeliveryLatitude == null && invoice.DeliveryLongitude == null)
+                (invoice.DeliveryLatitude, invoice.DeliveryLongitude) = (location.Latitude, location.Longitude);
+            invoice.DeliveryContactName ??= location.ContactName; invoice.DeliveryContactPhone ??= location.ContactPhone;
+        }
+
+        if (!NationalAddressLinks.IsValidShortAddress(invoice.DeliveryShortAddress)) throw new ValidationFailedException(Messages.ShortAddressInvalid);
+        if (!NationalAddressLinks.IsValidSaudiNumbers(invoice.DeliveryBuildingNo, invoice.DeliveryPostalCode, invoice.DeliveryAdditionalNo))
+            throw new ValidationFailedException(Messages.NationalAddressNumbersInvalid);
+        if (!NationalAddressLinks.IsValidUrl(invoice.DeliveryLocationUrl)) throw new ValidationFailedException(Messages.LocationUrlInvalid);
+        if (invoice.DeliveryLatitude == null && invoice.DeliveryLongitude == null && NationalAddressLinks.TryParseCoordinates(invoice.DeliveryLocationUrl) is { } point)
+            (invoice.DeliveryLatitude, invoice.DeliveryLongitude) = (point.Latitude, point.Longitude);
+        decimal? lat = invoice.DeliveryLatitude, lng = invoice.DeliveryLongitude;
+        if (!NationalAddressLinks.TryNormalizeCoordinates(ref lat, ref lng)) throw new ValidationFailedException(Messages.CoordinatesInvalid);
+        (invoice.DeliveryLatitude, invoice.DeliveryLongitude) = (lat, lng);
+        invoice.DeliveryAddress ??= NationalAddressLinks.Compose(invoice.DeliveryShortAddress, invoice.DeliveryBuildingNo, invoice.DeliveryStreet,
+            invoice.DeliveryDistrict, invoice.DeliveryCity, invoice.DeliveryPostalCode, invoice.DeliveryAdditionalNo);
+
+        var national = (invoice.DeliveryShortAddress, invoice.DeliveryBuildingNo, invoice.DeliveryStreet, invoice.DeliveryDistrict,
+            invoice.DeliveryCity, invoice.DeliveryPostalCode, invoice.DeliveryAdditionalNo);
+        invoice.DeliveryVerificationStatus =
+            !HasDeliveryAddress(invoice) ? null
+            : location != null && national == (location.ShortAddress, location.BuildingNo, location.Street, location.District, location.City, location.PostalCode, location.AdditionalNo)
+                ? location.VerificationStatus
+            : saved != null && saved.DeliveryVerificationStatus != null
+              && national == (saved.DeliveryShortAddress, saved.DeliveryBuildingNo, saved.DeliveryStreet, saved.DeliveryDistrict, saved.DeliveryCity, saved.DeliveryPostalCode, saved.DeliveryAdditionalNo)
+                ? saved.DeliveryVerificationStatus
+            : _addressEvidence.IsVerified(invoice.DeliveryBuildingNo, invoice.DeliveryPostalCode, invoice.DeliveryAdditionalNo)
+                ? AddressVerificationStatuses.Verified
+            : AddressVerificationStatuses.Unverified;
+    }
+
+    /// <summary>للفاتورة لقطة عنوان توصيل خاصة (عنوان أو إحداثيات أو رابط)؛ وإلا يُسلَّم على عنوان المشتري.</summary>
+    internal static bool HasDeliveryAddress(SalesInvoice invoice)
+        => invoice.DeliveryLocationId != null || invoice.DeliveryAddress != null || invoice.DeliveryLatitude != null || invoice.DeliveryLocationUrl != null;
+
+    /// <summary>
+    /// العنوان المختصر ورابط الموقع بصيغتهما متى أُدخلا (العنوان المختصر غير إلزامي أبداً). والفاتورة التي تحتاج توصيلاً لا تُحفظ إلا
+    /// بموقع توصيل واحد على الأقل: لقطة عنوان التوصيل، أو عنوان المشتري، أو رابط موقعه؛ لينتقل لبيان التسليم.
+    /// </summary>
+    private static void ValidateShipping(SalesInvoice invoice)
     {
         invoice.PartyShortAddress = NationalAddressLinks.NormalizeShortAddress(invoice.PartyShortAddress);
         invoice.PartyLocationUrl = NationalAddressLinks.NormalizeUrl(invoice.PartyLocationUrl);
         if (!NationalAddressLinks.IsValidShortAddress(invoice.PartyShortAddress)) throw new ValidationFailedException(Messages.ShortAddressInvalid);
         if (!NationalAddressLinks.IsValidUrl(invoice.PartyLocationUrl)) throw new ValidationFailedException(Messages.LocationUrlInvalid);
         if (!invoice.RequiresShipping) return;
-        var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(invoice.PartyStreet)) missing.Add(Messages.BuyerFieldStreet);
-        if (string.IsNullOrWhiteSpace(invoice.PartyCity)) missing.Add(Messages.BuyerFieldCity);
-        if (domestic)
-        {
-            if (!IsDigits(invoice.PartyBuildingNo, 4)) missing.Add(Messages.BuyerFieldBuildingNo);
-            if (string.IsNullOrWhiteSpace(invoice.PartyDistrict)) missing.Add(Messages.BuyerFieldDistrict);
-            if (!IsDigits(invoice.PartyPostalCode, 5)) missing.Add(Messages.BuyerFieldPostalCode);
-        }
-        if (invoice.PartyLocationUrl == null) missing.Add(Messages.BuyerFieldLocationUrl);
-        if (missing.Count == 0) return;
-        var message = string.Format(Messages.ShippingInvoiceAddressRequired, string.Join("، ", missing));
-        throw new ValidationFailedException(message, missing.Prepend(message));
+        var buyerLocation = invoice.PartyLocationUrl != null || !string.IsNullOrWhiteSpace(invoice.PartyAddress)
+            || (!string.IsNullOrWhiteSpace(invoice.PartyStreet) && !string.IsNullOrWhiteSpace(invoice.PartyCity));
+        if (!HasDeliveryAddress(invoice) && !buyerLocation) throw new ValidationFailedException(Messages.ShippingInvoiceLocationRequired);
     }
 
     // ---------------- التشغيلات على أسطر الفاتورة ----------------

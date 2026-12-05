@@ -63,6 +63,17 @@ public static class ServiceCollectionExtensions
             c.DefaultRequestHeaders.UserAgent.ParseAdd(string.IsNullOrWhiteSpace(agent) ? "NumoERP/1.0" : agent);
         });
         services.AddHttpClient(MetaWhatsAppProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        // العنوان الوطني (سبل): المفتاح من إعدادات الخادم وحدها، ويُرسل في الرابط بحسب التوثيق، فعميل HTTP بلا سجلات (لا يُكتب الرابط أبداً).
+        // البوابة (حد الدقيقة والقاطع) والتخزين المؤقت مفردان للعملية كلها.
+        services.Configure<ERP.Service.Services.Shared.NationalAddressOptions>(config.GetSection(ERP.Service.Services.Shared.NationalAddressOptions.Section));
+        services.AddSingleton<ERP.Service.Services.Shared.NationalAddressGate>();
+        services.AddSingleton<ERP.Service.Services.Shared.NationalAddressCache>();
+        services.AddScoped<ERP.Service.Services.Shared.NationalAddressEngine>();
+        services.AddHttpClient(ERP.Service.Services.Shared.SplNationalAddressProvider.HttpClientName, (sp, c) =>
+        {
+            var seconds = config.GetValue("NationalAddress:Spl:TimeoutSeconds", 10);
+            c.Timeout = TimeSpan.FromSeconds(Math.Clamp(seconds, 2, 60));
+        }).RemoveAllLoggers();
         services.AddHttpClient(ERP.Service.Services.Accounting.ZatcaApiClient.HttpClientName, c => c.Timeout = ERP.Service.Services.Accounting.ZatcaApiClient.ClientTimeout);
         // مفاتيح تشفير أسرار بوابات الدفع وسلاسل اتصال القواعد المستقلة، باسم تطبيق ثابت لا يتغيّر بتغيّر مسار التنصيب.
         // افتراضياً تُحفظ في جدول DataProtectionKeys بالقاعدة المشتركة فتبقى بعد إعادة النشر ونقل السرفر وتتشاركها كل

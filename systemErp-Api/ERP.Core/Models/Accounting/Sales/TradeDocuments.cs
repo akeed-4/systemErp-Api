@@ -17,6 +17,27 @@ public class SalesInvoice : InvoiceBase<SalesInvoiceItem>
     public string? PartyLocationUrl { get; set; }
     /// <summary>فاتورة بيع تحتاج توصيلاً للعميل: «غير مسلّمة» حتماً، ولا تُحفظ إلا بالعنوان الوطني ورابط الموقع، وينتقلان لبيان التسليم.</summary>
     public bool RequiresShipping { get; set; }
+
+    // ---------- عنوان التوصيل (الهجرة CustomerAddressesAndDeliverySnapshot) ----------
+    // لقطة ثابتة منفصلة عن عنوان المشتري (Party*، للهيئة): تعديل عناوين العميل لاحقاً لا يغيّرها، وتنتقل لبيان التسليم.
+    // فارغة = يُسلَّم على عنوان المشتري كما كان.
+    /// <summary>عنوان العميل المختار (مرجع للمتابعة)؛ المعتمد هو اللقطة.</summary>
+    public Guid? DeliveryLocationId { get; set; }
+    public string? DeliveryAddress { get; set; }
+    public string? DeliveryShortAddress { get; set; }
+    public string? DeliveryBuildingNo { get; set; }
+    public string? DeliveryStreet { get; set; }
+    public string? DeliveryDistrict { get; set; }
+    public string? DeliveryCity { get; set; }
+    public string? DeliveryPostalCode { get; set; }
+    public string? DeliveryAdditionalNo { get; set; }
+    public decimal? DeliveryLatitude { get; set; }
+    public decimal? DeliveryLongitude { get; set; }
+    public string? DeliveryLocationUrl { get; set; }
+    public string? DeliveryContactName { get; set; }
+    public string? DeliveryContactPhone { get; set; }
+    /// <summary>حالة تحقق العنوان وقت الحفظ (<see cref="ERP.Core.Models.Shared.AddressVerificationStatuses"/>)؛ يحسبها الخادم.</summary>
+    public string? DeliveryVerificationStatus { get; set; }
 }
 
 public class SalesInvoiceItem : InvoiceItemBase

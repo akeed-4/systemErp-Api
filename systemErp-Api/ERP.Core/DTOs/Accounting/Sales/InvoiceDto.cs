@@ -107,8 +107,24 @@ public partial class InvoiceDto
     public string? PartyShortAddress { get; set; }
     /// <summary>رابط موقع العميل على الخريطة؛ إلزامي مع العنوان الوطني للفاتورة التي تحتاج توصيلاً.</summary>
     public string? PartyLocationUrl { get; set; }
-    /// <summary>فاتورة بيع تحتاج توصيلاً للعميل: «غير مسلّمة» حتماً، ولا تُحفظ إلا بالعنوان الوطني ورابط الموقع، وينتقلان لبيان التسليم.</summary>
+    /// <summary>فاتورة بيع تحتاج توصيلاً للعميل: «غير مسلّمة» حتماً، ولا تُحفظ إلا بموقع توصيل (عنوان أو إحداثيات أو رابط)، وينتقل لبيان التسليم.</summary>
     public bool RequiresShipping { get; set; }
+    /// <summary>لقطة عنوان التوصيل (فاتورة البيع وحدها)؛ فارغة = عنوان المشتري.</summary>
+    public Guid? DeliveryLocationId { get; set; }
+    public string? DeliveryAddress { get; set; }
+    public string? DeliveryShortAddress { get; set; }
+    public string? DeliveryBuildingNo { get; set; }
+    public string? DeliveryStreet { get; set; }
+    public string? DeliveryDistrict { get; set; }
+    public string? DeliveryCity { get; set; }
+    public string? DeliveryPostalCode { get; set; }
+    public string? DeliveryAdditionalNo { get; set; }
+    public decimal? DeliveryLatitude { get; set; }
+    public decimal? DeliveryLongitude { get; set; }
+    public string? DeliveryLocationUrl { get; set; }
+    public string? DeliveryContactName { get; set; }
+    public string? DeliveryContactPhone { get; set; }
+    public string? DeliveryVerificationStatus { get; set; }
     /// <summary>يبقى في الفاتورة ما يُسلَّم ببيان جديد (المتبقي بعد المرتجع المالي والبيانات النشطة).</summary>
     public bool DeliveryRemaining { get; set; }
     public List<InvoiceItemDto> Items { get; set; } = new();

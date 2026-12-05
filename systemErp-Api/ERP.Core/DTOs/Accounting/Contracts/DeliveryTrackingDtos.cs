@@ -88,6 +88,19 @@ public class DeliverySourceDto
     public string? PartyPhone { get; set; }
     public string? DeliveryAddress { get; set; }
     public string? DeliveryLocationUrl { get; set; }
+    /// <summary>لقطة عنوان التوصيل من الفاتورة إن حُدد فيها، وإلا عنوان المشتري.</summary>
+    public Guid? DeliveryLocationId { get; set; }
+    public decimal? DeliveryLatitude { get; set; }
+    public decimal? DeliveryLongitude { get; set; }
+    public string? DeliveryShortAddress { get; set; }
+    public string? DeliveryBuildingNo { get; set; }
+    public string? DeliveryStreet { get; set; }
+    public string? DeliveryDistrict { get; set; }
+    public string? DeliveryCity { get; set; }
+    public string? DeliveryPostalCode { get; set; }
+    public string? DeliveryAdditionalNo { get; set; }
+    public string? DeliveryContactName { get; set; }
+    public string? DeliveryContactPhone { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid? CostCenterId { get; set; }
     public List<DeliverySourceLineDto> Lines { get; set; } = new();

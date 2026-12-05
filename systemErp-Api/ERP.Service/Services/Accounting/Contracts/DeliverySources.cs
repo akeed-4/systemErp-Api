@@ -79,6 +79,33 @@ internal static partial class DeliverySources
         return invoice;
     }
 
+    /// <summary>لقطة عنوان التوصيل كما تنتقل من الفاتورة إلى البيان.</summary>
+    internal sealed record InvoiceDeliveryAddress(
+        Guid? LocationId, string? Address, string? Url, decimal? Latitude, decimal? Longitude,
+        string? ShortAddress, string? BuildingNo, string? Street, string? District, string? City, string? PostalCode, string? AdditionalNo,
+        string? ContactName, string? ContactPhone);
+
+    /// <summary>
+    /// عنوان التوصيل للفاتورة: لقطتها الخاصة إن حُددت، وإلا عنوان المشتري (كما كان). مرجع العنوان ينتقل للبيان ما دام فعالاً،
+    /// وإلا تنتقل اللقطة وحدها (البيان الجديد لا يُربط بعنوان معطّل).
+    /// </summary>
+    internal static async Task<InvoiceDeliveryAddress> InvoiceDeliveryAsync(ErpDbContext db, SalesInvoice invoice, CancellationToken ct)
+    {
+        if (!TradeInvoiceEngine.HasDeliveryAddress(invoice))
+            return new InvoiceDeliveryAddress(null,
+                NationalAddressLinks.Compose(invoice.PartyShortAddress, invoice.PartyBuildingNo, invoice.PartyStreet, invoice.PartyDistrict,
+                    invoice.PartyCity, invoice.PartyPostalCode, invoice.PartyAdditionalNo) ?? invoice.PartyAddress,
+                invoice.PartyLocationUrl, null, null,
+                invoice.PartyShortAddress, invoice.PartyBuildingNo, invoice.PartyStreet, invoice.PartyDistrict, invoice.PartyCity,
+                invoice.PartyPostalCode, invoice.PartyAdditionalNo, null, null);
+        var locationId = invoice.DeliveryLocationId is Guid id
+            && await db.Set<CustomerDeliveryLocation>().AsNoTracking().AnyAsync(l => l.Id == id && l.IsActive && l.CustomerId == invoice.PartyId, ct)
+            ? invoice.DeliveryLocationId : null;
+        return new InvoiceDeliveryAddress(locationId, invoice.DeliveryAddress, invoice.DeliveryLocationUrl, invoice.DeliveryLatitude, invoice.DeliveryLongitude,
+            invoice.DeliveryShortAddress, invoice.DeliveryBuildingNo, invoice.DeliveryStreet, invoice.DeliveryDistrict, invoice.DeliveryCity,
+            invoice.DeliveryPostalCode, invoice.DeliveryAdditionalNo, invoice.DeliveryContactName, invoice.DeliveryContactPhone);
+    }
+
     /// <summary>أسطر الفاتورة بكمياتها: المفوتر، المرتجع مالياً، الفعّال في البيانات (عدا <paramref name="exceptNoteId"/>)، والمتبقي.</summary>
     public static async Task<DeliverySourceDto> SalesInvoiceSourceAsync(ErpDbContext db, SalesInvoice invoice, Guid? exceptNoteId, CancellationToken ct)
     {
@@ -93,14 +120,17 @@ internal static partial class DeliverySources
             .GroupBy(i => i.SourceLineId!.Value)
             .Select(g => new { g.Key, Qty = g.Sum(i => (i.ConfirmedQty ?? i.DeliveredQty) - i.ReturnedQty) })
             .ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
+        var delivery = await InvoiceDeliveryAsync(db, invoice, ct);
 
         return new DeliverySourceDto
         {
             SourceType = DeliveryNoteSources.SalesInvoice, SourceId = invoice.Id, SourceNumber = invoice.InvoiceNumber, DeliveryDeferred = invoice.DeliveryDeferred,
             PartyId = invoice.PartyId, PartyName = invoice.PartyName, PartyTaxNumber = invoice.PartyVatNumber, PartyPhone = invoice.PartyPhone,
-            DeliveryAddress = NationalAddressLinks.Compose(invoice.PartyShortAddress, invoice.PartyBuildingNo, invoice.PartyStreet, invoice.PartyDistrict,
-                invoice.PartyCity, invoice.PartyPostalCode, invoice.PartyAdditionalNo) ?? invoice.PartyAddress,
-            DeliveryLocationUrl = invoice.PartyLocationUrl,
+            DeliveryAddress = delivery.Address, DeliveryLocationUrl = delivery.Url, DeliveryLocationId = delivery.LocationId,
+            DeliveryLatitude = delivery.Latitude, DeliveryLongitude = delivery.Longitude,
+            DeliveryShortAddress = delivery.ShortAddress, DeliveryBuildingNo = delivery.BuildingNo, DeliveryStreet = delivery.Street,
+            DeliveryDistrict = delivery.District, DeliveryCity = delivery.City, DeliveryPostalCode = delivery.PostalCode,
+            DeliveryAdditionalNo = delivery.AdditionalNo, DeliveryContactName = delivery.ContactName, DeliveryContactPhone = delivery.ContactPhone,
             WarehouseId = invoice.WarehouseId, CostCenterId = invoice.CostCenterId,
             Lines = lines.Select(l =>
             {
@@ -142,11 +172,22 @@ internal static partial class DeliverySources
         note.PartyId = invoice.PartyId; note.PartyType = "customer"; note.PartyName = invoice.PartyName;
         note.PartyTaxNumber = invoice.PartyVatNumber; note.PartyPhone ??= invoice.PartyPhone;
         note.WarehouseId = invoice.WarehouseId;
-        // العنوان الوطني ورابط موقع العميل من الفاتورة ما لم يُدخلا على البيان (لقطة تُراجَع قبل الخروج)
-        if (string.IsNullOrWhiteSpace(note.DeliveryAddress))
-            note.DeliveryAddress = NationalAddressLinks.Compose(invoice.PartyShortAddress, invoice.PartyBuildingNo, invoice.PartyStreet, invoice.PartyDistrict,
-                invoice.PartyCity, invoice.PartyPostalCode, invoice.PartyAdditionalNo) ?? invoice.PartyAddress;
-        if (string.IsNullOrWhiteSpace(note.DeliveryLocationUrl)) note.DeliveryLocationUrl = invoice.PartyLocationUrl;
+        // عنوان التوصيل من الفاتورة (لقطتها الخاصة، وإلا عنوان المشتري) ما لم يُدخل على البيان عنوان آخر (لقطة تُراجَع قبل الخروج)
+        var delivery = source.DeliveryAddress;
+        var sameAsInvoice = (note.DeliveryLocationId == null || note.DeliveryLocationId == source.DeliveryLocationId)
+            && (string.IsNullOrWhiteSpace(note.DeliveryAddress) || note.DeliveryAddress.Trim() == delivery);
+        if (sameAsInvoice)
+        {
+            note.DeliveryLocationId ??= source.DeliveryLocationId;
+            if (string.IsNullOrWhiteSpace(note.DeliveryAddress)) note.DeliveryAddress = delivery;
+            if (note.DeliveryLatitude == null && note.DeliveryLongitude == null)
+                (note.DeliveryLatitude, note.DeliveryLongitude) = (source.DeliveryLatitude, source.DeliveryLongitude);
+            note.DeliveryShortAddress ??= source.DeliveryShortAddress; note.DeliveryBuildingNo ??= source.DeliveryBuildingNo;
+            note.DeliveryStreet ??= source.DeliveryStreet; note.DeliveryDistrict ??= source.DeliveryDistrict; note.DeliveryCity ??= source.DeliveryCity;
+            note.DeliveryPostalCode ??= source.DeliveryPostalCode; note.DeliveryAdditionalNo ??= source.DeliveryAdditionalNo;
+            note.DeliveryContactName ??= source.DeliveryContactName; note.DeliveryContactPhone ??= source.DeliveryContactPhone;
+        }
+        if (string.IsNullOrWhiteSpace(note.DeliveryLocationUrl)) note.DeliveryLocationUrl = source.DeliveryLocationUrl;
 
         foreach (var g in note.Items.GroupBy(i => i.SourceLineId))
         {

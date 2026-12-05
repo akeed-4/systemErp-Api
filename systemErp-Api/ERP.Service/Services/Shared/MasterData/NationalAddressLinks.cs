@@ -51,6 +51,24 @@ public static partial class NationalAddressLinks
         return null;
     }
 
+    /// <summary>نص بلا مسافات طرفية، والفارغ null.</summary>
+    public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>صيغة الأجزاء الرقمية للعنوان السعودي متى أُدخلت: المبنى 4 أرقام، والرمز البريدي 5، والرقم الإضافي 4.</summary>
+    public static bool IsValidSaudiNumbers(string? buildingNo, string? postalCode, string? additionalNo)
+        => DigitsOrEmpty(buildingNo, 4) && DigitsOrEmpty(postalCode, 5) && DigitsOrEmpty(additionalNo, 4);
+
+    private static bool DigitsOrEmpty(string? value, int length) => value is null || (value.Length == length && value.All(char.IsAsciiDigit));
+
+    /// <summary>الإحداثيات معاً أو فارغة معاً، وضمن المدى؛ تُقرَّب لستة أرقام.</summary>
+    public static bool TryNormalizeCoordinates(ref decimal? latitude, ref decimal? longitude)
+    {
+        if ((latitude == null) != (longitude == null) || latitude is < -90 or > 90 || longitude is < -180 or > 180) return false;
+        if (latitude is decimal lat) latitude = Math.Round(lat, 6);
+        if (longitude is decimal lng) longitude = Math.Round(lng, 6);
+        return true;
+    }
+
     /// <summary>سطر عنوان مقروء من حقول العنوان الوطني (للطباعة ولقطة بيان التسليم).</summary>
     public static string? Compose(string? shortAddress, string? buildingNo, string? street, string? district, string? city, string? postalCode, string? additionalNo)
     {

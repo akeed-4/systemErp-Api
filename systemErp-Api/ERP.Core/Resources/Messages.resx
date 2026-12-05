@@ -2471,12 +2471,12 @@
   <data name="EmployeeLinkWorkshop" xml:space="preserve"><value>سجلات عمل في الورشة</value></data>
   <data name="EmployeeLinkMaterialIssues" xml:space="preserve"><value>استلام أذونات تسليم المواد</value></data>
   <data name="EmployeeLinkRental" xml:space="preserve"><value>تشغيل أو نقل في التأجير</value></data>
-  <data name="DeliveryLocationInvalid" xml:space="preserve"><value>موقع التوصيل غير صالح: يجب أن يكون موقعاً فعالاً لعميل البيان.</value></data>
+  <data name="DeliveryLocationInvalid" xml:space="preserve"><value>عنوان التوصيل غير صالح: يجب أن يكون عنواناً فعالاً لعميل المستند.</value></data>
   <data name="CoordinatesInvalid" xml:space="preserve"><value>الإحداثيات غير صالحة: خط العرض بين -90 و90 وخط الطول بين -180 و180، ويُدخلان معاً.</value></data>
   <data name="DeliveryLocationReviewRequired" xml:space="preserve"><value>تلزم مراجعة موقع التوصيل قبل خروج البيان.</value></data>
   <data name="DeliveryLocationMissing" xml:space="preserve"><value>لا موقع توصيل على البيان لمراجعته.</value></data>
   <data name="DeliveryLocationNotFound" xml:space="preserve"><value>موقع التوصيل غير موجود.</value></data>
-  <data name="DeliveryLocationNameAddressRequired" xml:space="preserve"><value>اسم الموقع والعنوان مطلوبان.</value></data>
+  <data name="DeliveryLocationNameAddressRequired" xml:space="preserve"><value>اسم العنوان مطلوب، مع سطر العنوان أو حقول العنوان الوطني.</value></data>
   <data name="GeocodingDisabled" xml:space="preserve"><value>البحث الجغرافي غير مفعّل؛ أدخل العنوان أو حدّد الموقع على الخريطة.</value></data>
   <data name="GeocodingQueryInvalid" xml:space="preserve"><value>نص البحث من 3 إلى 200 حرف.</value></data>
   <data name="GeocodingUnavailable" xml:space="preserve"><value>خدمة البحث الجغرافي غير متاحة الآن؛ أدخل الموقع يدوياً.</value></data>
@@ -2773,4 +2773,24 @@
   <data name="PostedInvoiceEditHasPayments" xml:space="preserve"><value>لا يمكن تعديل فاتورة مرحّلة وُزِّعت عليها سندات قبض/صرف: ألغِ توزيع السندات أولاً ثم عدّل الفاتورة.</value></data>
   <data name="NegativeTreasuryBalance" xml:space="preserve"><value>رصيد {0} «{1}» لا يكفي لهذه العملية: سيصبح {2}. سياسة الخزينة في الإعدادات تمنع الرصيد السالب لهذا الحساب.</value></data>
   <data name="InvalidNegativeTreasuryPolicy" xml:space="preserve"><value>سياسة الرصيد السالب للخزينة غير صحيحة: السماح، أو منع الصناديق، أو منع الصناديق والبنوك.</value></data>
+  <data name="NationalAddressNumbersInvalid" xml:space="preserve"><value>صيغة العنوان الوطني غير صحيحة: رقم المبنى 4 أرقام، والرمز البريدي 5 أرقام، والرقم الإضافي 4 أرقام.</value></data>
+  <data name="ShippingInvoiceLocationRequired" xml:space="preserve"><value>الفاتورة التي تحتاج توصيلاً تحتاج موقع توصيل: اختر عنواناً للعميل، أو أدخل عنوان التوصيل أو رابط موقعه، أو أكمل عنوان المشتري (الشارع والمدينة). العنوان المختصر غير إلزامي.</value></data>
+  <data name="NationalAddressNotConfigured" xml:space="preserve"><value>خدمة العنوان الوطني غير مهيأة على المنصة؛ أكمل العنوان يدوياً.</value></data>
+  <data name="NationalAddressPlatformDisabled" xml:space="preserve"><value>خدمة العنوان الوطني متوقفة على المنصة؛ أكمل العنوان يدوياً.</value></data>
+  <data name="NationalAddressAwaitingApproval" xml:space="preserve"><value>خدمة العنوان الوطني بانتظار موافقة سبل على التشغيل التجاري؛ أكمل العنوان يدوياً.</value></data>
+  <data name="NationalAddressTenantDisabled" xml:space="preserve"><value>خدمة العنوان الوطني غير مفعّلة في إعدادات المنشأة.</value></data>
+  <data name="NationalAddressSuspended" xml:space="preserve"><value>أوقفت إدارة المنصة خدمة العنوان الوطني لهذه المنشأة.</value></data>
+  <data name="NationalAddressQuotaExceeded" xml:space="preserve"><value>بلغت المنشأة الحد الشهري لاستعلامات العنوان الوطني ({0})؛ أكمل العنوان يدوياً.</value></data>
+  <data name="NationalAddressBusy" xml:space="preserve"><value>خدمة العنوان الوطني مشغولة الآن؛ أعد المحاولة بعد قليل أو أكمل يدوياً.</value></data>
+  <data name="NationalAddressUnavailable" xml:space="preserve"><value>خدمة العنوان الوطني غير متاحة الآن؛ أكمل العنوان يدوياً، ولا يتأثر حفظ المستند.</value></data>
+  <data name="NationalAddressNotFound" xml:space="preserve"><value>لم يُعثر على العنوان في العنوان الوطني.</value></data>
+  <data name="NationalAddressVerified" xml:space="preserve"><value>العنوان صحيح في العنوان الوطني.</value></data>
+  <data name="NationalAddressShortLookupNotSupported" xml:space="preserve"><value>البحث بالعنوان المختصر غير متاح حتى يصل توصيف سبل الرسمي؛ تحقق برقم المبنى والرمز البريدي والرقم الإضافي.</value></data>
+  <data name="NationalAddressVerifyNeedsNumbers" xml:space="preserve"><value>التحقق يحتاج رقم المبنى (4 أرقام) والرمز البريدي (5 أرقام) والرقم الإضافي (4 أرقام).</value></data>
+  <data name="NationalAddressSearchInputRequired" xml:space="preserve"><value>أدخل حقلاً واحداً على الأقل للبحث، أو نصاً من 3 إلى 200 حرف.</value></data>
+  <data name="NationalAddressQuotaInvalid" xml:space="preserve"><value>الحد الشهري من 0 إلى 100000.</value></data>
+  <data name="NationalAddressAlertThresholdInvalid" xml:space="preserve"><value>نسبة التنبيه من 1 إلى 100.</value></data>
+  <data name="NationalAddressApprovalReferenceRequired" xml:space="preserve"><value>تأكيد موافقة سبل يحتاج مرجع الموافقة الكتابية.</value></data>
+  <data name="NationalAddressMonthInvalid" xml:space="preserve"><value>الشهر بصيغة yyyy-MM.</value></data>
+  <data name="NationalAddressPlatformTests" xml:space="preserve"><value>اختبارات المنصة</value></data>
 </root>

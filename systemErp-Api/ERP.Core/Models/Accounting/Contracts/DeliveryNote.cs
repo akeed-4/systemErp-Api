@@ -73,6 +73,16 @@ public class DeliveryNote : BaseEntity, IScopedRecord, IPartyDocument
     public decimal? DeliveryLongitude { get; set; }
     /// <summary>رابط موقع العميل على الخريطة (لقطة من الفاتورة أو مُدخل)؛ الإحداثيات الفارغة تُستخرج منه إن أمكن.</summary>
     public string? DeliveryLocationUrl { get; set; }
+    /// <summary>حقول العنوان الوطني في اللقطة (الهجرة CustomerAddressesAndDeliverySnapshot): للمندوب وللطباعة.</summary>
+    public string? DeliveryShortAddress { get; set; }
+    public string? DeliveryBuildingNo { get; set; }
+    public string? DeliveryStreet { get; set; }
+    public string? DeliveryDistrict { get; set; }
+    public string? DeliveryCity { get; set; }
+    public string? DeliveryPostalCode { get; set; }
+    public string? DeliveryAdditionalNo { get; set; }
+    public string? DeliveryContactName { get; set; }
+    public string? DeliveryContactPhone { get; set; }
     /// <summary>مراجعة الموقع قبل الخروج (إلزامية بإعداد المنشأة)؛ تُمسح بتغيير اللقطة.</summary>
     public DateTime? LocationReviewedAt { get; set; }
     public Guid? LocationReviewedByUserId { get; set; }

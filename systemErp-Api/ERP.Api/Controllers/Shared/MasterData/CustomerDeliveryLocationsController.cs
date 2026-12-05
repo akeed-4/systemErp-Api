@@ -9,7 +9,16 @@ namespace ERP.Api.Controllers.Shared;
 public class CustomerDeliveryLocationsController : ErpControllerBase
 {
     private readonly ICustomerDeliveryLocationService _locations;
-    public CustomerDeliveryLocationsController(ICustomerDeliveryLocationService locations) => _locations = locations;
+    private readonly INationalAddressService _nationalAddress;
+    public CustomerDeliveryLocationsController(ICustomerDeliveryLocationService locations, INationalAddressService nationalAddress)
+    {
+        _locations = locations; _nationalAddress = nationalAddress;
+    }
+
+    /// <summary>تحقق العنوان من سبل وتسجيل حالته وتاريخ آخر تحقق (فشل سبل يعود 200 بحالته).</summary>
+    [HttpPost("{id:guid}/verify"), RequireScreen("master-data", ScreenAction.Edit)]
+    public async Task<IActionResult> Verify(Guid customerId, Guid id, CancellationToken ct)
+        => Success(await _nationalAddress.VerifyCustomerLocationAsync(customerId, id, ct));
 
     [HttpGet, RequireScreen("master-data", ScreenAction.View)]
     public async Task<IActionResult> List(Guid customerId, [FromQuery] bool includeInactive, CancellationToken ct)

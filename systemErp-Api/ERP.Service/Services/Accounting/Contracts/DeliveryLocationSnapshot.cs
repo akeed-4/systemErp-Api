@@ -11,7 +11,13 @@ internal static class DeliveryLocationSnapshot
 {
     public static async Task ApplyAsync(ErpDbContext db, DeliveryNote note, CancellationToken ct)
     {
-        note.DeliveryAddress = string.IsNullOrWhiteSpace(note.DeliveryAddress) ? null : note.DeliveryAddress.Trim();
+        var clean = NationalAddressLinks.Clean;
+        note.DeliveryAddress = clean(note.DeliveryAddress);
+        note.DeliveryShortAddress = NationalAddressLinks.NormalizeShortAddress(note.DeliveryShortAddress);
+        (note.DeliveryBuildingNo, note.DeliveryStreet, note.DeliveryDistrict, note.DeliveryCity) =
+            (clean(note.DeliveryBuildingNo), clean(note.DeliveryStreet), clean(note.DeliveryDistrict), clean(note.DeliveryCity));
+        (note.DeliveryPostalCode, note.DeliveryAdditionalNo) = (clean(note.DeliveryPostalCode), clean(note.DeliveryAdditionalNo));
+        (note.DeliveryContactName, note.DeliveryContactPhone) = (clean(note.DeliveryContactName), clean(note.DeliveryContactPhone));
         if (note.DeliveryLocationId is Guid locationId)
         {
             var location = await db.Set<CustomerDeliveryLocation>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == locationId, ct);
@@ -23,7 +29,18 @@ internal static class DeliveryLocationSnapshot
             note.DeliveryAddress ??= location.Address;
             if (note.DeliveryLatitude == null && note.DeliveryLongitude == null)
                 (note.DeliveryLatitude, note.DeliveryLongitude) = (location.Latitude, location.Longitude);
+            note.DeliveryLocationUrl = clean(note.DeliveryLocationUrl) ?? location.LocationUrl;
+            note.DeliveryShortAddress ??= location.ShortAddress;
+            note.DeliveryBuildingNo ??= location.BuildingNo; note.DeliveryStreet ??= location.Street;
+            note.DeliveryDistrict ??= location.District; note.DeliveryCity ??= location.City;
+            note.DeliveryPostalCode ??= location.PostalCode; note.DeliveryAdditionalNo ??= location.AdditionalNo;
+            note.DeliveryContactName ??= location.ContactName; note.DeliveryContactPhone ??= location.ContactPhone;
         }
+        if (!NationalAddressLinks.IsValidShortAddress(note.DeliveryShortAddress)) throw new ValidationFailedException(Messages.ShortAddressInvalid);
+        if (!NationalAddressLinks.IsValidSaudiNumbers(note.DeliveryBuildingNo, note.DeliveryPostalCode, note.DeliveryAdditionalNo))
+            throw new ValidationFailedException(Messages.NationalAddressNumbersInvalid);
+        note.DeliveryAddress ??= NationalAddressLinks.Compose(note.DeliveryShortAddress, note.DeliveryBuildingNo, note.DeliveryStreet,
+            note.DeliveryDistrict, note.DeliveryCity, note.DeliveryPostalCode, note.DeliveryAdditionalNo);
         // رابط الموقع: صيغته، والإحداثيات الفارغة تُستخرج منه إن حملها
         note.DeliveryLocationUrl = NationalAddressLinks.NormalizeUrl(note.DeliveryLocationUrl);
         if (!NationalAddressLinks.IsValidUrl(note.DeliveryLocationUrl)) throw new ValidationFailedException(Messages.LocationUrlInvalid);
@@ -41,7 +58,10 @@ internal static class DeliveryLocationSnapshot
             || !Equals(entry.Property(n => n.DeliveryAddress).OriginalValue, note.DeliveryAddress)
             || !Equals(entry.Property(n => n.DeliveryLatitude).OriginalValue, note.DeliveryLatitude)
             || !Equals(entry.Property(n => n.DeliveryLongitude).OriginalValue, note.DeliveryLongitude)
-            || !Equals(entry.Property(n => n.DeliveryLocationUrl).OriginalValue, note.DeliveryLocationUrl);
+            || !Equals(entry.Property(n => n.DeliveryLocationUrl).OriginalValue, note.DeliveryLocationUrl)
+            || !Equals(entry.Property(n => n.DeliveryShortAddress).OriginalValue, note.DeliveryShortAddress)
+            || !Equals(entry.Property(n => n.DeliveryBuildingNo).OriginalValue, note.DeliveryBuildingNo)
+            || !Equals(entry.Property(n => n.DeliveryPostalCode).OriginalValue, note.DeliveryPostalCode);
         if (changed && entry.State != EntityState.Detached)
             (note.LocationReviewedAt, note.LocationReviewedByUserId, note.LocationReviewedByName, note.LocationReviewNotes) = (null, null, null, null);
     }

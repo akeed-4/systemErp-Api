@@ -2463,12 +2463,12 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="EmployeeLinkWorkshop" xml:space="preserve"><value>workshop time logs</value></data>
   <data name="EmployeeLinkMaterialIssues" xml:space="preserve"><value>material issue receipts</value></data>
   <data name="EmployeeLinkRental" xml:space="preserve"><value>rental operation or transport</value></data>
-  <data name="DeliveryLocationInvalid" xml:space="preserve"><value>Invalid delivery location: it must be an active location of the note's customer.</value></data>
+  <data name="DeliveryLocationInvalid" xml:space="preserve"><value>Invalid delivery address: it must be an active address of the document's customer.</value></data>
   <data name="CoordinatesInvalid" xml:space="preserve"><value>Invalid coordinates: latitude -90..90 and longitude -180..180, entered together.</value></data>
   <data name="DeliveryLocationReviewRequired" xml:space="preserve"><value>The delivery location must be reviewed before dispatch.</value></data>
   <data name="DeliveryLocationMissing" xml:space="preserve"><value>The delivery note has no delivery location to review.</value></data>
   <data name="DeliveryLocationNotFound" xml:space="preserve"><value>Delivery location not found.</value></data>
-  <data name="DeliveryLocationNameAddressRequired" xml:space="preserve"><value>Location name and address are required.</value></data>
+  <data name="DeliveryLocationNameAddressRequired" xml:space="preserve"><value>The address name is required, with an address line or national address fields.</value></data>
   <data name="GeocodingDisabled" xml:space="preserve"><value>Geocoding search is disabled; enter the address or pick the location on the map.</value></data>
   <data name="GeocodingQueryInvalid" xml:space="preserve"><value>Search text must be 3 to 200 characters.</value></data>
   <data name="GeocodingUnavailable" xml:space="preserve"><value>Geocoding service is unavailable; enter the location manually.</value></data>
@@ -2765,4 +2765,24 @@ Track it from "My documents awaiting approval".</value></data>
   <data name="PostedInvoiceEditHasPayments" xml:space="preserve"><value>A posted invoice with allocated receipt/payment vouchers cannot be edited: remove the voucher allocations first, then edit the invoice.</value></data>
   <data name="NegativeTreasuryBalance" xml:space="preserve"><value>The balance of {0} "{1}" is not enough for this operation: it would become {2}. The treasury policy in settings does not allow a negative balance for this account.</value></data>
   <data name="InvalidNegativeTreasuryPolicy" xml:space="preserve"><value>Invalid negative treasury policy: allow, prohibit cash boxes, or prohibit cash boxes and banks.</value></data>
+  <data name="NationalAddressNumbersInvalid" xml:space="preserve"><value>Invalid national address format: building number is 4 digits, postal code 5 digits, additional number 4 digits.</value></data>
+  <data name="ShippingInvoiceLocationRequired" xml:space="preserve"><value>An invoice that needs delivery needs a delivery location: pick a customer address, enter a delivery address or location link, or complete the buyer address (street and city). The short address is optional.</value></data>
+  <data name="NationalAddressNotConfigured" xml:space="preserve"><value>The national address service is not configured on the platform; complete the address manually.</value></data>
+  <data name="NationalAddressPlatformDisabled" xml:space="preserve"><value>The national address service is turned off on the platform; complete the address manually.</value></data>
+  <data name="NationalAddressAwaitingApproval" xml:space="preserve"><value>The national address service is awaiting SPL approval for commercial use; complete the address manually.</value></data>
+  <data name="NationalAddressTenantDisabled" xml:space="preserve"><value>The national address service is not enabled in the company settings.</value></data>
+  <data name="NationalAddressSuspended" xml:space="preserve"><value>The platform has suspended the national address service for this company.</value></data>
+  <data name="NationalAddressQuotaExceeded" xml:space="preserve"><value>The company reached its monthly national address limit ({0}); complete the address manually.</value></data>
+  <data name="NationalAddressBusy" xml:space="preserve"><value>The national address service is busy; try again shortly or complete the address manually.</value></data>
+  <data name="NationalAddressUnavailable" xml:space="preserve"><value>The national address service is unavailable right now; complete the address manually. Saving the document is not affected.</value></data>
+  <data name="NationalAddressNotFound" xml:space="preserve"><value>The address was not found in the national address register.</value></data>
+  <data name="NationalAddressVerified" xml:space="preserve"><value>The address is valid in the national address register.</value></data>
+  <data name="NationalAddressShortLookupNotSupported" xml:space="preserve"><value>Short address lookup is not available until SPL publishes its official specification; verify by building number, postal code and additional number.</value></data>
+  <data name="NationalAddressVerifyNeedsNumbers" xml:space="preserve"><value>Verification needs the building number (4 digits), postal code (5 digits) and additional number (4 digits).</value></data>
+  <data name="NationalAddressSearchInputRequired" xml:space="preserve"><value>Enter at least one field to search, or text of 3 to 200 characters.</value></data>
+  <data name="NationalAddressQuotaInvalid" xml:space="preserve"><value>The monthly limit must be between 0 and 100000.</value></data>
+  <data name="NationalAddressAlertThresholdInvalid" xml:space="preserve"><value>The alert threshold must be between 1 and 100.</value></data>
+  <data name="NationalAddressApprovalReferenceRequired" xml:space="preserve"><value>Confirming SPL approval requires the written approval reference.</value></data>
+  <data name="NationalAddressMonthInvalid" xml:space="preserve"><value>The month must be in yyyy-MM format.</value></data>
+  <data name="NationalAddressPlatformTests" xml:space="preserve"><value>Platform tests</value></data>
 </root>

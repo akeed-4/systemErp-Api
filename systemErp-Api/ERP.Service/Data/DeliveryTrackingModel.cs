@@ -24,6 +24,16 @@ internal static class DeliveryTrackingModel
             e.Property(n => n.LocationReviewedByName).HasMaxLength(256);
             e.Property(n => n.LocationReviewNotes).HasMaxLength(500);
             e.HasIndex(n => new { n.TenantId, n.DeliveryLocationId });
+            // حقول العنوان الوطني في اللقطة (الهجرة CustomerAddressesAndDeliverySnapshot)
+            e.Property(n => n.DeliveryShortAddress).HasMaxLength(16);
+            e.Property(n => n.DeliveryBuildingNo).HasMaxLength(10);
+            e.Property(n => n.DeliveryStreet).HasMaxLength(200);
+            e.Property(n => n.DeliveryDistrict).HasMaxLength(100);
+            e.Property(n => n.DeliveryCity).HasMaxLength(100);
+            e.Property(n => n.DeliveryPostalCode).HasMaxLength(10);
+            e.Property(n => n.DeliveryAdditionalNo).HasMaxLength(10);
+            e.Property(n => n.DeliveryContactName).HasMaxLength(150);
+            e.Property(n => n.DeliveryContactPhone).HasMaxLength(30);
         });
         modelBuilder.Entity<CustomerDeliveryLocation>(e =>
         {
@@ -36,6 +46,17 @@ internal static class DeliveryTrackingModel
             e.Property(x => x.ContactName).HasMaxLength(150);
             e.Property(x => x.ContactPhone).HasMaxLength(30);
             e.Property(x => x.Notes).HasMaxLength(500);
+            // حقول العنوان الوطني وحالة التحقق (الهجرة CustomerAddressesAndDeliverySnapshot)
+            e.Property(x => x.ShortAddress).HasMaxLength(16);
+            e.Property(x => x.Country).HasMaxLength(2).IsRequired().HasDefaultValue("SA");
+            e.Property(x => x.Street).HasMaxLength(200);
+            e.Property(x => x.BuildingNo).HasMaxLength(10);
+            e.Property(x => x.PostalCode).HasMaxLength(10);
+            e.Property(x => x.AdditionalNo).HasMaxLength(10);
+            e.Property(x => x.LocationUrl).HasMaxLength(1000);
+            e.Property(x => x.VerificationStatus).HasMaxLength(20).IsRequired().HasDefaultValue("unverified");
+            e.Property(x => x.Source).HasMaxLength(20).IsRequired().HasDefaultValue("manual");
+            e.HasIndex(x => new { x.TenantId, x.ShortAddress });
             e.HasIndex(x => new { x.TenantId, x.CustomerId, x.IsActive });
             // موقع افتراضي فعال واحد لكل عميل
             e.HasIndex(x => new { x.TenantId, x.CustomerId }).IsUnique().HasFilter("[IsDefault] = 1 AND [IsActive] = 1");

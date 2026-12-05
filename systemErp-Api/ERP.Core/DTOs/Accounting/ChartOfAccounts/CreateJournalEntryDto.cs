@@ -2,6 +2,9 @@ namespace ERP.Core.DTOs.Accounting;
 
 public partial class CreateJournalEntryDto
 {
+    /// <summary>معرّف طلب الإنشاء يولّده النموذج عند فتحه ويعيد إرساله مع كل محاولة: إعادة الطلب نفسه تُرجع القيد الأول ولا تُنشئ نسخة ثانية (AUD-04).</summary>
+    public Guid? ClientRequestId { get; set; }
+
     public string? Module { get; set; }
     public string EntryNumber { get; set; } = string.Empty;
     public DateTime Date { get; set; }
